@@ -128,7 +128,7 @@
 
 | Система | Файл |
 |:--|:--|
-| Windows | портативная версия `MawGram-portable-x64.zip` из [релизов](https://github.com/mawwki/MawGram/releases/latest) |
+| Windows | установщик `MawGram-setup-x64.exe` из [релизов](https://github.com/mawwki/MawGram/releases/latest) |
 | Linux / macOS | собирайте из исходного кода по инструкции ниже (готовые сборки пока не публикуются) |
 
 Все готовые файлы доступны на [странице релизов](https://github.com/mawwki/MawGram/releases/latest).
