@@ -58,6 +58,7 @@ struct PeerUserpicView {
 };
 
 void SetUserpicCorners(int corners, bool singleRadius);
+void SetUserpicShape(int shape, bool rotate);
 [[nodiscard]] int UserpicCorners();
 [[nodiscard]] bool UserpicIsCircle();
 void DrawUserpicShape(QPainter &p, QRectF rect);

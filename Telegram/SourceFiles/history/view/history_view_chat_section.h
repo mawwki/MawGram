@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_report.h"
 #include "ui/controls/swipe_handler_data.h"
 #include "base/timer.h"
+#include "extera/exd_cats_on_composer.h"
 
 class History;
 class BotKeyboard;
@@ -338,6 +339,7 @@ private:
 	void unreadCountUpdated();
 	void updateInnerVisibleArea();
 	void updateControlsGeometry();
+	void syncCatsOverlay();
 	void updateAdaptiveLayout();
 	void saveHistoryScrollState(const ListMemento &state);
 	void saveState(not_null<ChatMemento*> memento);
@@ -587,6 +589,7 @@ private:
 	rpl::variable<bool> _botCommandStartExtraGuard = true;
 	rpl::variable<QString> _botKeyboardPlaceholder;
 	std::unique_ptr<ComposeControls> _composeControls;
+	base::unique_qptr<Extera::CatsOnComposer> _catsOverlay;
 	std::unique_ptr<SuggestOptionsBar> _suggestOptions;
 	std::unique_ptr<ComposeSearch> _composeSearch;
 	std::unique_ptr<HistoryView::BottomControls> _bottom;

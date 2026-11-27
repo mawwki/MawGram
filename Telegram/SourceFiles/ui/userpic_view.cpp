@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/userpic_view.h"
+#include "extera/maw_glass.h"
 
 #include "ui/empty_userpic.h"
 #include "ui/painter.h"
@@ -32,8 +33,13 @@ constexpr auto kMaxCorners = 28;
 
 int Corners = kMaxCorners;
 bool SingleRadius = false;
+int CustomShape = 0;
+bool CustomRotate = false;
 
 [[nodiscard]] uint8 CornersKey() {
+	if (CustomShape > 0) {
+		return uint8(0x40 | ((CustomShape & 0x0F) << 1) | (CustomRotate ? 1 : 0));
+	}
 	return uint8(Corners) | (SingleRadius ? 0x80 : 0);
 }
 
@@ -42,6 +48,11 @@ bool SingleRadius = false;
 void SetUserpicCorners(int corners, bool singleRadius) {
 	Corners = std::clamp(corners, 0, kMaxCorners);
 	SingleRadius = singleRadius;
+}
+
+void SetUserpicShape(int shape, bool rotate) {
+	CustomShape = std::clamp(shape, 0, 8);
+	CustomRotate = rotate;
 }
 
 int UserpicCorners() {
@@ -53,7 +64,9 @@ bool UserpicIsCircle() {
 }
 
 void DrawUserpicShape(QPainter &p, QRectF rect) {
-	if (Corners >= kMaxCorners) {
+	if (CustomShape > 0) {
+		p.drawPath(Maw::Glass::AvatarShapePath(rect, CustomShape, CustomRotate));
+	} else if (Corners >= kMaxCorners) {
 		p.drawEllipse(rect);
 	} else {
 		const auto radius = rect.width() * Corners / (2. * kMaxCorners);
@@ -175,6 +188,7 @@ void ValidateUserpicCache(
 	const auto regenerate = (view.cached.size() != QSize(size, size))
 		|| (view.shape != shapeValue)
 		|| (view.corners != CornersKey())
+		|| (CustomRotate && CustomShape > 0)
 		|| (cloud && !view.empty.null())
 		|| (empty && empty != view.empty.get())
 		|| (empty && view.paletteVersion != version);
@@ -195,8 +209,22 @@ void ValidateUserpicCache(
 		view.cached = cloud->scaled(
 			full,
 			Qt::IgnoreAspectRatio,
-			Qt::SmoothTransformation);
-		if (custom) {
+			Qt::SmoothTransformation)
+			.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+		if (CustomShape > 0 && (shape == PeerUserpicShape::Auto || shape == PeerUserpicShape::Circle || (SingleRadius && shape == PeerUserpicShape::Forum))) {
+			QImage mask(full, QImage::Format_ARGB32_Premultiplied);
+			mask.fill(Qt::transparent);
+			{
+				QPainter mp(&mask);
+				mp.setRenderHint(QPainter::Antialiasing);
+				mp.setPen(Qt::NoPen);
+				mp.setBrush(Qt::white);
+				mp.drawPath(Maw::Glass::AvatarShapePath(QRectF(0, 0, size, size), CustomShape, CustomRotate));
+			}
+			QPainter cp(&view.cached);
+			cp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+			cp.drawImage(0, 0, mask);
+		} else if (custom) {
 			if (Corners > 0) {
 				view.cached = Images::Round(
 					std::move(view.cached),
@@ -220,7 +248,11 @@ void ValidateUserpicCache(
 		view.cached.fill(Qt::transparent);
 
 		auto p = QPainter(&view.cached);
-		if (custom && Corners > 0) {
+		if (CustomShape > 0 && (shape == PeerUserpicShape::Auto || shape == PeerUserpicShape::Circle || (SingleRadius && shape == PeerUserpicShape::Forum))) {
+			p.setRenderHint(QPainter::Antialiasing);
+			p.setClipPath(Maw::Glass::AvatarShapePath(QRectF(0, 0, size, size), CustomShape, CustomRotate));
+			empty->paintSquare(p, 0, 0, size, size);
+		} else if (custom && Corners > 0) {
 			empty->paintRounded(p, 0, 0, size, size, int(radius));
 		} else if (custom) {
 			empty->paintSquare(p, 0, 0, size, size);

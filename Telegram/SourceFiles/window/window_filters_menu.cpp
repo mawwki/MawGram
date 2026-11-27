@@ -7,6 +7,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_filters_menu.h"
 #include "extera/extera_config.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_md3.h"
+#include "boxes/contacts_box.h"
+#include "calls/calls_box_controller.h"
+#include "window/themes/window_theme.h"
+#include "ui/painter.h"
+#include <QtGui/QPainterPath>
 
 #include "menu/menu_mark_as_read.h"
 #include "mainwindow.h"
@@ -104,6 +111,8 @@ FiltersMenu::FiltersMenu(
 , _outer(_parent)
 , _menu(&_outer, TextWithEntities(), st::windowFiltersMainMenu)
 , _scroll(&_outer)
+, _navRail(&_outer)
+, _themeToggle(&_outer)
 , _container(
 	_scroll.setOwnedWidget(
 		object_ptr<Ui::VerticalLayout>(&_scroll))) {
@@ -124,6 +133,239 @@ void FiltersMenu::setup() {
 	_menu.setIsMenuButton(true);
 	_menu.setAccessibleName(tr::lng_main_menu(tr::now));
 
+	base::install_event_filter(&_menu, [=](not_null<QEvent*> e) {
+		if (e->type() == QEvent::Paint && (Maw::Glass::Enabled() || Extera::Md3::Enabled())) {
+			QPainter p(&_menu);
+			if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+				const auto railAlpha = std::min(
+					0.85,
+					(Maw::Glass::PanelOpacity() + 14) / 100.);
+				Maw::Glass::PaintGlassPanel(
+					p,
+					&_menu,
+					QRectF(_menu.rect()),
+					0.,
+					railAlpha,
+					QColor(),
+					false);
+			}
+			auto hq = PainterHighQualityEnabler(p);
+			const auto s = 44.;
+			const auto tileRect = QRectF(
+				(_menu.width() - s) / 2.,
+				(_menu.height() - s) / 2.,
+				s,
+				s);
+			Maw::Glass::PaintGlassPill(
+				p,
+				tileRect,
+				14.,
+				Maw::Glass::AccentColor(),
+				0.78,
+				false,
+				true);
+			static const auto logo = QImage(u":/gui/art/logo_256.png"_q);
+			if (!logo.isNull()) {
+				const auto iconSize = 30.;
+				const auto iconRect = QRectF(
+					(_menu.width() - iconSize) / 2.,
+					(_menu.height() - iconSize) / 2.,
+					iconSize,
+					iconSize);
+				QPainterPath clip;
+				clip.addRoundedRect(iconRect, 9., 9.);
+				p.setClipPath(clip);
+				p.drawImage(iconRect, logo);
+			}
+			return base::EventFilterResult::Cancel;
+		}
+		return base::EventFilterResult::Continue;
+	});
+
+	_container->paintRequest(
+	) | rpl::on_next([=](QRect clip) {
+		if (!(Maw::Glass::Enabled() || Extera::Md3::Enabled())) {
+			return;
+		}
+		QPainter p(_container);
+		if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+			const auto railAlpha = std::min(
+				0.85,
+				(Maw::Glass::PanelOpacity() + 14) / 100.);
+			Maw::Glass::PaintGlassPanel(
+				p,
+				_container,
+				QRectF(clip),
+				0.,
+				railAlpha,
+				QColor(),
+				false);
+		}
+		const auto cursor = _container->mapFromGlobal(QCursor::pos());
+		for (const auto &[id, button] : _filters) {
+			if (!button || button->isHidden()) {
+				continue;
+			}
+			const auto g = button->geometry();
+			if (!g.intersects(clip)) {
+				continue;
+			}
+			const auto active = (id == _activeFilterId);
+			const auto hovered = g.contains(cursor);
+			if (active || hovered) {
+				const auto pill = QRectF(g).marginsRemoved({ 8., 3., 8., 3. });
+				Maw::Glass::PaintGlassPill(
+					p,
+					pill,
+					14.,
+					Maw::Glass::AccentColor(),
+					active ? 1. : 0.6,
+					active,
+					true);
+			}
+		}
+	}, _container->lifetime());
+
+	_themeToggle.setCursor(style::cur_pointer);
+	_themeToggle.paintRequest(
+	) | rpl::on_next([=](QRect) {
+		if (!(Maw::Glass::Enabled() || Extera::Md3::Enabled())) {
+			return;
+		}
+		QPainter p(&_themeToggle);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto r = _themeToggle.rect();
+		if (r.contains(_themeToggle.mapFromGlobal(QCursor::pos()))) {
+			const auto pill = QRectF(
+				(r.width() - 40.) / 2.,
+				(r.height() - 40.) / 2.,
+				40.,
+				40.);
+			Maw::Glass::PaintGlassPill(
+				p,
+				pill,
+				14.,
+				Maw::Glass::AccentColor(),
+				0.6,
+				false,
+				true);
+		}
+		const auto cx = r.width() / 2.;
+		const auto cy = r.height() / 2.;
+		const auto moonR = 9.5;
+		QPainterPath outer;
+		outer.addEllipse(QPointF(cx, cy), moonR, moonR);
+		QPainterPath cutout;
+		cutout.addEllipse(QPointF(cx + 4.5, cy - 3.5), moonR * 0.82, moonR * 0.82);
+		const auto crescent = outer.subtracted(cutout);
+		p.setPen(Qt::NoPen);
+		p.setBrush(st::windowSubTextFg->c);
+		p.drawPath(crescent);
+	}, _themeToggle.lifetime());
+	base::install_event_filter(&_themeToggle, [=](not_null<QEvent*> e) {
+		if (e->type() == QEvent::MouseButtonRelease) {
+			Window::Theme::ToggleNightMode();
+			return base::EventFilterResult::Cancel;
+		} else if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) {
+			_themeToggle.update();
+		}
+		return base::EventFilterResult::Continue;
+	});
+
+	constexpr auto kNavCount = 5;
+	constexpr auto kNavItemH = 52;
+	_navRail.setCursor(style::cur_pointer);
+	_navRail.setMouseTracking(true);
+	_navRail.paintRequest(
+	) | rpl::on_next([=](QRect clip) {
+		if (!(Maw::Glass::Enabled() || Extera::Md3::Enabled())) {
+			return;
+		}
+		QPainter p(&_navRail);
+		if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+			const auto railAlpha = std::min(
+				0.85,
+				(Maw::Glass::PanelOpacity() + 14) / 100.);
+			Maw::Glass::PaintGlassPanel(
+				p,
+				&_navRail,
+				QRectF(clip),
+				0.,
+				railAlpha,
+				QColor(),
+				false);
+		}
+		const auto icons = std::array<const style::icon*, kNavCount>{
+			&st::menuIconChats,
+			&st::menuIconGroups,
+			&st::menuIconPhone,
+			&st::menuIconSavedMessages,
+			&st::menuIconSettings,
+		};
+		const auto cursor = _navRail.mapFromGlobal(QCursor::pos());
+		const auto accent = Maw::Glass::AccentColor();
+		const auto idleFg = st::windowSubTextFg->c;
+		const auto activeFg = Maw::Glass::BlendColors(
+			accent,
+			QColor(255, 255, 255),
+			0.35);
+
+		for (auto i = 0; i < kNavCount; ++i) {
+			const auto itemRect = QRect(0, i * kNavItemH, _navRail.width(), kNavItemH);
+			if (!itemRect.intersects(clip)) {
+				continue;
+			}
+			const auto active = (i == 0 && _activeFilterId == 0);
+			const auto hovered = itemRect.contains(cursor);
+			const auto pill = QRectF(
+				(_navRail.width() - 44.) / 2.,
+				itemRect.y() + (kNavItemH - 42.) / 2.,
+				44.,
+				42.);
+			if (active || hovered) {
+				Maw::Glass::PaintGlassPill(
+					p,
+					pill,
+					14.,
+					accent,
+					active ? 1. : 0.6,
+					active,
+					true);
+			}
+			icons[i]->paintInCenter(
+				p,
+				pill.toAlignedRect(),
+				active ? activeFg : idleFg);
+		}
+	}, _navRail.lifetime());
+	base::install_event_filter(&_navRail, [=](not_null<QEvent*> e) {
+		if (e->type() == QEvent::MouseMove
+			|| e->type() == QEvent::Enter
+			|| e->type() == QEvent::Leave) {
+			_navRail.update();
+		} else if (e->type() == QEvent::MouseButtonRelease) {
+			const auto me = static_cast<QMouseEvent*>(e.get());
+			const auto idx = me->pos().y() / kNavItemH;
+			if (idx == 0) {
+				_session->setActiveChatsFilter(FilterId(0));
+			} else if (idx == 1) {
+				_session->show(PrepareContactsBox(_session));
+			} else if (idx == 2) {
+				::Calls::ShowCallsBox(_session);
+			} else if (idx == 3) {
+				_session->showPeerHistory(_session->session().user());
+			} else if (idx == 4) {
+				if (me->button() == Qt::RightButton) {
+					Maw::Glass::ShowSettingsBox(_session);
+				} else {
+					_session->showSettings();
+				}
+			}
+			return base::EventFilterResult::Cancel;
+		}
+		return base::EventFilterResult::Continue;
+	});
+
 	_outer.setAttribute(Qt::WA_OpaquePaintEvent);
 	_outer.show();
 
@@ -136,9 +378,14 @@ void FiltersMenu::setup() {
 	_outer.paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(&_outer);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::windowFiltersButton.textBg);
-		p.drawRect(clip);
+		if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+			const auto railAlpha = std::min(0.85, (Maw::Glass::PanelOpacity() + 14) / 100.);
+			Maw::Glass::PaintGlassPanel(p, &_outer, QRectF(clip), 0., railAlpha, QColor(), false);
+		} else {
+			p.setPen(Qt::NoPen);
+			p.setBrush(st::windowFiltersButton.textBg);
+			p.drawRect(clip);
+		}
 	}, _outer.lifetime());
 
 	_parent->heightValue(
@@ -147,8 +394,22 @@ void FiltersMenu::setup() {
 		_outer.setGeometry({ 0, 0, width, height });
 		_menu.resizeToWidth(width);
 		_menu.move(0, 0);
-		_scroll.setGeometry(
-			{ 0, _menu.height(), width, height - _menu.height() });
+		const auto toggleH = (Maw::Glass::Enabled() || Extera::Md3::Enabled()) ? 52 : 0;
+		const auto navH = (Maw::Glass::Enabled() || Extera::Md3::Enabled()) ? (5 * 52) : 0;
+		_navRail.setVisible(navH > 0);
+		if (navH > 0) {
+			_navRail.setGeometry({ 0, _menu.height(), width, navH });
+		}
+		_scroll.setGeometry({
+			0,
+			_menu.height() + navH,
+			width,
+			std::max(0, height - _menu.height() - navH - toggleH),
+		});
+		_themeToggle.setVisible(toggleH > 0);
+		if (toggleH > 0) {
+			_themeToggle.setGeometry({ 0, height - toggleH, width, toggleH });
+		}
 		_container->resizeToWidth(width);
 		_container->move(0, 0);
 	}, _outer.lifetime());
@@ -396,6 +657,13 @@ void FiltersMenu::refresh() {
 				break;
 			}
 		}
+	}
+	if (filters->list().empty() && (Maw::Glass::Enabled() || Extera::Md3::Enabled())) {
+		now.emplace(FilterId(0), prepareButton(
+			_list,
+			FilterId(0),
+			Data::ChatFilterTitle{ TextWithEntities{ tr::lng_filters_all(tr::now) } },
+			Ui::FilterIcon::All));
 	}
 	for (const auto &filter : filters->list()) {
 		if (!filter.id() && Extera::Bool(u"hide_all_chats"_q)) {

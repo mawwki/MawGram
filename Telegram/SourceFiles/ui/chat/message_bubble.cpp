@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/chat/message_bubble.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_md3.h"
 
 #include "ui/cached_round_corners.h"
 #include "ui/image/image_prepare.h"
@@ -346,6 +348,33 @@ void FinishBubblePatternOnMain(not_null<BubblePattern*> pattern) {
 }
 
 void PaintBubble(QPainter &p, const SimpleBubble &args) {
+	if (Maw::Glass::Enabled() || Extera::Md3::Enabled()) {
+		const auto &st = args.st->messageStyle(args.outbg, args.selected);
+		const auto largeR = std::max(
+			qreal(BubbleRadiusLarge()),
+			qreal(Maw::Glass::CornerRadius()));
+		const auto smallR = qreal(BubbleRadiusSmall());
+		const auto cornerRadius = [&](Corner c) -> qreal {
+			switch (c) {
+			case Corner::Large: return largeR;
+			case Corner::Small: return smallR;
+			case Corner::Tail: return 4.;
+			case Corner::None: return 0.;
+			}
+			return smallR;
+		};
+		Maw::Glass::PaintGlassBubble(
+			p,
+			QRectF(args.geometry),
+			cornerRadius(args.rounding.topLeft),
+			cornerRadius(args.rounding.topRight),
+			cornerRadius(args.rounding.bottomLeft),
+			cornerRadius(args.rounding.bottomRight),
+			args.outbg,
+			args.selected,
+			st.msgBg->c);
+		return;
+	}
 	if (UsePatternBubble(args)) {
 		PaintPatternBubble(p, args);
 	} else {

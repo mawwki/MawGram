@@ -2288,7 +2288,7 @@ PyObject *InitNativeModule() {
 	}
 	config.module_search_paths_set = 1;
 	const auto paths = QStringList{
-		runtime + u"python311.zip"_q,
+		runtime + u"python312.zip"_q,
 		runtime,
 		runtime + u"Lib/site-packages"_q,
 		runtime + u"extera"_q,
@@ -2384,7 +2384,7 @@ bool IsPluginFile(const QString &path) {
 
 bool Available() {
 #ifdef Q_OS_WIN
-	return QFile::exists(RuntimePath() + u"python311.dll"_q)
+	return QFile::exists(RuntimePath() + u"python312.dll"_q)
 		&& QFile::exists(RuntimePath() + u"extera/extera_host.py"_q);
 #else // Q_OS_WIN
 	return QFile::exists(RuntimePath() + u"extera/extera_host.py"_q);
@@ -2435,7 +2435,7 @@ void Start() {
 	}
 #ifdef Q_OS_WIN
 	const auto dll = QDir::toNativeSeparators(
-		RuntimePath() + u"python311.dll"_q).toStdWString();
+		RuntimePath() + u"python312.dll"_q).toStdWString();
 	if (!LoadLibraryExW(
 			dll.c_str(),
 			nullptr,

@@ -10,6 +10,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_app_icon.h"
 
 #include "extera/extera_config.h"
+#include "extera/maw_glass.h"
+#include "base/event_filter.h"
+#include "ui/widgets/buttons.h"
+#include <QtGui/QPainterPath>
 
 #include "api/api_updates.h"
 #include "storage/localstorage.h"
@@ -581,7 +585,8 @@ void MainWindow::init() {
 
 	updatePalette();
 
-	if (Ui::Platform::NativeWindowFrameSupported()) {
+	if (!Maw::Glass::Frameless()
+		&& Ui::Platform::NativeWindowFrameSupported()) {
 		Core::App().settings().nativeWindowFrameChanges(
 		) | rpl::on_next([=](bool native) {
 			refreshTitleWidget();
@@ -709,7 +714,8 @@ int MainWindow::computeMinHeight() const {
 }
 
 void MainWindow::refreshTitleWidget() {
-	if (Ui::Platform::NativeWindowFrameSupported()
+	if (!Maw::Glass::Frameless()
+		&& Ui::Platform::NativeWindowFrameSupported()
 		&& Core::App().settings().nativeWindowFrame()) {
 		setNativeFrame(true);
 		if (Platform::NativeTitleRequiresShadow()) {
@@ -719,6 +725,58 @@ void MainWindow::refreshTitleWidget() {
 	} else {
 		setNativeFrame(false);
 		_titleShadow.destroy();
+		if (const auto title = titleWidget(); title && !title->property("mawGlassInstalled").toBool()) {
+			title->setProperty("mawGlassInstalled", true);
+			base::install_event_filter(title, [=](not_null<QEvent*> e) {
+				if (e->type() == QEvent::Paint && Maw::Glass::Frameless() && Maw::Glass::Enabled()) {
+					QPainter p(title);
+					Maw::Glass::PaintGlassPanel(p, title, QRectF(title->rect()), 0., 0.18, QColor(), false);
+					return base::EventFilterResult::Cancel;
+				}
+				return base::EventFilterResult::Continue;
+			});
+			auto btns = std::vector<Ui::AbstractButton*>();
+			for (const auto child : title->findChildren<QWidget*>()) {
+				if (const auto btn = dynamic_cast<Ui::AbstractButton*>(child)) {
+					btns.push_back(btn);
+				}
+			}
+			ranges::sort(btns, ranges::less(), &QWidget::x);
+			for (auto idx = 0; idx < int(btns.size()); ++idx) {
+				const auto btn = btns[idx];
+				const auto isClose = (idx == int(btns.size()) - 1);
+				const auto isMin = (idx == 0);
+				base::install_event_filter(btn, [=](not_null<QEvent*> e) {
+					if (e->type() == QEvent::Paint && Maw::Glass::Frameless()) {
+						QPainter p(btn);
+						p.setRenderHint(QPainter::Antialiasing);
+						const auto r = QRectF(btn->rect());
+						const auto hovered = btn->rect().contains(btn->mapFromGlobal(QCursor::pos()));
+						if (hovered) {
+							p.setPen(Qt::NoPen);
+							p.setBrush(isClose
+								? QColor(232, 17, 35, 200)
+								: QColor(255, 255, 255, 28));
+							p.drawRoundedRect(r.adjusted(2., 2., -2., -2.), 6., 6.);
+						}
+						const auto c = r.center();
+						QPen pen(QColor(255, 255, 255, hovered ? 255 : 225), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+						p.setPen(pen);
+						p.setBrush(Qt::NoBrush);
+						if (isClose) {
+							p.drawLine(QPointF(c.x() - 4.5, c.y() - 4.5), QPointF(c.x() + 4.5, c.y() + 4.5));
+							p.drawLine(QPointF(c.x() + 4.5, c.y() - 4.5), QPointF(c.x() - 4.5, c.y() + 4.5));
+						} else if (isMin) {
+							p.drawLine(QPointF(c.x() - 5., c.y()), QPointF(c.x() + 5., c.y()));
+						} else {
+							p.drawRoundedRect(QRectF(c.x() - 4.5, c.y() - 4.5, 9., 9.), 1.5, 1.5);
+						}
+						return base::EventFilterResult::Cancel;
+					}
+					return base::EventFilterResult::Continue;
+				});
+			}
+		}
 	}
 }
 
@@ -946,7 +1004,7 @@ void MainWindow::updateTitle() {
 		: Dialogs::Key();
 	const auto thread = key ? key.thread() : nullptr;
 	if (!thread) {
-		setTitle((user.isEmpty() ? u"exDesktop"_q : user) + added + suffix);
+		setTitle((user.isEmpty() ? u"MawGram"_q : user) + added + suffix);
 		return;
 	}
 	const auto history = thread->owningHistory();

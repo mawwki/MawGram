@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 
 #include "extera/exd_md3.h"
+#include "extera/maw_glass.h"
 #include "base/call_delayed.h"
 
 #include "api/api_updates.h"
@@ -2170,7 +2171,9 @@ void MainWidget::showNewSection(
 	const auto layerRect = parentWidget()->rect();
 	if (newThirdSection) {
 		saveInStack = false;
-	} else if (auto layer = memento->createLayer(_controller, layerRect)) {
+	} else if (auto layer = (Maw::Glass::Enabled() && !isOneColumn())
+		? nullptr
+		: memento->createLayer(_controller, layerRect)) {
 		if (params.activation != anim::activation::background) {
 			_controller->hideLayer(anim::type::instant);
 		}

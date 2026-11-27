@@ -895,7 +895,9 @@ void ShowCallsBox(
 		state->callsDelegate.showDescriptionIn(content);
 		state->callsController.setDelegate(&state->callsDelegate);
 
-		box->setWidth(state->callsController.contentWidth());
+		box->setWidth(std::max(
+			state->callsController.contentWidth(),
+			st::boxWideWidth));
 		state->callsController.boxHeightValue(
 		) | rpl::on_next([=](int height) {
 			box->setMinHeight(height);

@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QPainterPath>
 #include "extera/extera_config.h"
 #include "extera/extera_streamer.h"
+#include "extera/maw_glass.h"
 
 #include "base/options.h"
 #include "base/unixtime.h"
@@ -585,7 +586,9 @@ void PaintRow(
 	const auto highlight = QRectF(
 		geometry.marginsRemoved(st::dialogsRowActiveMargins));
 	if (activeRadius > 0) {
-		p.fillRect(geometry, context.currentBg);
+		if (!Maw::Glass::UnifiedBackground() && !Extera::Md3::Enabled()) {
+			p.fillRect(geometry, context.currentBg);
+		}
 		const auto exdOpacity = context.active
 			? 1.
 			: (context.exdHover >= 0.)
@@ -594,12 +597,17 @@ void PaintRow(
 			? 1.
 			: 0.;
 		if (exdOpacity > 0.) {
-			auto hq = PainterHighQualityEnabler(p);
-			p.setPen(Qt::NoPen);
-			p.setBrush(context.active ? bg : st::dialogsBgOver);
-			p.setOpacity(exdOpacity);
-			p.drawRoundedRect(highlight, activeRadius, activeRadius);
-			p.setOpacity(1.);
+			if (Maw::Glass::Enabled() || Extera::Md3::Enabled()) {
+				const auto pillR = qreal(std::min(Maw::Glass::CornerRadius(), int(highlight.height() / 2)));
+				Maw::Glass::PaintGlassPill(p, highlight, pillR, Maw::Glass::AccentColor(), exdOpacity, context.active, true);
+			} else {
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				p.setBrush(context.active ? bg : st::dialogsBgOver);
+				p.setOpacity(exdOpacity);
+				p.drawRoundedRect(highlight, activeRadius, activeRadius);
+				p.setOpacity(1.);
+			}
 		}
 	} else {
 		p.fillRect(geometry, bg);

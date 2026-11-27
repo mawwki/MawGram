@@ -11,6 +11,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/layers/generic_box.h"
 #include "extera/exd_crash_log.h"
 #include "extera/exd_ttl_saver.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_md3.h"
+#include "extera/extera_config.h"
 
 #include "apiwrap.h"
 #include "api/api_cloud_password.h"
@@ -1874,7 +1877,9 @@ SessionController::SessionController(
 	}, lifetime());
 
 	const auto processFiltersMenu = [this] {
-		if (SessionNavigation::session().data().chatsFilters().has()) {
+		if (SessionNavigation::session().data().chatsFilters().has()
+			|| Maw::Glass::Enabled()
+			|| Extera::Md3::Enabled()) {
 			const auto isHorizontal
 				= Core::App().settings().chatFiltersHorizontal()
 					|| !enoughSpaceForFilters();
@@ -1888,6 +1893,8 @@ SessionController::SessionController(
 	rpl::merge(
 		enoughSpaceForFiltersValue() | rpl::skip(1) | rpl::to_empty,
 		Core::App().settings().chatFiltersHorizontalChanges() | rpl::to_empty,
+		Extera::Config::Instance().boolChanges(u"maw_glass"_q) | rpl::skip(1) | rpl::to_empty,
+		Extera::Config::Instance().boolChanges(u"md3"_q) | rpl::skip(1) | rpl::to_empty,
 		session->data().chatsFilters().changed()
 	) | rpl::on_next([=] {
 		if (!_filtersActivated) {

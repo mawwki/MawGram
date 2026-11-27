@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_widget.h"
 #include "extera/extera_plugins.h"
 #include "extera/exd_md3.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_cats_on_composer.h"
 #include "extera/exd_safety.h"
 #include "ui/wrap/fade_wrap.h"
 
@@ -554,7 +556,8 @@ HistoryWidget::HistoryWidget(
 	Exd::Safety::SetupSecretBar(this, _field, _scroll->geometryValue());
 	Data::AmPremiumValue(&session()) | rpl::on_next([=] {
 		checkCharsLimitation();
-		updateAiButtonVisibility();
+		syncCatsOverlay();
+	updateAiButtonVisibility();
 		updateSendAsFileVisibility();
 		updateExpandButtonVisibility();
 		updateSendButtonType();
@@ -768,6 +771,7 @@ HistoryWidget::HistoryWidget(
 		}) | rpl::to_empty
 	) | rpl::on_next([=] {
 		refreshAttachBotsMenu();
+	syncCatsOverlay();
 	}, lifetime());
 
 	_botKeyboardShow->addClickHandler([=] { toggleKeyboard(); });
@@ -1535,7 +1539,8 @@ void HistoryWidget::initVoiceRecordBar() {
 	) | rpl::on_next([=](bool active) {
 		_field->setDisabled(active);
 		controller()->widget()->setInnerFocus();
-		updateAiButtonVisibility();
+		syncCatsOverlay();
+	updateAiButtonVisibility();
 		updateSendAsFileVisibility();
 		updateExpandButtonVisibility();
 		if (_stash) {
@@ -1553,7 +1558,8 @@ void HistoryWidget::initAiButton() {
 		if (_aiTooltipManager) {
 			_aiTooltipManager->hideAndRemember();
 		}
-		updateAiButtonVisibility();
+		syncCatsOverlay();
+	updateAiButtonVisibility();
 		showAiComposeBox();
 	});
 
@@ -2100,6 +2106,15 @@ int HistoryWidget::itemTopForHighlight(
 }
 
 void HistoryWidget::initFieldAutocomplete() {
+	if (!_catsOverlay) {
+		syncCatsOverlay();
+	}
+	Extera::Config::Instance().changes(
+	) | rpl::on_next([=](const QString &key) {
+		if (key == u"cats_enabled"_q || key == u"cats_scope"_q) {
+			syncCatsOverlay();
+		}
+	}, lifetime());
 	_emojiSuggestions = nullptr;
 	_autocomplete = nullptr;
 	if (!_peer) {
@@ -2362,6 +2377,9 @@ void HistoryWidget::orderWidgets() {
 	}
 	_attachDragAreas.document->raise();
 	_attachDragAreas.photo->raise();
+	if (_catsOverlay) {
+		_catsOverlay->raise();
+	}
 }
 
 void HistoryWidget::toggleChooseChatTheme(
@@ -2410,6 +2428,12 @@ bool HistoryWidget::suppressSendAction() const {
 		|| (_peer && ephemeral.hasEphemeralCommand(
 			_peer,
 			_field->getLastText()));
+}
+
+void HistoryWidget::syncCatsOverlay() {
+	// Live chats are rendered by HistoryView::ChatSection, which owns the
+	// composer overlay. The legacy widget must not add a second one.
+	_catsOverlay = nullptr;
 }
 
 void HistoryWidget::updateExdMathGhost() {
@@ -2512,6 +2536,7 @@ void HistoryWidget::fieldChanged() {
 		updateControlsVisibility();
 		updateControlsGeometry();
 	}
+	syncCatsOverlay();
 	updateAiButtonVisibility();
 	updateSendAsFileVisibility();
 	updateExpandButtonVisibility();
@@ -3927,6 +3952,7 @@ void HistoryWidget::setHistory(History *history) {
 		}
 	}
 	refreshAttachBotsMenu();
+	syncCatsOverlay();
 }
 
 void HistoryWidget::setupPreview() {
@@ -4413,6 +4439,7 @@ void HistoryWidget::updateControlsVisibility() {
 	auto fieldVisibilityChanged = false;
 	const auto hideExtra = hideExtraButtons();
 	const auto guard = gsl::finally([&] {
+		syncCatsOverlay();
 		if (fieldDisabledRemoved) {
 			_fieldDisabled = nullptr;
 		}
@@ -4785,6 +4812,7 @@ void HistoryWidget::updateControlsVisibility() {
 		updateControlsGeometry();
 		update();
 	}
+	syncCatsOverlay();
 	updateAiButtonVisibility();
 	updateSendAsFileVisibility();
 	updateExpandButtonVisibility();
@@ -7534,6 +7562,7 @@ void HistoryWidget::toggleKeyboard(bool manual) {
 		}
 	}
 	updateControlsGeometry();
+	syncCatsOverlay();
 	updateAiButtonVisibility();
 	updateSendAsFileVisibility();
 	updateExpandButtonVisibility();
@@ -8059,6 +8088,7 @@ void HistoryWidget::inlineBotChanged() {
 
 void HistoryWidget::fieldResized() {
 	moveFieldControls();
+	syncCatsOverlay();
 	updateAiButtonVisibility();
 	updateSendAsFileVisibility();
 	updateExpandButtonVisibility();
@@ -8599,6 +8629,7 @@ void HistoryWidget::updateControlsGeometry() {
 
 	moveFieldControls();
 
+	syncCatsOverlay();
 	_topBars->move(tabsLeftSkip, _topBar->bottomNoMargins()
 		+ (_subsectionTabs ? _subsectionTabs->topSkip() : 0));
 	const auto groupCallTop = 0;
@@ -11786,10 +11817,23 @@ void HistoryWidget::drawField(Painter &p, const QRect &rect) {
 			right - margins.right() - margins.left(),
 			backh - margins.top() - margins.bottom());
 		const auto radius = std::min(pillRadius, pill.height() / 2);
-		auto hq = PainterHighQualityEnabler(p);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::historyComposePillBg);
-		p.drawRoundedRect(myrtlrect(pill), radius, radius);
+		if (Maw::Glass::ShouldUseAtmosphericWallpaper()) {
+			Maw::Glass::PaintWallpaperSlice(
+				p,
+				this,
+				myrtlrect(0, backy, width(), backh),
+				false);
+		} else {
+			p.fillRect(myrtlrect(0, backy, width(), backh), st::historyReplyBg);
+		}
+		if (Maw::Glass::Enabled()) {
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(myrtlrect(pill)), radius);
+		} else {
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(st::historyComposePillBg);
+			p.drawRoundedRect(myrtlrect(pill), radius, radius);
+		}
 		backy += margins.top();
 	} else {
 		p.fillRect(myrtlrect(0, backy, width(), backh), st::historyReplyBg);

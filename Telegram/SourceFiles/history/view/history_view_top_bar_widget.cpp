@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_top_bar_widget.h"
+#include "extera/maw_glass.h"
 
 #include "history/history.h"
 #include "history/view/history_view_send_action.h"
@@ -576,14 +577,27 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 	if (exdFloating()) {
 		const auto plaque = QRectF(QRect(0, 0, width(), st::topBarHeight)
 			.marginsRemoved(exdPlaqueMargins()));
-		const auto radius = float64(st::exdTopBarPlaqueRadius);
+		const auto radius = Maw::Glass::Enabled()
+			? std::max(float64(st::exdTopBarPlaqueRadius), float64(Maw::Glass::CornerRadius()))
+			: float64(st::exdTopBarPlaqueRadius);
 		auto path = QPainterPath();
 		path.addRoundedRect(plaque, radius, radius);
-		{
+		if (Maw::Glass::Enabled()) {
+			Maw::Glass::PaintGlassPanel(p, this, plaque, radius);
+		} else {
 			auto hq = PainterHighQualityEnabler(p);
 			p.fillPath(path, _exdPlaqueBg ? *_exdPlaqueBg : st::topBarBg);
 		}
 		p.setClipPath(path);
+	} else if (Maw::Glass::Enabled()) {
+		Maw::Glass::PaintGlassPanel(
+			p,
+			this,
+			QRectF(0, 0, width(), st::topBarHeight),
+			0.,
+			-1.,
+			QColor(),
+			false);
 	} else {
 		p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
 	}

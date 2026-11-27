@@ -512,6 +512,7 @@ void StartWelcome() {
 	) | rpl::filter([](Main::Session *session) {
 		return session != nullptr;
 	}) | rpl::take(1) | rpl::on_next([](Main::Session *session) {
+		return;
 		const auto premiumOnly = Bool(u"wizard_shown"_q);
 		if (premiumOnly && Bool(u"premium_wizard_shown"_q)) {
 			return;

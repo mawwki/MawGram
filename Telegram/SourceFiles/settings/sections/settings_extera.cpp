@@ -10,6 +10,8 @@
 #include "window/notifications_manager.h"
 #include "extera/extera_app_icon.h"
 #include "extera/exd_md3.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_cats_on_composer.h"
 #include "ui/new_badges.h"
 #include "ui/widgets/popup_menu.h"
 #include "base/event_filter.h"
@@ -1886,6 +1888,16 @@ void PartAppearance0(SectionBuilder &builder) {
 
 	builder.addSkip();
 	builder.card([&] {
+		builder.add([=](const WidgetContext &ctx) {
+			auto result = object_ptr<Ui::VerticalLayout>(ctx.container);
+			Maw::Glass::BuildSettingsContent(controller, result.data());
+			return SectionBuilder::WidgetToAdd{
+				.widget = std::move(result),
+			};
+		});
+	});
+	builder.addSkip();
+	builder.card([&] {
 		builder.addButton({
 			.id = u"extera/md3"_q,
 			.title = tr::lng_exd_md3_title(),
@@ -3181,7 +3193,7 @@ void PartMain2(SectionBuilder &builder) {
 		{ u"нейросет"_q, u"gpt"_q, u"модел"_q, u"model"_q, u"ai"_q, u"ии"_q },
 		{ u"обнов"_q, u"update"_q },
 		{ u"бейдж"_q, u"галочк"_q, u"badge"_q, u"verif"_q },
-		{ u"донат"_q, u"поддерж"_q, u"donat"_q, u"support"_q },
+		{ u"смешн"_q, u"кот"_q, u"риппл"_q, u"fun"_q, u"cats"_q, u"ripple"_q },
 		{ u"сообщен"_q, u"message"_q },
 		{ u"участник"_q, u"member"_q, u"participant"_q },
 		{ u"ответ"_q, u"цитат"_q, u"reply"_q, u"quote"_q },
@@ -3560,11 +3572,11 @@ void AddCategoryGrid(SectionBuilder &builder) {
 				&st::menuIconRestore,
 				ExteraUpdatesId,
 				QColor(0x3C, 0xB3, 0x71) },
-			{ [] { return tr::lng_exd_cat_support(); },
-				[] { return tr::lng_exd_cat_support_about(); },
+			{ [] { return tr::lng_exd_cat_fun(); },
+				[] { return tr::lng_exd_cat_fun_about(); },
 				&st::menuIconLike,
 				ExteraSupportId,
-				QColor(0xF2, 0x54, 0x5B) },
+				QColor(0x9C, 0x6C, 0xEF) },
 		});
 		const auto count = int(cards->size());
 		const auto rows = (count + 1) / 2;
@@ -4567,11 +4579,21 @@ void BuildUpdates(SectionBuilder &builder) {
 	});
 }
 
-void BuildSupport(SectionBuilder &builder) {
+void BuildFun(SectionBuilder &builder) {
 	AddCategorySearch(builder, { ExteraSupportId() }, [&] {
-		PartOther0(builder);
-		PartOther1(builder);
-		PartMain2(builder);
+		builder.addSkip();
+		builder.card([&] {
+			builder.addButton({
+				.id = u"extera/fun_cats"_q,
+				.title = tr::lng_exd_cats_title(),
+				.icon = { &st::menuIconPalette },
+				.onClick = [ctrl = builder.controller()] {
+					Extera::CatsOnComposer::ShowSettingsBox(ctrl);
+				},
+				.keywords = { u"cats"_q, u"tilcayo"_q },
+			});
+		});
+		AddAbout(builder, tr::lng_exd_cat_fun_about());
 	});
 }
 
@@ -4962,9 +4984,9 @@ const auto kUpdatesMeta = BuildHelper({
 const auto kSupportMeta = BuildHelper({
 	.id = ExteraSupport::Id(),
 	.parentId = ExteraMain::Id(),
-	.title = &tr::lng_exd_cat_support,
+	.title = &tr::lng_exd_cat_fun,
 	.icon = &st::menuIconLike,
-}, BuildSupport);
+}, BuildFun);
 
 [[nodiscard]] const BuildHelper &Meta(int index) {
 	switch (index) {
@@ -4999,7 +5021,7 @@ const auto kSupportMeta = BuildHelper({
 	case 9: return tr::lng_exd_cat_privacy();
 	case 10: return tr::lng_exd_cat_network();
 	case 11: return tr::lng_exd_cat_updates();
-	case 12: return tr::lng_exd_cat_support();
+	case 12: return tr::lng_exd_cat_fun();
 	}
 	Unexpected("Index in Extera Title.");
 }

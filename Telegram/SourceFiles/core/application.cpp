@@ -394,6 +394,12 @@ Application::Application()
 	) | rpl::on_next([=](int corners, bool single) {
 		Ui::SetUserpicCorners(corners, single);
 	}, _lifetime);
+	rpl::combine(
+		Extera::Config::Instance().intChanges(u"maw_avatar_shape"_q),
+		Extera::Config::Instance().boolChanges(u"maw_avatar_rotate"_q)
+	) | rpl::on_next([=](int shape, bool rotate) {
+		Ui::SetUserpicShape(shape, rotate);
+	}, _lifetime);
 	Extera::Config::Instance().intChanges(
 		u"folder_title_style"_q
 	) | rpl::on_next([=](int style) {
@@ -2448,8 +2454,8 @@ void Application::RegisterUrlScheme() {
 		.arguments = arguments,
 		.protocol = u"tg"_q,
 		.protocolName = u"Telegram Link"_q,
-		.shortAppName = u"exdesktop"_q,
-		.longAppName = u"exDesktop"_q,
+		.shortAppName = u"mawgram"_q,
+		.longAppName = u"MawGram"_q,
 		.displayAppName = AppName.utf16(),
 		.displayAppDescription = AppName.utf16(),
 	});
@@ -2459,8 +2465,8 @@ void Application::RegisterUrlScheme() {
 		.arguments = arguments,
 		.protocol = u"tonsite"_q,
 		.protocolName = u"TonSite Link"_q,
-		.shortAppName = u"exdesktop"_q,
-		.longAppName = u"exDesktop"_q,
+		.shortAppName = u"mawgram"_q,
+		.longAppName = u"MawGram"_q,
 		.displayAppName = AppName.utf16(),
 		.displayAppDescription = AppName.utf16(),
 	});
@@ -2470,8 +2476,8 @@ void Application::RegisterUrlScheme() {
 		.arguments = arguments,
 		.protocol = u"ton"_q,
 		.protocolName = u"Ton Link"_q,
-		.shortAppName = u"exdesktop"_q,
-		.longAppName = u"exDesktop"_q,
+		.shortAppName = u"mawgram"_q,
+		.longAppName = u"MawGram"_q,
 		.displayAppName = AppName.utf16(),
 		.displayAppDescription = AppName.utf16(),
 	});

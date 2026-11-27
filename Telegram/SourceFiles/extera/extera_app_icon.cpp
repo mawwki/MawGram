@@ -48,7 +48,7 @@ namespace {
 
 [[nodiscard]] QString IconPath() {
 	return QStandardPaths::writableLocation(
-		QStandardPaths::AppDataLocation) + u"/exDesktop.ico"_q;
+		QStandardPaths::AppDataLocation) + u"/MawGram.ico"_q;
 }
 
 [[nodiscard]] QByteArray IconFile(const QString &id, bool square) {
@@ -185,6 +185,17 @@ std::vector<Variant> Variants() {
 }
 
 QImage Render(int size, const QString &id, bool square) {
+	if (id.isEmpty()) {
+		static const auto base = QImage(u":/gui/art/logo_256.png"_q)
+			.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+		if (!base.isNull()) {
+			return base.scaled(
+				size,
+				size,
+				Qt::IgnoreAspectRatio,
+				Qt::SmoothTransformation);
+		}
+	}
 	const auto variants = Variants();
 	const auto i = ranges::find(variants, id, &Variant::id);
 	const auto &variant = (i != end(variants)) ? *i : variants.front();

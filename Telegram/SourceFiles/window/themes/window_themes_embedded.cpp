@@ -324,7 +324,7 @@ style::colorizer ColorizerForTheme(const QString &absolutePath) {
 	if (const auto accent = colors.get(i->type)) {
 		return ColorizerFrom(*i, *accent);
 	}
-	return {};
+	return ColorizerFrom(*i, style::ColorFromHex("a6979c"));
 }
 
 void Colorize(EmbeddedScheme &scheme, const style::colorizer &colorizer) {
@@ -404,6 +404,7 @@ std::vector<QColor> DefaultAccentColors(EmbeddedType type) {
 	switch (type) {
 	case EmbeddedType::DayBlue:
 		return {
+			qColor("a6979c"),
 			qColor("45bce7"),
 			qColor("52b440"),
 			qColor("d46c99"),
@@ -415,6 +416,7 @@ std::vector<QColor> DefaultAccentColors(EmbeddedType type) {
 		};
 	case EmbeddedType::Default:
 		return {
+			qColor("a6979c"),
 			qColor("45bce7"),
 			qColor("52b440"),
 			qColor("d46c99"),
@@ -426,6 +428,7 @@ std::vector<QColor> DefaultAccentColors(EmbeddedType type) {
 		};
 	case EmbeddedType::Night:
 		return {
+			qColor("a6979c"),
 			qColor("58bfe8"),
 			qColor("466f42"),
 			qColor("aa6084"),
@@ -437,6 +440,7 @@ std::vector<QColor> DefaultAccentColors(EmbeddedType type) {
 		};
 	case EmbeddedType::NightGreen:
 		return {
+			qColor("a6979c"),
 			qColor("60a8e7"),
 			qColor("4e9c57"),
 			qColor("ca7896"),

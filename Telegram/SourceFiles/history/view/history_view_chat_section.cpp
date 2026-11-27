@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "extera/extera_config.h"
 #include "extera/exd_safety.h"
+#include "extera/exd_cats_on_composer.h"
 
 #include "history/admin_log/history_admin_log_section.h"
 #include "history/view/controls/history_view_top_controls.h"
@@ -1626,6 +1627,7 @@ void ChatWidget::setupComposeControls() {
 	}) | rpl::on_next([=] {
 		const auto wasMax = (_scroll->scrollTop() >= _scroll->scrollTopMax());
 		updateControlsGeometry();
+		syncCatsOverlay();
 		if (wasMax) {
 			listScrollTo(_scroll->scrollTopMax());
 		}
@@ -1882,6 +1884,32 @@ void ChatWidget::setupComposeControls() {
 	}, lifetime());
 
 	_composeControls->finishAnimating();
+
+	Extera::Config::Instance().changes(
+	) | rpl::on_next([=](const QString &key) {
+		if (key == u"cats_enabled"_q || key == u"cats_scope"_q) {
+			syncCatsOverlay();
+		}
+	}, lifetime());
+	syncCatsOverlay();
+}
+
+void ChatWidget::syncCatsOverlay() {
+	const auto should = Extera::CatsOnComposer::ShouldShowFor(_history);
+	Ui::InputField *field = nullptr;
+	if (_composeControls) {
+		field = _composeControls->exdField();
+	}
+	if (!should || !field || field->isHidden()) {
+		_catsOverlay = nullptr;
+		return;
+	}
+	if (!_catsOverlay) {
+		_catsOverlay = base::make_unique_q<Extera::CatsOnComposer>(
+			this,
+			field);
+	}
+	_catsOverlay->syncWithField(field);
 }
 
 void ChatWidget::setupSwipeReplyAndBack() {
@@ -4684,6 +4712,7 @@ void ChatWidget::updateControlsGeometry() {
 		_membersDropdown->moveToLeft(0, _topBar->height());
 		_membersDropdown->setMaxHeight(countMembersDropdownHeightMax());
 	}
+	syncCatsOverlay();
 }
 
 void ChatWidget::updateSubsectionTabsGeometry() {

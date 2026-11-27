@@ -1992,6 +1992,10 @@ PRIVATE
     extera/extera_update.cpp
     extera/exd_md3.cpp
     extera/exd_md3.h
+    extera/maw_glass.cpp
+    extera/maw_glass.h
+    extera/exd_cats_on_composer.cpp
+    extera/exd_cats_on_composer.h
     extera/exd_crash_log.cpp
     extera/exd_flood.cpp
     extera/exd_flood.h
@@ -2984,7 +2988,7 @@ endif()
 
 set_target_properties(Telegram PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${output_folder})
 
-if (WIN32)
+if (WIN32 AND EXISTS "${libs_loc}/python311/include/Python.h")
     target_include_directories(Telegram PRIVATE ${libs_loc}/python311/include)
     target_link_libraries(Telegram PRIVATE ${libs_loc}/python311/libs/python311.lib)
     target_link_libraries(Telegram PRIVATE Dnsapi)
@@ -3000,6 +3004,9 @@ else()
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/extera/python $<TARGET_FILE_DIR:Telegram>/python/extera
     )
 endif()
+if (WIN32)
+    target_link_libraries(Telegram PRIVATE Dnsapi)
+endif()
 
 if (MSVC)
     target_link_libraries(Telegram
@@ -3012,6 +3019,7 @@ if (MSVC)
         /IGNORE:4199
         /DELAYLOAD:secur32.dll
         /DELAYLOAD:python311.dll
+        /DELAYLOAD:python312.dll
         /DELAYLOAD:winmm.dll
         /DELAYLOAD:ws2_32.dll
         /DELAYLOAD:user32.dll

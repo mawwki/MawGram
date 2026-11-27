@@ -1,0 +1,1093 @@
+#include "extera/maw_glass.h"
+
+#include "core/file_utilities.h"
+#include <QtCore/QFileInfo>
+
+#include "extera/exd_md3.h"
+#include "extera/extera_config.h"
+#include "base/event_filter.h"
+#include "base/timer.h"
+#include "crl/crl.h"
+#include "ui/style/style_core.h"
+#include <QtGui/QConicalGradient>
+#include <QtGui/QMouseEvent>
+#include <QtWidgets/QColorDialog>
+#include "lang/lang_keys.h"
+#include "ui/boxes/single_choice_box.h"
+#include "ui/image/image_prepare.h"
+#include "ui/layers/generic_box.h"
+#include "ui/painter.h"
+#include "ui/userpic_view.h"
+#include "ui/vertical_list.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/continuous_sliders.h"
+#include "ui/widgets/labels.h"
+#include "ui/wrap/padding_wrap.h"
+#include "ui/wrap/vertical_layout.h"
+#include "window/themes/window_theme.h"
+#include "window/window_session_controller.h"
+#include "styles/style_layers.h"
+#include "styles/style_settings.h"
+#include "styles/style_widgets.h"
+
+#include <QtGui/QLinearGradient>
+#include <QtGui/QPainterPath>
+#include <QtGui/QRadialGradient>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QWidget>
+#include <algorithm>
+#include <cmath>
+#include <QtGui/QTransform>
+
+namespace Maw::Glass {
+namespace {
+
+struct BlurCache {
+	QSize windowSize;
+	QSize sourceSize;
+	qint64 cacheKey = 0;
+	int blurStrength = -1;
+	bool nightMode = false;
+	QColor accent;
+	QImage crisp;
+	QImage blurred;
+};
+
+[[nodiscard]] bool IsPhotoWallpaper(const QImage &img) {
+	if (img.isNull() || img.width() < 16 || img.height() < 16) {
+		return false;
+	}
+	const auto c1 = img.pixelColor(img.width() / 4, img.height() / 4);
+	const auto c2 = img.pixelColor(img.width() * 3 / 4, img.height() * 3 / 4);
+	const auto c3 = img.pixelColor(img.width() / 2, img.height() / 2);
+	const auto diff = std::abs(c1.red() - c2.red())
+		+ std::abs(c1.green() - c2.green())
+		+ std::abs(c1.blue() - c2.blue())
+		+ std::abs(c1.red() - c3.red())
+		+ std::abs(c1.green() - c3.green())
+		+ std::abs(c1.blue() - c3.blue());
+	return diff > 36;
+}
+
+[[nodiscard]] QImage GenerateAtmosphericBase(
+		const QSize &windowSize,
+		const QColor &accent,
+		bool dark) {
+	QImage img(windowSize, QImage::Format_ARGB32_Premultiplied);
+	QPainter p(&img);
+	p.setRenderHint(QPainter::Antialiasing);
+
+	QLinearGradient bg(0, 0, windowSize.width(), windowSize.height());
+	if (dark) {
+		bg.setColorAt(0.0, BlendColors(QColor(28, 24, 36), accent, 0.25));
+		bg.setColorAt(0.5, BlendColors(QColor(48, 38, 52), accent, 0.42));
+		bg.setColorAt(1.0, BlendColors(QColor(24, 22, 32), accent, 0.22));
+	} else {
+		bg.setColorAt(0.0, BlendColors(QColor(235, 228, 232), accent, 0.25));
+		bg.setColorAt(0.5, BlendColors(QColor(245, 235, 240), accent, 0.35));
+		bg.setColorAt(1.0, BlendColors(QColor(225, 218, 228), accent, 0.22));
+	}
+	p.fillRect(QRect(QPoint(), windowSize), bg);
+
+	const auto maxDim = qreal(std::max(windowSize.width(), windowSize.height()));
+	{
+		QRadialGradient g1(windowSize.width() * 0.68, windowSize.height() * 0.28, maxDim * 0.55);
+		auto c = BlendColors(accent, QColor(232, 174, 192), 0.45);
+		c.setAlpha(dark ? 115 : 140);
+		g1.setColorAt(0.0, c);
+		g1.setColorAt(1.0, QColor(c.red(), c.green(), c.blue(), 0));
+		p.fillRect(QRect(QPoint(), windowSize), g1);
+	}
+	{
+		QRadialGradient g2(windowSize.width() * 0.25, windowSize.height() * 0.72, maxDim * 0.50);
+		auto c = BlendColors(accent, QColor(148, 134, 186), 0.5);
+		c.setAlpha(dark ? 95 : 120);
+		g2.setColorAt(0.0, c);
+		g2.setColorAt(1.0, QColor(c.red(), c.green(), c.blue(), 0));
+		p.fillRect(QRect(QPoint(), windowSize), g2);
+	}
+	{
+		QRadialGradient g3(windowSize.width() * 0.85, windowSize.height() * 0.82, maxDim * 0.42);
+		auto c = BlendColors(accent, QColor(210, 155, 165), 0.4);
+		c.setAlpha(dark ? 80 : 100);
+		g3.setColorAt(0.0, c);
+		g3.setColorAt(1.0, QColor(c.red(), c.green(), c.blue(), 0));
+		p.fillRect(QRect(QPoint(), windowSize), g3);
+	}
+	return img;
+}
+
+BlurCache &Cache() {
+	static BlurCache instance;
+	return instance;
+}
+
+void RepaintAllWindows() {
+	for (const auto top : QApplication::topLevelWidgets()) {
+		if (!top || !top->isVisible()) {
+			continue;
+		}
+		top->update();
+		for (const auto child : top->findChildren<QWidget*>()) {
+			if (child && child->isVisible() && !child->size().isEmpty()) {
+				child->update();
+			}
+		}
+	}
+}
+
+void SyncSpinTimer() {
+	static base::Timer spinTimer([] {
+		if (AvatarRotate() && AvatarShape() > 0) {
+			RepaintAllWindows();
+		}
+	});
+	const auto need = AvatarRotate() && AvatarShape() > 0;
+	if (need && !spinTimer.isActive()) {
+		spinTimer.callEach(33);
+	} else if (!need && spinTimer.isActive()) {
+		spinTimer.cancel();
+	}
+}
+
+[[nodiscard]] QPainterPath RoundedCornerPath(
+		const QRectF &rect,
+		qreal tl,
+		qreal tr,
+		qreal br,
+		qreal bl) {
+	const auto maxR = std::min(rect.width(), rect.height()) / 2.;
+	tl = std::clamp(tl, 0., maxR);
+	tr = std::clamp(tr, 0., maxR);
+	br = std::clamp(br, 0., maxR);
+	bl = std::clamp(bl, 0., maxR);
+
+	QPainterPath path;
+	path.moveTo(rect.left() + tl, rect.top());
+	path.lineTo(rect.right() - tr, rect.top());
+	if (tr > 0.) {
+		path.quadTo(rect.right(), rect.top(), rect.right(), rect.top() + tr);
+	}
+	path.lineTo(rect.right(), rect.bottom() - br);
+	if (br > 0.) {
+		path.quadTo(rect.right(), rect.bottom(), rect.right() - br, rect.bottom());
+	}
+	path.lineTo(rect.left() + bl, rect.bottom());
+	if (bl > 0.) {
+		path.quadTo(rect.left(), rect.bottom(), rect.left(), rect.bottom() - bl);
+	}
+	path.lineTo(rect.left(), rect.top() + tl);
+	if (tl > 0.) {
+		path.quadTo(rect.left(), rect.top(), rect.left() + tl, rect.top());
+	}
+	path.closeSubpath();
+	return path;
+}
+
+[[nodiscard]] const QImage &EnsureWallpaper(const QSize &windowSize, bool blurred) {
+	auto &c = Cache();
+	const auto bg = Window::Theme::Background();
+	const auto &prepared = bg->prepared();
+	const auto blur = BlurStrength();
+	const auto night = Window::Theme::IsNightMode();
+	const auto accent = AccentColor();
+	const auto key = prepared.isNull() ? qint64(0) : prepared.cacheKey();
+
+	if (!c.blurred.isNull()
+		&& !c.crisp.isNull()
+		&& c.windowSize == windowSize
+		&& c.sourceSize == prepared.size()
+		&& c.cacheKey == key
+		&& c.blurStrength == blur
+		&& c.nightMode == night
+		&& c.accent == accent) {
+		return blurred ? c.blurred : c.crisp;
+	}
+
+	c.windowSize = windowSize;
+	c.sourceSize = prepared.size();
+	c.cacheKey = key;
+	c.blurStrength = blur;
+	c.nightMode = night;
+	c.accent = accent;
+
+	if (windowSize.isEmpty()) {
+		c.crisp = QImage();
+		c.blurred = QImage();
+		return blurred ? c.blurred : c.crisp;
+	}
+
+	QImage base;
+	if (IsPhotoWallpaper(prepared)) {
+		const auto scaled = prepared.scaled(
+			windowSize,
+			Qt::KeepAspectRatioByExpanding,
+			Qt::SmoothTransformation);
+		const auto x = std::max(0, (scaled.width() - windowSize.width()) / 2);
+		const auto y = std::max(0, (scaled.height() - windowSize.height()) / 2);
+		base = scaled.copy(x, y, windowSize.width(), windowSize.height())
+			.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+	} else {
+		base = GenerateAtmosphericBase(windowSize, accent, night);
+	}
+	c.crisp = base;
+
+	if (blur > 0) {
+		const auto factor = std::clamp(blur / 8., 1.25, 6.0);
+		const auto smallSize = QSize(
+			std::max(16, int(windowSize.width() / factor)),
+			std::max(16, int(windowSize.height() / factor)));
+		auto small = base.scaled(
+			smallSize,
+			Qt::IgnoreAspectRatio,
+			Qt::SmoothTransformation);
+		const auto passes = std::clamp((blur + 11) / 12, 1, 4);
+		for (auto i = 0; i < passes; ++i) {
+			small = Images::Blur(std::move(small), true);
+		}
+		c.blurred = small.scaled(
+			windowSize,
+			Qt::IgnoreAspectRatio,
+			Qt::SmoothTransformation);
+	} else {
+		c.blurred = std::move(base);
+	}
+	return c.blurred;
+}
+
+[[nodiscard]] QColor GlassBorderColor(bool dark, bool active = false) {
+	if (dark) {
+		return active
+			? QColor(255, 255, 255, 48)
+			: QColor(255, 255, 255, 28);
+	}
+	return active
+		? QColor(255, 255, 255, 165)
+		: QColor(255, 255, 255, 110);
+}
+
+struct AccentPreset {
+	QString name;
+	QString hex;
+};
+
+[[nodiscard]] const std::vector<AccentPreset> &AccentPresets() {
+	static const auto list = std::vector<AccentPreset>{
+		{ u"Dusty Mauve (Default)"_q, u"#A6979C"_q },
+		{ u"Rose Quartz"_q, u"#D48C9E"_q },
+		{ u"Lavender Mist"_q, u"#9A8EC2"_q },
+		{ u"Sage Glass"_q, u"#7DAEA3"_q },
+		{ u"Ocean Fog"_q, u"#7FA8C9"_q },
+		{ u"Warm Sand"_q, u"#C8A882"_q },
+	};
+	return list;
+}
+
+} // namespace
+
+bool Enabled() {
+	return Extera::Bool(u"maw_glass"_q);
+}
+
+bool Frameless() {
+	return Extera::Bool(u"maw_frameless"_q);
+}
+
+int BlurStrength() {
+	return std::clamp(Extera::Int(u"maw_glass_blur"_q), 0, 48);
+}
+
+int PanelOpacity() {
+	return std::clamp(Extera::Int(u"maw_glass_opacity"_q), 15, 85);
+}
+
+int BubbleOpacity() {
+	return std::clamp(Extera::Int(u"maw_glass_bubble_opacity"_q), 20, 95);
+}
+
+bool BorderEnabled() {
+	return Enabled() && Extera::Bool(u"maw_glass_border"_q);
+}
+
+bool UnifiedBackground() {
+	return Enabled() && Extera::Bool(u"maw_glass_unified_bg"_q);
+}
+
+bool ShouldUseAtmosphericWallpaper() {
+	if (!UnifiedBackground()) {
+		return false;
+	}
+	const auto bg = Window::Theme::Background();
+	return !IsPhotoWallpaper(bg->prepared());
+}
+
+int CornerRadius() {
+	return std::clamp(Extera::Int(u"maw_glass_radius"_q), 8, 28);
+}
+
+QColor AccentColor() {
+	const auto hex = Extera::String(u"maw_accent_color"_q);
+	const auto parsed = QColor(hex);
+	return parsed.isValid() ? parsed : QColor(166, 151, 156);
+}
+
+int AnimIntensity() {
+	return std::clamp(Extera::Int(u"maw_anim_intensity"_q), 0, 2);
+}
+
+int AvatarShape() {
+	return std::clamp(Extera::Int(u"maw_avatar_shape"_q), 0, 8);
+}
+
+bool AvatarRotate() {
+	return Extera::Bool(u"maw_avatar_rotate"_q);
+}
+
+QPainterPath AvatarShapePath(const QRectF &rect, int shape, bool rotate) {
+	QPainterPath path;
+	if (rect.isEmpty()) {
+		return path;
+	}
+	const auto cx = rect.center().x();
+	const auto cy = rect.center().y();
+	const auto r = std::min(rect.width(), rect.height()) / 2.;
+	constexpr auto kPi = 3.14159265358979323846;
+
+	if (shape == 1) {
+		const auto rad = r * 0.48;
+		path.addRoundedRect(rect, rad, rad);
+	} else if (shape == 2) {
+		const auto rad = r * 0.08;
+		path.addRoundedRect(rect, rad, rad);
+	} else if (shape == 3 || shape == 5 || shape == 6) {
+		// Scalloped / Cookie (3: 10 lobes), Burst (5: 12 points), Sun (6: 8 lobes)
+		const auto lobes = (shape == 3) ? 10 : (shape == 5) ? 12 : 8;
+		const auto amp = (shape == 3) ? 0.08 : (shape == 5) ? 0.13 : 0.10;
+		const auto baseR = r * (1.0 - amp);
+		const auto steps = lobes * 8;
+		for (auto i = 0; i <= steps; ++i) {
+			const auto angle = (2. * kPi * i) / steps;
+			const auto wave = std::cos(lobes * angle);
+			const auto rad = baseR + r * amp * wave;
+			const auto pt = QPointF(cx + rad * std::cos(angle), cy + rad * std::sin(angle));
+			if (i == 0) path.moveTo(pt);
+			else path.lineTo(pt);
+		}
+		path.closeSubpath();
+	} else if (shape == 4) {
+		// 4-leaf Clover
+		const auto steps = 96;
+		for (auto i = 0; i <= steps; ++i) {
+			const auto angle = (2. * kPi * i) / steps;
+			const auto wave = std::cos(4. * angle + kPi);
+			const auto rad = r * (0.84 + 0.15 * wave);
+			const auto pt = QPointF(cx + rad * std::cos(angle), cy + rad * std::sin(angle));
+			if (i == 0) path.moveTo(pt);
+			else path.lineTo(pt);
+		}
+		path.closeSubpath();
+	} else if (shape == 7 || shape == 8) {
+		// Pentagon (7) or Hexagon (8) with smooth rounded vertices
+		const auto sides = (shape == 7) ? 5 : 6;
+		const auto offset = (sides == 5) ? (-kPi / 2.) : (-kPi / 6.);
+		std::vector<QPointF> pts;
+		pts.reserve(sides);
+		for (auto i = 0; i < sides; ++i) {
+			const auto a = offset + (2. * kPi * i) / sides;
+			pts.emplace_back(cx + r * 0.96 * std::cos(a), cy + r * 0.96 * std::sin(a));
+		}
+		const auto blend = 0.22;
+		for (auto i = 0; i < sides; ++i) {
+			const auto &prev = pts[(i + sides - 1) % sides];
+			const auto &curr = pts[i];
+			const auto &next = pts[(i + 1) % sides];
+			const auto p1 = curr + (prev - curr) * blend;
+			const auto p2 = curr + (next - curr) * blend;
+			if (i == 0) path.moveTo(p1);
+			else path.lineTo(p1);
+			path.quadTo(curr, p2);
+		}
+		path.closeSubpath();
+	} else {
+		path.addEllipse(rect);
+	}
+
+	if (rotate && shape > 0) {
+		SyncSpinTimer();
+		const auto angle = std::fmod(
+			double(crl::now() % 8000) * 360.0 / 8000.0,
+			360.0);
+		QTransform tr;
+		tr.translate(cx, cy);
+		tr.rotate(angle);
+		tr.translate(-cx, -cy);
+		path = tr.map(path);
+	}
+	return path;
+}
+
+void InvalidateCache() {
+	Cache() = BlurCache{};
+}
+
+QColor BlendColors(QColor a, QColor b, float64 t) {
+	t = std::clamp(t, 0., 1.);
+	return QColor(
+		int(a.red() + (b.red() - a.red()) * t),
+		int(a.green() + (b.green() - a.green()) * t),
+		int(a.blue() + (b.blue() - a.blue()) * t),
+		int(a.alpha() + (b.alpha() - a.alpha()) * t));
+}
+
+void PaintWallpaperSlice(
+		QPainter &p,
+		const QWidget *widget,
+		const QRect &rect,
+		bool blurred) {
+	if (!widget || rect.isEmpty()) {
+		return;
+	}
+	const auto topLevel = widget->window();
+	const auto windowSize = topLevel ? topLevel->size() : widget->size();
+	if (windowSize.isEmpty()) {
+		return;
+	}
+	const auto origin = topLevel
+		? widget->mapTo(topLevel, rect.topLeft())
+		: rect.topLeft();
+
+	const auto &img = EnsureWallpaper(windowSize, blurred);
+	if (!img.isNull()) {
+		const auto src = QRect(origin, rect.size());
+		if (!img.rect().contains(src)) {
+			p.fillRect(rect, st::windowBg->c);
+		}
+		p.drawImage(
+			rect,
+			img,
+			src);
+		return;
+	}
+	p.fillRect(rect, st::windowBg->c);
+}
+
+void PaintGlassPanel(
+		QPainter &p,
+		const QWidget *widget,
+		const QRectF &rect,
+		qreal radius,
+		qreal tintOpacity,
+		const QColor &tintOverride,
+		bool withBorder) {
+	if (rect.isEmpty()) {
+		return;
+	}
+	const auto dark = Window::Theme::IsNightMode();
+	if (!Enabled() && Extera::Md3::Enabled()) {
+		const auto base = dark ? QColor(20, 19, 25) : QColor(246, 244, 250);
+		const auto surface = BlendColors(base, AccentColor(), dark ? 0.11 : 0.07);
+		p.save();
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(surface);
+		if (radius > 0.) {
+			p.drawRoundedRect(rect, radius, radius);
+			if (withBorder) {
+				p.setBrush(Qt::NoBrush);
+				p.setPen(QPen(BlendColors(surface, AccentColor(), 0.28), 1.));
+				p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+			}
+		} else {
+			p.drawRect(rect);
+		}
+		p.restore();
+		return;
+	}
+	const auto alpha = (tintOpacity >= 0.)
+		? std::clamp(tintOpacity, 0., 1.)
+		: (PanelOpacity() / 100.);
+
+	QColor tint = tintOverride.isValid()
+		? tintOverride
+		: (dark ? QColor(24, 22, 28) : QColor(250, 248, 252));
+	tint.setAlphaF(alpha);
+
+	p.save();
+	auto hq = PainterHighQualityEnabler(p);
+
+	if (radius > 0.) {
+		QPainterPath clip;
+		clip.addRoundedRect(rect, radius, radius);
+		p.setClipPath(clip, Qt::IntersectClip);
+	}
+
+	if (UnifiedBackground() && widget) {
+		PaintWallpaperSlice(p, widget, rect.toAlignedRect(), true);
+	}
+
+	p.setPen(Qt::NoPen);
+	p.setBrush(tint);
+	p.drawRect(rect);
+
+	if (withBorder && BorderEnabled() && radius > 0.) {
+		const auto borderRect = rect.adjusted(0.5, 0.5, -0.5, -0.5);
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(GlassBorderColor(dark, false), 1.));
+		p.drawRoundedRect(borderRect, radius, radius);
+	}
+
+	p.restore();
+}
+
+void PaintGlassPill(
+		QPainter &p,
+		const QRectF &rect,
+		qreal radius,
+		const QColor &tintColor,
+		qreal opacity,
+		bool active,
+		bool withBorder) {
+	if (rect.isEmpty() || opacity <= 0.) {
+		return;
+	}
+	const auto dark = Window::Theme::IsNightMode();
+	const auto accent = tintColor.isValid() ? tintColor : AccentColor();
+	const auto md3Only = !Enabled() && Extera::Md3::Enabled();
+
+	p.save();
+	auto hq = PainterHighQualityEnabler(p);
+
+	QColor fill;
+	if (md3Only) {
+		const auto base = dark ? QColor(32, 30, 38) : QColor(235, 232, 242);
+		fill = BlendColors(base, accent, active ? 0.36 : 0.14);
+		fill.setAlphaF(std::clamp(opacity, 0., 1.) * (active ? 0.95 : 0.7));
+	} else {
+		fill = active
+			? BlendColors(accent, QColor(255, 255, 255), dark ? 0.12 : 0.25)
+			: QColor(255, 255, 255);
+		fill.setAlphaF((active ? 0.26 : 0.11) * std::clamp(opacity, 0., 1.));
+	}
+
+	p.setPen(Qt::NoPen);
+	p.setBrush(fill);
+	p.drawRoundedRect(rect, radius, radius);
+
+	if (withBorder && BorderEnabled()) {
+		auto border = active
+			? BlendColors(accent, QColor(255, 255, 255), 0.45)
+			: GlassBorderColor(dark, false);
+		border.setAlphaF((active ? 0.34 : 0.16) * std::clamp(opacity, 0., 1.));
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(border, 1.));
+		p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+	}
+
+	p.restore();
+}
+
+void PaintGlassBubble(
+		QPainter &p,
+		const QRectF &rect,
+		qreal topLeftR,
+		qreal topRightR,
+		qreal bottomLeftR,
+		qreal bottomRightR,
+		bool outbg,
+		bool selected,
+		const QColor &baseColor) {
+	if (rect.isEmpty()) {
+		return;
+	}
+	const auto dark = Window::Theme::IsNightMode();
+	const auto accent = AccentColor();
+	const auto md3Only = !Enabled() && Extera::Md3::Enabled();
+	const auto alpha = md3Only ? 1.0 : std::clamp(BubbleOpacity() / 100., 0.2, 0.95);
+
+	QColor fill;
+	if (md3Only) {
+		if (selected) {
+			fill = BlendColors(baseColor, accent, 0.45);
+		} else if (outbg) {
+			fill = BlendColors(dark ? QColor(38, 34, 46) : QColor(234, 228, 242), accent, dark ? 0.38 : 0.30);
+		} else {
+			fill = BlendColors(dark ? QColor(28, 27, 34) : QColor(248, 247, 252), accent, 0.08);
+		}
+		fill.setAlpha(255);
+	} else if (selected) {
+		fill = BlendColors(baseColor, accent, 0.42);
+		fill.setAlphaF(std::min(0.88, alpha + 0.18));
+	} else if (outbg) {
+		fill = BlendColors(
+			QColor(255, 255, 255),
+			accent,
+			dark ? 0.22 : 0.35);
+		fill.setAlphaF(std::clamp(alpha * (dark ? 0.42 : 0.72), 0.16, 0.72));
+	} else {
+		fill = dark
+			? BlendColors(QColor(34, 32, 40), baseColor, 0.25)
+			: BlendColors(QColor(255, 255, 255), baseColor, 0.25);
+		fill.setAlphaF(std::max(0.28, alpha - 0.08));
+	}
+
+	const auto path = RoundedCornerPath(
+		rect,
+		topLeftR,
+		topRightR,
+		bottomRightR,
+		bottomLeftR);
+
+	p.save();
+	auto hq = PainterHighQualityEnabler(p);
+	p.fillPath(path, fill);
+
+	if (BorderEnabled()) {
+		auto border = outbg
+			? BlendColors(accent, QColor(255, 255, 255), 0.55)
+			: GlassBorderColor(dark, selected);
+		border.setAlpha(outbg ? (dark ? 70 : 120) : (dark ? 36 : 125));
+		p.strokePath(
+			RoundedCornerPath(
+				rect.adjusted(0.5, 0.5, -0.5, -0.5),
+				std::max(0., topLeftR - 0.5),
+				std::max(0., topRightR - 0.5),
+				std::max(0., bottomRightR - 0.5),
+				std::max(0., bottomLeftR - 0.5)),
+			QPen(border, 1.));
+	}
+	p.restore();
+}
+
+void BuildSettingsContent(
+		Window::SessionController *controller,
+		not_null<Ui::VerticalLayout*> content) {
+
+		// Live Glassmorphism Preview Card
+		const auto preview = content->add(
+			object_ptr<Ui::RpWidget>(content),
+			st::boxRowPadding);
+		preview->resize(preview->width(), 168);
+		preview->paintRequest() | rpl::on_next([=](QRect clip) {
+			QPainter p(preview);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto r = preview->rect();
+			const auto accent = AccentColor();
+			const auto rad = qreal(CornerRadius());
+
+			// Simulated wallpaper gradient
+			QLinearGradient grad(r.topLeft(), r.bottomRight());
+			grad.setColorAt(0., BlendColors(QColor(46, 38, 54), accent, 0.35));
+			grad.setColorAt(0.55, BlendColors(QColor(82, 66, 78), accent, 0.45));
+			grad.setColorAt(1., BlendColors(QColor(34, 30, 42), accent, 0.25));
+			p.setPen(Qt::NoPen);
+			p.setBrush(grad);
+			p.drawRoundedRect(r, rad, rad);
+
+			const auto pad = 10;
+			const auto listW = r.width() * 38 / 100;
+			const auto listR = QRectF(r.x() + pad, r.y() + pad, listW, r.height() - pad * 2);
+			const auto chatR = QRectF(listR.right() + pad, r.y() + pad, r.width() - listW - pad * 3, r.height() - pad * 2);
+
+			const auto panelAlpha = PanelOpacity() / 100.;
+			QColor glassTint(28, 25, 34);
+			glassTint.setAlphaF(panelAlpha);
+			p.setBrush(glassTint);
+			p.drawRoundedRect(listR, rad * 0.7, rad * 0.7);
+			if (BorderEnabled()) {
+				p.setPen(QPen(QColor(255, 255, 255, 36), 1.));
+				p.drawRoundedRect(listR.adjusted(0.5, 0.5, -0.5, -0.5), rad * 0.7, rad * 0.7);
+				p.setPen(Qt::NoPen);
+			}
+
+			// Active chat pill in preview
+			const auto pillR = QRectF(listR.x() + 6, listR.y() + 34, listR.width() - 12, 32);
+			PaintGlassPill(p, pillR, rad * 0.55, accent, 1., true, true);
+			p.setBrush(accent);
+			p.drawEllipse(QRectF(pillR.x() + 8, pillR.y() + 6, 20, 20));
+			p.setBrush(QColor(255, 255, 255, 210));
+			p.drawRoundedRect(QRectF(pillR.x() + 34, pillR.y() + 10, pillR.width() - 48, 5), 2.5, 2.5);
+			p.setBrush(QColor(255, 255, 255, 110));
+			p.drawRoundedRect(QRectF(pillR.x() + 34, pillR.y() + 19, pillR.width() - 62, 4), 2., 2.);
+
+			// Incoming & outgoing glass bubbles
+			const auto inB = QRectF(chatR.x() + 4, chatR.y() + 16, chatR.width() * 0.62, 32);
+			PaintGlassBubble(p, inB, 14, 14, 4, 14, false, false, QColor(42, 40, 48));
+			const auto outB = QRectF(chatR.right() - chatR.width() * 0.65 - 4, chatR.y() + 58, chatR.width() * 0.65, 34);
+			PaintGlassBubble(p, outB, 14, 14, 14, 4, true, false, accent);
+
+			// Floating compose pill
+			const auto composeR = QRectF(chatR.x() + 4, chatR.bottom() - 32, chatR.width() - 38, 26);
+			p.setBrush(glassTint);
+			p.drawRoundedRect(composeR, 13, 13);
+			p.setBrush(accent);
+			p.drawEllipse(QRectF(composeR.right() + 6, composeR.y(), 26, 26));
+		}, preview->lifetime());
+
+		const auto addToggle = [&](rpl::producer<QString> label, const QString &key) {
+			const auto btn = content->add(object_ptr<Ui::SettingsButton>(
+				content,
+				std::move(label),
+				st::settingsButtonNoIcon));
+			btn->toggleOn(rpl::single(Extera::Bool(key)));
+			btn->toggledValue() | rpl::skip(1) | rpl::on_next([=](bool value) {
+				Extera::Config::Instance().setBool(key, value);
+				InvalidateCache();
+				preview->update();
+				RepaintAllWindows();
+			}, btn->lifetime());
+		};
+
+		// 3-way Style Mode Switcher
+		Ui::AddSubsectionTitle(content, tr::lng_maw_style_mode());
+		const auto styleStrip = content->add(
+			object_ptr<Ui::RpWidget>(content),
+			st::boxRowPadding);
+		styleStrip->resize(styleStrip->width(), 44);
+		styleStrip->setCursor(style::cur_pointer);
+		styleStrip->paintRequest() | rpl::on_next([=](QRect) {
+			QPainter p(styleStrip);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto mode = Enabled() ? 0 : (Extera::Md3::Enabled() ? 1 : 2);
+			const auto accent = AccentColor();
+			const auto cellW = qreal(styleStrip->width()) / 3.;
+			const auto labels = std::array<QString, 3>{
+				u"Glass + MD3E"_q,
+				u"MD3E"_q,
+				u"Telegram"_q,
+			};
+			for (auto i = 0; i < 3; ++i) {
+				const auto cell = QRectF(i * cellW + 3., 2., cellW - 6., styleStrip->height() - 4.);
+				const auto sel = (i == mode);
+				PaintGlassPill(p, cell, 12., accent, sel ? 1. : 0.35, sel, true);
+				p.setPen(sel ? st::windowFg->c : st::windowSubTextFg->c);
+				QFont f = p.font();
+				f.setBold(sel);
+				p.setFont(f);
+				p.drawText(cell, Qt::AlignCenter, labels[i]);
+			}
+		}, styleStrip->lifetime());
+		base::install_event_filter(styleStrip, [=](not_null<QEvent*> e) {
+			if (e->type() == QEvent::MouseButtonRelease) {
+				const auto me = static_cast<QMouseEvent*>(e.get());
+				const auto idx = std::clamp(int(me->pos().x() * 3 / std::max(1, styleStrip->width())), 0, 2);
+				Extera::Config::Instance().setBool(u"maw_glass"_q, idx == 0);
+				Extera::Config::Instance().setBool(u"md3"_q, idx != 2);
+				Extera::Config::Instance().setBool(u"md3_rounded_selection"_q, idx != 2);
+				Extera::Config::Instance().setBool(u"md3_floating_field"_q, idx != 2);
+				Extera::Config::Instance().setBool(u"md3_expressive"_q, idx != 2);
+				anim::SetExpressive(idx != 2);
+				style::SetMd3Floating(idx != 2);
+				InvalidateCache();
+				styleStrip->update();
+				preview->update();
+				RepaintAllWindows();
+				return base::EventFilterResult::Cancel;
+			}
+			return base::EventFilterResult::Continue;
+		});
+
+		// Visual Accent Color Swatches
+		const auto swatchStrip = content->add(
+			object_ptr<Ui::RpWidget>(content),
+			st::boxRowPadding);
+		swatchStrip->resize(swatchStrip->width(), 42);
+		swatchStrip->setCursor(style::cur_pointer);
+		swatchStrip->paintRequest() | rpl::on_next([=](QRect) {
+			QPainter p(swatchStrip);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto &presets = AccentPresets();
+			const auto currentHex = Extera::String(u"maw_accent_color"_q).toUpper();
+			const auto presetCount = int(presets.size());
+			const auto total = presetCount + 1;
+			const auto cellW = qreal(swatchStrip->width()) / std::max(1, total);
+			auto matchedPreset = false;
+			for (auto i = 0; i < presetCount; ++i) {
+				const auto cx = i * cellW + cellW / 2.;
+				const auto cy = swatchStrip->height() / 2.;
+				const auto sel = (presets[i].hex.toUpper() == currentHex);
+				if (sel) matchedPreset = true;
+				const auto c = QColor(presets[i].hex);
+				p.setPen(sel ? QPen(QColor(255, 255, 255, 230), 2.5) : Qt::NoPen);
+				p.setBrush(c);
+				p.drawEllipse(QPointF(cx, cy), sel ? 14. : 12., sel ? 14. : 12.);
+			}
+			// 7th swatch: custom color picker (rainbow circle + '+')
+			{
+				const auto cx = presetCount * cellW + cellW / 2.;
+				const auto cy = swatchStrip->height() / 2.;
+				const auto sel = !matchedPreset;
+				const auto rad = sel ? 14. : 12.;
+				QConicalGradient rainbow(QPointF(cx, cy), 0.);
+				rainbow.setColorAt(0.00, QColor(255, 90, 95));
+				rainbow.setColorAt(0.20, QColor(255, 190, 80));
+				rainbow.setColorAt(0.40, QColor(120, 220, 140));
+				rainbow.setColorAt(0.60, QColor(90, 180, 255));
+				rainbow.setColorAt(0.80, QColor(180, 120, 255));
+				rainbow.setColorAt(1.00, QColor(255, 90, 95));
+				p.setPen(sel ? QPen(QColor(255, 255, 255, 235), 2.5) : Qt::NoPen);
+				p.setBrush(rainbow);
+				p.drawEllipse(QPointF(cx, cy), rad, rad);
+				if (sel) {
+					p.setPen(Qt::NoPen);
+					p.setBrush(AccentColor());
+					p.drawEllipse(QPointF(cx, cy), 7., 7.);
+				}
+				p.setPen(QPen(QColor(255, 255, 255, 240), 1.8, Qt::SolidLine, Qt::RoundCap));
+				p.drawLine(QPointF(cx - 4., cy), QPointF(cx + 4., cy));
+				p.drawLine(QPointF(cx, cy - 4.), QPointF(cx, cy + 4.));
+			}
+		}, swatchStrip->lifetime());
+		base::install_event_filter(swatchStrip, [=](not_null<QEvent*> e) {
+			if (e->type() == QEvent::MouseButtonRelease) {
+				const auto me = static_cast<QMouseEvent*>(e.get());
+				const auto &presets = AccentPresets();
+				const auto total = int(presets.size()) + 1;
+				const auto idx = std::clamp(int(me->pos().x() * total / std::max(1, swatchStrip->width())), 0, total - 1);
+				if (idx < int(presets.size())) {
+					Extera::Config::Instance().setString(u"maw_accent_color"_q, presets[idx].hex);
+					InvalidateCache();
+					swatchStrip->update();
+					styleStrip->update();
+					preview->update();
+					RepaintAllWindows();
+				} else {
+					const auto chosen = QColorDialog::getColor(
+						AccentColor(),
+						swatchStrip,
+						tr::lng_maw_glass_accent(tr::now));
+					if (chosen.isValid()) {
+						Extera::Config::Instance().setString(
+							u"maw_accent_color"_q,
+							chosen.name(QColor::HexRgb).toUpper());
+						InvalidateCache();
+						swatchStrip->update();
+						styleStrip->update();
+						preview->update();
+						RepaintAllWindows();
+					}
+				}
+				return base::EventFilterResult::Cancel;
+			}
+			return base::EventFilterResult::Continue;
+		});
+
+		addToggle(tr::lng_maw_glass_enable(), u"maw_glass"_q);
+		addToggle(tr::lng_maw_glass_frameless(), u"maw_frameless"_q);
+		addToggle(tr::lng_maw_glass_unified_bg(), u"maw_glass_unified_bg"_q);
+		addToggle(tr::lng_maw_glass_border(), u"maw_glass_border"_q);
+
+		Ui::AddDividerText(content, tr::lng_maw_glass_about());
+
+		// Accent color presets
+		Ui::AddSubsectionTitle(content, tr::lng_maw_glass_accent());
+		const auto accentButton = content->add(object_ptr<Ui::SettingsButton>(
+			content,
+			tr::lng_maw_glass_accent(),
+			st::settingsButtonNoIcon));
+		accentButton->setClickedCallback([=] {
+			const auto &presets = AccentPresets();
+			auto options = std::vector<QString>();
+			auto current = 0;
+			const auto currentHex = Extera::String(u"maw_accent_color"_q).toUpper();
+			for (auto i = 0; i < int(presets.size()); ++i) {
+				options.push_back(presets[i].name + u" ("_q + presets[i].hex + u")"_q);
+				if (presets[i].hex.toUpper() == currentHex) {
+					current = i;
+				}
+			}
+			if (!controller) return;
+			controller->show(Box([=](not_null<Ui::GenericBox*> choice) {
+				SingleChoiceBox(choice, {
+					.title = tr::lng_maw_glass_accent(),
+					.options = options,
+					.initialSelection = current,
+					.callback = [=](int chosen) {
+						if (chosen >= 0 && chosen < int(presets.size())) {
+							Extera::Config::Instance().setString(
+								u"maw_accent_color"_q,
+								presets[chosen].hex);
+							InvalidateCache();
+							preview->update();
+							RepaintAllWindows();
+						}
+					},
+				});
+			}));
+		});
+
+		const auto addSlider = [&](
+				rpl::producer<QString> title,
+				const QString &key,
+				int minVal,
+				int maxVal,
+				const QString &suffix) {
+			Ui::AddSubsectionTitle(
+				content,
+				rpl::combine(
+					std::move(title),
+					Extera::Config::Instance().intChanges(key)
+				) | rpl::map([=](QString t, int v) {
+					return t + u": "_q + QString::number(v) + suffix;
+				}));
+			const auto slider = content->add(
+				object_ptr<Ui::MediaSlider>(content, st::defaultContinuousSlider),
+				st::settingsScalePadding);
+			slider->resize(slider->width(), st::defaultContinuousSlider.seekSize.height());
+			const auto current = std::clamp(Extera::Int(key), minVal, maxVal);
+			slider->setValue(
+				float64(current - minVal) / std::max(1, maxVal - minVal));
+			slider->setChangeProgressCallback([=](float64 progress) {
+				const auto val = minVal + int(std::round(progress * (maxVal - minVal)));
+				Extera::Config::Instance().setInt(key, val);
+				InvalidateCache();
+				preview->update();
+				RepaintAllWindows();
+			});
+			slider->setChangeFinishedCallback([=](float64 progress) {
+				const auto val = minVal + int(std::round(progress * (maxVal - minVal)));
+				Extera::Config::Instance().setInt(key, val);
+				InvalidateCache();
+				preview->update();
+				RepaintAllWindows();
+			});
+		};
+
+		addSlider(tr::lng_maw_glass_blur(), u"maw_glass_blur"_q, 0, 48, u" px"_q);
+		addSlider(tr::lng_maw_glass_opacity(), u"maw_glass_opacity"_q, 15, 85, u"%"_q);
+		addSlider(tr::lng_maw_glass_bubble_opacity(), u"maw_glass_bubble_opacity"_q, 20, 95, u"%"_q);
+		addSlider(tr::lng_maw_glass_radius(), u"maw_glass_radius"_q, 8, 28, u" px"_q);
+
+		// Avatar shape selector (9 shapes + Rotate toggle)
+		Ui::AddSubsectionTitle(content, tr::lng_maw_avatar_shape());
+		const auto shapeStrip = content->add(
+			object_ptr<Ui::RpWidget>(content),
+			st::boxRowPadding);
+		shapeStrip->resize(shapeStrip->width(), 74);
+		shapeStrip->setCursor(style::cur_pointer);
+		shapeStrip->paintRequest() | rpl::on_next([=](QRect) {
+			QPainter p(shapeStrip);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto current = AvatarShape();
+			const auto rot = AvatarRotate();
+			const auto accent = AccentColor();
+			const auto count = 9;
+			const auto cellW = qreal(shapeStrip->width()) / count;
+			const auto labels = std::array<QString, 9>{
+				tr::lng_maw_shape_0(tr::now), tr::lng_maw_shape_1(tr::now), tr::lng_maw_shape_2(tr::now),
+				tr::lng_maw_shape_3(tr::now), tr::lng_maw_shape_4(tr::now), tr::lng_maw_shape_5(tr::now),
+				tr::lng_maw_shape_6(tr::now), tr::lng_maw_shape_7(tr::now), tr::lng_maw_shape_8(tr::now),
+			};
+			for (auto i = 0; i < count; ++i) {
+				const auto cell = QRectF(i * cellW, 0, cellW, shapeStrip->height());
+				const auto selected = (i == current);
+				if (selected) {
+					PaintGlassPill(p, cell.adjusted(2, 2, -2, -2), 12., accent, 1., true, true);
+				}
+				const auto iconR = QRectF(cell.center().x() - 15., 8., 30., 30.);
+				p.setPen(Qt::NoPen);
+				p.setBrush(selected ? accent : st::windowSubTextFg->c);
+				p.drawPath(AvatarShapePath(iconR, i, rot));
+				p.setPen(selected ? st::windowFg->c : st::windowSubTextFg->c);
+				QFont f = p.font();
+				f.setPixelSize(10);
+				p.setFont(f);
+				p.drawText(QRectF(cell.x(), 42., cellW, 24.), Qt::AlignCenter, labels[i]);
+			}
+		}, shapeStrip->lifetime());
+		base::install_event_filter(shapeStrip, [=](not_null<QEvent*> e) {
+			if (e->type() == QEvent::MouseButtonRelease) {
+				const auto me = static_cast<QMouseEvent*>(e.get());
+				const auto idx = std::clamp(int(me->pos().x() * 9 / std::max(1, shapeStrip->width())), 0, 8);
+				Extera::Config::Instance().setInt(u"maw_avatar_shape"_q, idx);
+				SyncSpinTimer();
+				shapeStrip->update();
+				RepaintAllWindows();
+				return base::EventFilterResult::Cancel;
+			}
+			return base::EventFilterResult::Continue;
+		});
+		addToggle(tr::lng_maw_avatar_rotate(), u"maw_avatar_rotate"_q);
+		Extera::Config::Instance().boolChanges(u"maw_avatar_rotate"_q) | rpl::on_next([=](bool rot) {
+			Ui::SetUserpicShape(AvatarShape(), rot);
+			SyncSpinTimer();
+			shapeStrip->update();
+			RepaintAllWindows();
+		}, shapeStrip->lifetime());
+
+		Ui::AddSubsectionTitle(content, tr::lng_maw_sounds_title());
+		const auto addSoundPicker = [&](rpl::producer<QString> title, const QString &key) {
+			const auto labelText = [=] {
+				const auto path = Extera::String(key);
+				return path.isEmpty()
+					? tr::lng_maw_sound_default(tr::now)
+					: QFileInfo(path).fileName();
+			};
+			const auto status = std::make_shared<rpl::event_stream<QString>>();
+			const auto btn = content->add(object_ptr<Ui::SettingsButton>(
+				content,
+				std::move(title),
+				st::settingsButtonNoIcon));
+			const auto rightLabel = Ui::CreateChild<Ui::FlatLabel>(
+				btn,
+				status->events_starting_with(labelText()),
+				st::defaultFlatLabel);
+			rightLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+			btn->sizeValue() | rpl::on_next([=](QSize sz) {
+				rightLabel->resizeToWidth(std::max(80, sz.width() / 2));
+				rightLabel->moveToRight(
+					st::settingsButtonNoIcon.padding.right(),
+					(sz.height() - rightLabel->height()) / 2,
+					sz.width());
+			}, rightLabel->lifetime());
+
+			const auto resetBtn = content->add(object_ptr<Ui::SettingsButton>(
+				content,
+				tr::lng_maw_sound_reset(),
+				st::settingsButtonNoIcon));
+			const auto syncReset = [=] {
+				resetBtn->setVisible(!Extera::String(key).isEmpty());
+			};
+			syncReset();
+
+			btn->setClickedCallback([=] {
+				FileDialog::GetOpenPath(
+					content.get(),
+					tr::lng_maw_sounds_title(tr::now),
+					u"Audio (*.mp3 *.wav *.ogg *.flac *.m4a);;All files (*.*)"_q,
+					[=](FileDialog::OpenResult &&result) {
+						if (!result.paths.isEmpty()) {
+							Extera::Config::Instance().setString(key, result.paths.front());
+							status->fire(labelText());
+							syncReset();
+						}
+					});
+			});
+			resetBtn->setClickedCallback([=] {
+				Extera::Config::Instance().setString(key, QString());
+				status->fire(labelText());
+				syncReset();
+			});
+		};
+		addSoundPicker(tr::lng_maw_notify_sound(), u"notify_sound"_q);
+		addSoundPicker(tr::lng_maw_ringtone_sound(), u"ringtone_sound"_q);
+
+		const auto md3Btn = content->add(object_ptr<Ui::SettingsButton>(
+			content,
+			tr::lng_exd_md3_title(),
+			st::settingsButtonNoIcon));
+		md3Btn->setClickedCallback([=] {
+			if (controller) Extera::Md3::ShowSettingsBox(controller);
+		});
+
+	}
+
+void ShowSettingsBox(not_null<Window::SessionController*> controller) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(tr::lng_maw_glass_title());
+		box->setWidth(st::boxWideWidth);
+		BuildSettingsContent(controller, box->verticalLayout());
+		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
+	}));
+}
+
+} // namespace Maw::Glass

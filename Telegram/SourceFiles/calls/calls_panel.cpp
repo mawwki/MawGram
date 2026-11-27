@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "calls/calls_panel.h"
 
+#include "extera/maw_glass.h"
+#include <QtGui/QRadialGradient>
+
 #include "boxes/peers/replace_boost_box.h" // CreateUserpicsWithMoreBadge
 #include "calls/calls_panel_background.h"
 #include "calls/calls_rate_call.h"
@@ -1712,9 +1715,73 @@ void Panel::paint(QRect clip) {
 			_bodySt->photoTop,
 			_bodySt->photoSize,
 			region);
+	} else if (Maw::Glass::Enabled()) {
+		for (const auto &rect : region) {
+			Maw::Glass::PaintGlassPanel(
+				p,
+				widget(),
+				QRectF(rect),
+				0.,
+				0.50,
+				QColor(),
+				false);
+		}
+		if (!_incoming || _incoming->widget()->isHidden()) {
+			const auto center = QPointF(
+				widget()->width() / 2.,
+				_bodyTop + _bodySt->photoTop + _bodySt->photoSize / 2.);
+			const auto glowR = std::max(180., _bodySt->photoSize * 1.55);
+			QRadialGradient glow(center, glowR);
+			auto accent = Maw::Glass::AccentColor();
+			accent.setAlpha(85);
+			glow.setColorAt(0., accent);
+			accent.setAlpha(0);
+			glow.setColorAt(1., accent);
+			p.setPen(Qt::NoPen);
+			p.setBrush(glow);
+			p.drawEllipse(center, glowR, glowR);
+		}
 	} else {
 		for (const auto &rect : region) {
 			p.fillRect(rect, st::callBgOpaque);
+		}
+	}
+
+	if (Maw::Glass::Enabled() && _buttonsTop < widget()->height()) {
+		QRect btnsRect;
+		const auto addBtn = [&](const QWidget *w) {
+			if (w && !w->isHidden() && w->width() > 0 && w->height() > 0) {
+				btnsRect = btnsRect.isNull()
+					? w->geometry()
+					: btnsRect.united(w->geometry());
+			}
+		};
+		addBtn(_answerHangupRedial.get());
+		addBtn(_decline.get());
+		addBtn(_cancel.get());
+		addBtn(_screencast.get());
+		addBtn(_camera.get());
+		addBtn(_startVideo.get());
+		addBtn(_mute.get());
+		addBtn(_addPeople.get());
+		if (!btnsRect.isNull()) {
+			const auto dockRect = QRectF(btnsRect)
+				.marginsAdded(QMarginsF(22., 10., 22., 8.))
+				.intersected(QRectF(widget()->rect()).adjusted(8., 0., -8., -6.));
+			const auto dockR = std::min(
+				qreal(Maw::Glass::CornerRadius() + 8),
+				dockRect.height() / 2.);
+			p.save();
+			p.setOpacity(_controlsShownAnimation.value(_controlsShown ? 1. : 0.));
+			Maw::Glass::PaintGlassPanel(
+				p,
+				widget(),
+				dockRect,
+				dockR,
+				0.55,
+				QColor(),
+				true);
+			p.restore();
 		}
 	}
 

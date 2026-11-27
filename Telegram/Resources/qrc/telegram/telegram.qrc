@@ -11,6 +11,9 @@
     <file alias="art/app_icon.png">../../art/app_icon.png</file>
     <file alias="art/app_icon_glyph.png">../../art/app_icon_glyph.png</file>
     <file alias="art/logo_256_no_margin.png">../../art/logo_256_no_margin.png</file>
+    <file alias="art/cats/cat_fat.png">../../icons/extera/cats/cat_fat.png</file>
+    <file alias="art/cats/cat_round.png">../../icons/extera/cats/cat_round.png</file>
+    <file alias="art/cats/cat_sit.png">../../icons/extera/cats/cat_sit.png</file>
     <file alias="art/themeimage.jpg">../../art/themeimage.jpg</file>
     <file alias="art/round_placeholder.jpg">../../art/round_placeholder.jpg</file>
     <file alias="art/cocoon.webp">../../art/cocoon.webp</file>

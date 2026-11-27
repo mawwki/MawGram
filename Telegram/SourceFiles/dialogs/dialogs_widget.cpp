@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "extera/extera_update.h"
 #include "extera/exd_update_box.h"
+#include "extera/maw_glass.h"
 
 #include "extera/extera_config.h"
 
@@ -629,6 +630,29 @@ Widget::Widget(
 	}, lifetime());
 
 	_search->customUpDown(true);
+
+	_scroll->scrollTopValue(
+	) | rpl::on_next([=] {
+		if (Maw::Glass::UnifiedBackground() && _inner) {
+			_inner->update();
+		}
+	}, lifetime());
+
+	_searchControls->paintRequest(
+	) | rpl::on_next([=](QRect clip) {
+		if (!Maw::Glass::UnifiedBackground()) {
+			return;
+		}
+		QPainter p(_searchControls);
+		Maw::Glass::PaintGlassPanel(
+			p,
+			_searchControls,
+			QRectF(clip),
+			0.,
+			-1.,
+			QColor(),
+			false);
+	}, _searchControls->lifetime());
 
 	updateJumpToDateVisibility(true);
 	updateSearchFromVisibility(true);
@@ -5004,7 +5028,11 @@ void Widget::paintEvent(QPaintEvent *e) {
 		_childListShown.current());
 	auto above = QRect(0, 0, width(), _scroll->y());
 	if (above.intersects(r)) {
-		p.fillRect(above.intersected(r), bg);
+		if (Maw::Glass::UnifiedBackground()) {
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(above.intersected(r)), 0., -1., QColor(), false);
+		} else {
+			p.fillRect(above.intersected(r), bg);
+		}
 	}
 
 	auto belowTop = _scroll->y() + _scroll->height();
@@ -5030,7 +5058,11 @@ void Widget::paintEvent(QPaintEvent *e) {
 
 	auto below = QRect(0, belowTop, width(), height() - belowTop);
 	if (below.intersects(r)) {
-		p.fillRect(below.intersected(r), bg);
+		if (Maw::Glass::UnifiedBackground()) {
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(below.intersected(r)), 0., -1., QColor(), false);
+		} else {
+			p.fillRect(below.intersected(r), bg);
+		}
 	}
 }
 

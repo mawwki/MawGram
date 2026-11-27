@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_inner_widget.h"
 
 #include "extera/extera_streamer.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_md3.h"
 
 #include "dialogs/dialogs_three_state_icon.h"
 #include "dialogs/ui/chat_search_empty.h"
@@ -1201,6 +1203,16 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		Window::GifPauseReason::Any);
 	auto fullWidth = width();
 	const auto r = e->rect();
+	if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+		Maw::Glass::PaintGlassPanel(
+			p,
+			this,
+			QRectF(r),
+			0.,
+			-1.,
+			QColor(),
+			false);
+	}
 	auto dialogsClip = r;
 	const auto ms = crl::now();
 	const auto childListShown = _childListShown.current();
@@ -1220,7 +1232,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 	};
 	const auto fillGuard = gsl::finally([&] {
 		// We translate painter down, but it'll be cropped below rect.
-		p.fillRect(rect(), context.currentBg);
+		if (!Maw::Glass::UnifiedBackground() && !Extera::Md3::Enabled()) {
+			p.fillRect(rect(), context.currentBg);
+		}
 	});
 	const auto paintRow = [&](
 			not_null<Row*> row,
@@ -1274,6 +1288,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		const auto exdHoverAnimating = _exdHoverAnimation.animating()
 			&& ((row.get() == _exdHoverFrom) || (row.get() == _exdHoverTo));
 		const auto cacheAllowed = _rowsScrollCache.scrolling()
+			&& !Maw::Glass::UnifiedBackground()
+			&& !Extera::Md3::Enabled()
 			&& (!videoUserpic || !context.narrow)
 			&& !active
 			&& !cacheSelected

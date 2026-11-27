@@ -27,6 +27,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 enum class SendMediaType;
 class MessageLinksParser;
+
+namespace Extera {
+class CatsOnComposer;
+} // namespace Extera
 struct InlineBotQuery;
 class SendFilesBox;
 
@@ -983,6 +987,8 @@ private:
 	base::unique_qptr<Ui::FadeWrap<Ui::RpWidget>> _exdMathGhost;
 	bool _exdSecretConfirmed = false;
 	void updateExdMathGhost();
+	base::unique_qptr<Extera::CatsOnComposer> _catsOverlay;
+	void syncCatsOverlay();
 	std::unique_ptr<HistoryView::Controls::RichDraftPreview> _richDraftPreview;
 	base::unique_qptr<Ui::RpWidget> _fieldDisabled;
 	std::unique_ptr<Ui::RpWidget> _sendRestriction;

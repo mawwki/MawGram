@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_file_origin.h"
 #include "ui/empty_userpic.h"
 #include "ui/painter.h"
+#include "extera/maw_glass.h"
 #include "apiwrap.h" // requestFullPeer.
 #include "styles/style_calls.h"
 
@@ -93,7 +94,19 @@ void Userpic::setMuteLayout(QPoint position, int size, int stroke) {
 void Userpic::paint() {
 	auto p = QPainter(&_content);
 
-	p.drawPixmap(0, 0, _userPhoto);
+	const auto shape = Maw::Glass::AvatarShape();
+	if (shape > 0) {
+		p.save();
+		auto hq = PainterHighQualityEnabler(p);
+		p.setClipPath(Maw::Glass::AvatarShapePath(
+			QRectF(0, 0, _content.width(), _content.height()),
+			shape,
+			Maw::Glass::AvatarRotate()));
+		p.drawPixmap(0, 0, _userPhoto);
+		p.restore();
+	} else {
+		p.drawPixmap(0, 0, _userPhoto);
+	}
 	if (_muted && _muteSize > 0) {
 		auto hq = PainterHighQualityEnabler(p);
 		auto pen = st::callBgOpaque->p;
@@ -189,7 +202,9 @@ void Userpic::createCache(Image *image) {
 		_userPhoto = image->pixNoCache(
 			{ width, height },
 			{
-				.options = Images::Option::RoundCircle,
+				.options = (Maw::Glass::AvatarShape() > 0)
+					? Images::Option::None
+					: Images::Option::RoundCircle,
 				.outer = { size, size },
 			});
 		_userPhoto.setDevicePixelRatio(style::DevicePixelRatio());
@@ -201,10 +216,14 @@ void Userpic::createCache(Image *image) {
 		filled.fill(Qt::transparent);
 		{
 			auto p = QPainter(&filled);
-			Ui::EmptyUserpic(
+			auto empty = Ui::EmptyUserpic(
 				Ui::EmptyUserpic::UserpicColor(_peer->colorIndex()),
-				_peer->name()
-			).paintCircle(p, 0, 0, size, size);
+				_peer->name());
+			if (Maw::Glass::AvatarShape() > 0) {
+				empty.paintSquare(p, 0, 0, size, size);
+			} else {
+				empty.paintCircle(p, 0, 0, size, size);
+			}
 		}
 		//_userPhoto = Images::PixmapFast(Images::Round(
 		//	std::move(filled),

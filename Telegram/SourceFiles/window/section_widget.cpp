@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_polls.h"
 
 #include "extera/exd_md3.h"
+#include "extera/maw_glass.h"
 
 #include <QtCore/QTimer>
 #include <rpl/range.h>
@@ -489,6 +490,14 @@ void SectionWidget::PaintBackground(
 		QRect clip,
 		bool paused) {
 	auto p = QPainter(widget);
+	if (Maw::Glass::ShouldUseAtmosphericWallpaper()) {
+		if (fromy) {
+			p.translate(0, fromy);
+			clip = clip.translated(0, -fromy);
+		}
+		Maw::Glass::PaintWallpaperSlice(p, widget, clip, false);
+		return;
+	}
 	if (fromy) {
 		p.translate(0, fromy);
 		clip = clip.translated(0, -fromy);

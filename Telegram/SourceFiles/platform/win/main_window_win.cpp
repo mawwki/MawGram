@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "platform/win/main_window_win.h"
+#include "extera/maw_glass.h"
 
 #include "platform/platform_specific.h"
 #include "platform/platform_notifications_manager.h"
@@ -420,6 +421,12 @@ void MainWindow::setupPreviewPasscodeLock() {
 }
 
 void MainWindow::setupNativeWindowFrame() {
+	if (Maw::Glass::Frameless() && _hWnd) {
+		const DWORD cornerPref = 2; // DWMWCP_ROUND
+		DwmSetWindowAttribute(_hWnd, 33, &cornerPref, sizeof(cornerPref));
+		const DWORD noBorder = 0xFFFFFFFE; // DWMWA_COLOR_NONE
+		DwmSetWindowAttribute(_hWnd, 34, &noBorder, sizeof(noBorder));
+	}
 	auto nativeFrame = rpl::single(
 		Core::App().settings().nativeWindowFrame()
 	) | rpl::then(

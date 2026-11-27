@@ -1569,6 +1569,11 @@ QString Settings::getSoundPath(const QString &key) const {
 		if (!custom.isEmpty() && QFile::exists(custom)) {
 			return custom;
 		}
+	} else if (key == u"call_incoming"_q) {
+		const auto custom = Extera::String(u"ringtone_sound"_q);
+		if (!custom.isEmpty() && QFile::exists(custom)) {
+			return custom;
+		}
 	}
 	auto it = _soundOverrides.find(key);
 	if (it != _soundOverrides.end()) {
