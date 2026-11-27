@@ -1,54 +1,46 @@
 <p align="center">
-  <a href="https://github.com/metawka/exDesktop/stargazers"><img src="docs/banner.png" alt="Star exDesktop on GitHub" width="100%"></a>
+  <img src="docs/logo.png" width="120" alt="MawGram">
+</p>
+
+<h1 align="center">MawGram</h1>
+
+<p align="center">
+  A modified client based on <a href="https://github.com/metawka/exDesktop">exDesktop</a> and
+  <a href="https://github.com/telegramdesktop/tdesktop">Telegram Desktop</a>.<br>
+  Custom MawGram branding, the «Fun stuff» section with running cats above the compose field (skins, count, size, speed, jump height, scenes and reactions), tuned default settings, and all exDesktop/AyuGram/exteraGram features.
 </p>
 
 <p align="center">
-  <img src="docs/logo.png" width="120" alt="exDesktop">
-</p>
-
-<h1 align="center">exDesktop</h1>
-
-<p align="center">
-  Modified cross-platform client for Windows, Linux and macOS built from the
-  <a href="https://github.com/telegramdesktop/tdesktop">Telegram Desktop</a> sources.<br>
-  Material Design Expressive, deep customization, privacy features, appearance settings, Streamer Mode, and features of exteraGram, AyuGram and other community clients, adapted for Desktop.
-</p>
-
-<p align="center">
-  <a href="https://github.com/metawka/exDesktop/releases/latest"><img src="https://img.shields.io/github/v/release/metawka/exDesktop?label=Release&color=ee6b54" alt="Release"></a>
-  <a href="https://github.com/metawka/exDesktop/releases"><img src="https://img.shields.io/github/downloads/metawka/exDesktop/total?label=Downloads&color=ee6b54" alt="Downloads"></a>
+  <a href="https://github.com/mawwki/MawGram/releases/latest"><img src="https://img.shields.io/github/v/release/mawwki/MawGram?label=Release&color=ee6b54" alt="Release"></a>
+  <a href="https://github.com/mawwki/MawGram/releases"><img src="https://img.shields.io/github/downloads/mawwki/MawGram/total?label=Downloads&color=ee6b54" alt="Downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-ee6b54" alt="License"></a>
-  <br>
-  <a href="https://t.me/exDesktop"><img src="https://img.shields.io/badge/Channel-@exDesktop-2aabee?logo=telegram&logoColor=white" alt="Channel"></a>
-  <a href="https://t.me/exDesktopChat"><img src="https://img.shields.io/badge/Chat-@exDesktopChat-2aabee?logo=telegram&logoColor=white" alt="Chat"></a>
-  <a href="https://exdesktop.xyz"><img src="https://img.shields.io/badge/Website-exdesktop.xyz-2aabee" alt="Website"></a>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/English-selected-555?style=for-the-badge" alt="English">
-  <a href="README.md"><img src="https://img.shields.io/badge/Русский-открыть-ee6b54?style=for-the-badge" alt="Русский"></a>
+  <a href="README.md"><img src="https://img.shields.io/badge/Russian-open-ee6b54?style=for-the-badge" alt="Russian"></a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/main.webp" alt="exDesktop" width="100%">
+  <img src="docs/screenshots/main.webp" alt="MawGram" width="100%">
 </p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/screen-1.webp" alt="exDesktop"></td>
-    <td width="50%"><img src="docs/screenshots/screen-2.webp" alt="exDesktop"></td>
+    <td width="50%"><img src="docs/screenshots/screen-1.webp" alt="MawGram"></td>
+    <td width="50%"><img src="docs/screenshots/screen-2.webp" alt="MawGram"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/screen-3.webp" alt="exDesktop"></td>
-    <td width="50%"><img src="docs/screenshots/screen-4.webp" alt="exDesktop"></td>
+    <td width="50%"><img src="docs/screenshots/screen-3.webp" alt="MawGram"></td>
+    <td width="50%"><img src="docs/screenshots/screen-4.webp" alt="MawGram"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/screen-5.webp" alt="exDesktop"></td>
-    <td width="50%"><img src="docs/screenshots/screen-6.webp" alt="exDesktop"></td>
+    <td width="50%"><img src="docs/screenshots/screen-5.webp" alt="MawGram"></td>
+    <td width="50%"><img src="docs/screenshots/screen-6.webp" alt="MawGram"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/screen-7.webp" alt="exDesktop"></td>
-    <td width="50%"><img src="docs/screenshots/screen-8.webp" alt="exDesktop"></td>
+    <td width="50%"><img src="docs/screenshots/screen-7.webp" alt="MawGram"></td>
+    <td width="50%"><img src="docs/screenshots/screen-8.webp" alt="MawGram"></td>
   </tr>
 </table>
 
@@ -132,19 +124,14 @@
   </tr>
 </table>
 
-## Install exDesktop
+## Install MawGram
 
 | System | File |
 |:--|:--|
-| Windows | installer `exDesktop-setup-x64.*.exe` or portable `exDesktop-portable-x64.*.zip` |
-| Linux (alternative) | `exDesktop-linux-x64.*.tar.gz`, run the `exDesktop` file from the archive |
-| macOS (alternative) | `exDesktop-macos-arm64.*.dmg` or `.zip` for Apple Silicon |
+| Windows | portable `MawGram-portable-x64.zip` from the [releases page](https://github.com/mawwki/MawGram/releases/latest) |
+| Linux / macOS | build from source using the instructions below (no prebuilt packages yet) |
 
-## Install on Linux / macOS
-```bash
-curl -fsSL https://raw.githubusercontent.com/metawka/exDesktop/main/install.sh | sh
-```
-All files are available on the [releases page](https://github.com/metawka/exDesktop/releases/latest).
+All ready-to-use files are available on the [releases page](https://github.com/mawwki/MawGram/releases/latest).
 
 
 ## Building
@@ -191,11 +178,11 @@ emerge net-im/exdesktop
 
 **Python plugin runtime**
 
-Copy the runtime files to `/usr/share/exDesktop/python/extera/`, or keep them next to the binary in `python/extera/`:
+Copy the runtime files to `/usr/share/MawGram/python/extera/`, or keep them next to the binary in `python/extera/`:
 
 ```bash
-sudo mkdir -p /usr/share/exDesktop/python/extera
-sudo cp -r Telegram/SourceFiles/extera/python/* /usr/share/exDesktop/python/extera/
+sudo mkdir -p /usr/share/MawGram/python/extera
+sudo cp -r Telegram/SourceFiles/extera/python/* /usr/share/MawGram/python/extera/
 ```
 
 </details>
@@ -223,7 +210,7 @@ The `python` folder next to `Telegram.exe` is required for plugins.
 
 ## Credits
 
-| Project | Use in exDesktop |
+| Project | Use in MawGram |
 |:--|:--|
 | [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) | Client sources |
 | [exteraGram](https://github.com/exteraSquad/exteraGram) | Features and plugin format |
@@ -298,4 +285,4 @@ The `python` folder next to `Telegram.exe` is required for plugins.
 
 ## License
 
-exDesktop is distributed under the [GNU General Public License v3.0](LICENSE).
+MawGram is distributed under the [GNU General Public License v3.0](LICENSE).

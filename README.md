@@ -1,27 +1,19 @@
 <p align="center">
-  <a href="https://github.com/metawka/exDesktop/stargazers"><img src="docs/banner_ru.png" alt="Поддержать звёздочкой на GitHub" width="100%"></a>
+  <img src="docs/logo.png" width="120" alt="MawGram">
 </p>
 
-<p align="center">
-  <img src="docs/logo.png" width="120" alt="exDesktop">
-</p>
-
-<h1 align="center">exDesktop</h1>
+<h1 align="center">MawGram</h1>
 
 <p align="center">
-  Модифицированный кросс-платформенный клиент для Windows, Linux и macOS на основе исходного кода
+  Модифицированный клиент на основе <a href="https://github.com/metawka/exDesktop">exDesktop</a> и
   <a href="https://github.com/telegramdesktop/tdesktop">Telegram Desktop</a>.<br>
-  Material Design Expressive, глубокая кастомизация, функции приватности, настройки визуала, режим стримера, функционал exteraGram, AyuGram и других клиентов сообщества, адаптированный под Desktop.
+  Своя брендинговая тема, вкладка «Смешнявки» с бегающими котами над полем ввода (виды, количество, размер, скорость, высота прыжков, сцены и реакции), локальные настройки по умолчанию и весь функционал exDesktop/AyuGram/exteraGram.
 </p>
 
 <p align="center">
-  <a href="https://github.com/metawka/exDesktop/releases/latest"><img src="https://img.shields.io/github/v/release/metawka/exDesktop?label=%D0%92%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=ee6b54" alt="Версия"></a>
-  <a href="https://github.com/metawka/exDesktop/releases"><img src="https://img.shields.io/github/downloads/metawka/exDesktop/total?label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&color=ee6b54" alt="Загрузки"></a>
+  <a href="https://github.com/mawwki/MawGram/releases/latest"><img src="https://img.shields.io/github/v/release/mawwki/MawGram?label=%D0%92%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=ee6b54" alt="Версия"></a>
+  <a href="https://github.com/mawwki/MawGram/releases"><img src="https://img.shields.io/github/downloads/mawwki/MawGram/total?label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&color=ee6b54" alt="Загрузки"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/Лицензия-GPL--3.0-ee6b54" alt="Лицензия"></a>
-  <br>
-  <a href="https://t.me/exDesktop"><img src="https://img.shields.io/badge/Канал-@exDesktop-2aabee?logo=telegram&logoColor=white" alt="Канал"></a>
-  <a href="https://t.me/exDesktopChat"><img src="https://img.shields.io/badge/Чат-@exDesktopChat-2aabee?logo=telegram&logoColor=white" alt="Чат"></a>
-  <a href="https://exdesktop.xyz"><img src="https://img.shields.io/badge/Сайт-exdesktop.xyz-2aabee" alt="Сайт"></a>
 </p>
 
 <p align="center">
@@ -30,25 +22,25 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/main.webp" alt="exDesktop" width="100%">
+  <img src="docs/screenshots/main.webp" alt="MawGram" width="100%">
 </p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/screen-1.webp" alt="exDesktop"></td>
-    <td width="50%"><img src="docs/screenshots/screen-2.webp" alt="exDesktop"></td>
+    <td width="50%"><img src="docs/screenshots/screen-1.webp" alt="MawGram"></td>
+    <td width="50%"><img src="docs/screenshots/screen-2.webp" alt="MawGram"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/screen-3.webp" alt="exDesktop"></td>
-    <td width="50%"><img src="docs/screenshots/screen-4.webp" alt="exDesktop"></td>
+    <td width="50%"><img src="docs/screenshots/screen-3.webp" alt="MawGram"></td>
+    <td width="50%"><img src="docs/screenshots/screen-4.webp" alt="MawGram"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/screen-5.webp" alt="exDesktop"></td>
-    <td width="50%"><img src="docs/screenshots/screen-6.webp" alt="exDesktop"></td>
+    <td width="50%"><img src="docs/screenshots/screen-5.webp" alt="MawGram"></td>
+    <td width="50%"><img src="docs/screenshots/screen-6.webp" alt="MawGram"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/screen-7.webp" alt="exDesktop"></td>
-    <td width="50%"><img src="docs/screenshots/screen-8.webp" alt="exDesktop"></td>
+    <td width="50%"><img src="docs/screenshots/screen-7.webp" alt="MawGram"></td>
+    <td width="50%"><img src="docs/screenshots/screen-8.webp" alt="MawGram"></td>
   </tr>
 </table>
 
@@ -132,19 +124,14 @@
   </tr>
 </table>
 
-## Установить exDesktop
+## Установить MawGram
 
 | Система | Файл |
 |:--|:--|
-| Windows | установщик `exDesktop-setup-x64.*.exe` или портативная версия `exDesktop-portable-x64.*.zip` |
-| Linux (альтернативный) | `exDesktop-linux-x64.*.tar.gz`, запуск файла `exDesktop` из архива |
-| macOS (альтернативный) | `exDesktop-macos-arm64.*.dmg` или `.zip` для Apple Silicon |
+| Windows | портативная версия `MawGram-portable-x64.zip` из [релизов](https://github.com/mawwki/MawGram/releases/latest) |
+| Linux / macOS | собирайте из исходного кода по инструкции ниже (готовые сборки пока не публикуются) |
 
-## Установка на Linux / macOS
-```bash
-curl -fsSL https://raw.githubusercontent.com/metawka/exDesktop/main/install.sh | sh
-```
-Все файлы доступны на [странице релизов](https://github.com/metawka/exDesktop/releases/latest).
+Все готовые файлы доступны на [странице релизов](https://github.com/mawwki/MawGram/releases/latest).
 
 
 ## Сборка из исходного кода
@@ -191,11 +178,11 @@ emerge net-im/exdesktop
 
 **Среда Python для плагинов**
 
-Файлы среды копируются в `/usr/share/exDesktop/python/extera/` или лежат рядом с программой в `python/extera/`:
+Файлы среды копируются в `/usr/share/MawGram/python/extera/` или лежат рядом с программой в `python/extera/`:
 
 ```bash
-sudo mkdir -p /usr/share/exDesktop/python/extera
-sudo cp -r Telegram/SourceFiles/extera/python/* /usr/share/exDesktop/python/extera/
+sudo mkdir -p /usr/share/MawGram/python/extera
+sudo cp -r Telegram/SourceFiles/extera/python/* /usr/share/MawGram/python/extera/
 ```
 
 </details>
