@@ -83,8 +83,9 @@ State &Instance() {
 }
 
 [[nodiscard]] bool Installed() {
-	return QFile::exists(
-		QCoreApplication::applicationDirPath() + u"/unins000.exe"_q);
+	const auto dir = QCoreApplication::applicationDirPath();
+	return QFile::exists(dir + u"/unins000.exe"_q)
+		|| QFile::exists(dir + u"/python/pythonw.exe"_q);
 }
 
 [[nodiscard]] QString FileDigest(const QString &path) {
@@ -209,7 +210,7 @@ void Apply(const QJsonObject &object, Fn<void(CheckResult)> done) {
 	state.prerelease = object.value(u"prerelease"_q).toBool();
 	const auto page = object.value(u"html_url"_q).toString();
 	state.url = page.startsWith(
-		u"https://github.com/metawka/MawGram/"_q)
+		u"https://github.com/mawwki/MawGram/"_q)
 		? page
 		: QString();
 	state.assetUrl = QString();
@@ -225,7 +226,7 @@ void Apply(const QJsonObject &object, Fn<void(CheckResult)> done) {
 			&& !name.contains('/')
 			&& !name.contains('\\')
 			&& url.startsWith(
-				u"https://github.com/metawka/MawGram/releases/download/"_q)
+				u"https://github.com/mawwki/MawGram/releases/download/"_q)
 			&& digest.startsWith(u"sha256:"_q)) {
 			state.assetName = name;
 			state.assetUrl = url;
@@ -254,8 +255,8 @@ void Check(Fn<void(CheckResult)> done = nullptr) {
 	}
 	const auto beta = Extera::Bool(u"exd_update_beta"_q);
 	auto request = QNetworkRequest(QUrl(beta
-		? u"https://api.github.com/repos/metawka/MawGram/releases?per_page=10"_q
-		: u"https://api.github.com/repos/metawka/MawGram/releases/latest"_q));
+		? u"https://api.github.com/repos/mawwki/MawGram/releases?per_page=10"_q
+		: u"https://api.github.com/repos/mawwki/MawGram/releases/latest"_q));
 	request.setRawHeader("Accept", "application/vnd.github+json");
 	request.setRawHeader("User-Agent", "MawGram");
 	const auto reply = state.manager->get(request);
@@ -358,13 +359,13 @@ void Skip() {
 }
 
 void OpenAllReleases() {
-	UrlClickHandler::Open(u"https://github.com/metawka/MawGram/releases"_q);
+	UrlClickHandler::Open(u"https://github.com/mawwki/MawGram/releases"_q);
 }
 
 void OpenRelease() {
 	const auto &url = Instance().url;
 	UrlClickHandler::Open(url.isEmpty()
-		? u"https://github.com/metawka/MawGram/releases/latest"_q
+		? u"https://github.com/mawwki/MawGram/releases/latest"_q
 		: url);
 }
 

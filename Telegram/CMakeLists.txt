@@ -3008,10 +3008,12 @@ if (WIN32)
     target_link_libraries(Telegram PRIVATE Dnsapi)
     # MawGram: bundle the embedded interpreter and tg-ws-proxy sources so the
     # built-in WebSocket proxy is actually available at runtime.
-    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../ThirdParty/python/Scripts/pythonw.exe")
+    # Use the real CPython interpreter, not a venv launcher (which needs pyvenv.cfg).
+    set(MAWGRAM_PYTHONW "$ENV{LOCALAPPDATA}/Programs/Python/Python312/pythonw.exe")
+    if (EXISTS "${MAWGRAM_PYTHONW}")
         add_custom_command(TARGET Telegram POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${CMAKE_CURRENT_SOURCE_DIR}/../../ThirdParty/python/Scripts/pythonw.exe"
+                "${MAWGRAM_PYTHONW}"
                 "$<TARGET_FILE_DIR:Telegram>/python/pythonw.exe"
         )
     endif()
