@@ -29,7 +29,7 @@ namespace Extera {
 namespace {
 
 constexpr auto kPi = 3.14159265358979323846f;
-constexpr auto kFrameMs = 25;
+constexpr auto kFrameMs = 1;
 
 [[nodiscard]] float Smooth(float v) {
 	const auto k = std::clamp(v, 0.f, 1.f);

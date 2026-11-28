@@ -1,7 +1,7 @@
 #define MyAppShortName "MawGram"
 #define MyAppName "MawGram"
 #define MyAppPublisher "MawGram"
-#define MyAppURL "https://exteradesktop.xyz"
+#define MyAppURL "https://github.com/mawwki/MawGram"
 #define MyAppExeName "Telegram.exe"
 #define MyAppId "7D324782-E0D8-4A3C-BCF8-ECABD916542F"
 #define CurrentYear GetDateTimeString('yyyy','','')
@@ -98,7 +98,7 @@ Source: "{#ReleasePath}\Telegram.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ReleasePath}\Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 Source: "{#ReleasePath}\python\*"; DestDir: "{app}\python"; Excludes: "tgws"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#ReleasePath}\python\tgws\*"; DestDir: "{app}\python\tgws"; Tasks: tgws; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#ReleasePath}\python\tgws\*"; DestDir: "{app}\python\tgws"; Flags: recursesubdirs createallsubdirs ignoreversion
 #if MyBuildTarget != "winarm"
 Source: "{#ReleasePath}\{#ModulesFolder}\d3d\d3dcompiler_47.dll"; DestDir: "{app}\{#ModulesFolder}\d3d"; Flags: ignoreversion
 #endif

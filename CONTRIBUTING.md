@@ -1,4 +1,4 @@
-# Contributing to exteraDesktop
+# Contributing to MawGram
 
 ## Before you open a PR
 

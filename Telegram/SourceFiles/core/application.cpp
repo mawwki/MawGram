@@ -1611,7 +1611,7 @@ bool Application::openInternalUrl(const QString &url, QVariant context) {
 }
 
 QString Application::changelogLink() const {
-	return u"https://github.com/metawka/exDesktop/releases"_q;
+	return u"https://github.com/metawka/MawGram/releases"_q;
 }
 
 bool Application::openCustomUrl(

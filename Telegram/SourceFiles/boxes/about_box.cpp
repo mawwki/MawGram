@@ -48,11 +48,11 @@ rpl::producer<TextWithEntities> Text2() {
 		lt_gpl_link,
 		rpl::single(tr::link(
 			"GNU GPL",
-			"https://github.com/metawka/exDesktop/blob/main/LICENSE")),
+			"https://github.com/metawka/MawGram/blob/main/LICENSE")),
 		lt_github_link,
 		rpl::single(tr::link(
 			"GitHub",
-			"https://github.com/metawka/exDesktop")),
+			"https://github.com/metawka/MawGram")),
 		tr::marked);
 }
 
@@ -60,12 +60,12 @@ rpl::producer<TextWithEntities> Text3() {
 	return tr::lng_exd_about_links(
 		lt_site_link,
 		rpl::single(tr::link(
-			"exteradesktop.xyz",
-			"https://exteradesktop.xyz")),
+			"github.com/mawwki/MawGram",
+			"https://github.com/mawwki/MawGram")),
 		lt_channel_link,
-		rpl::single(tr::link("@exDesktop", "https://t.me/exDesktop")),
+		rpl::single(tr::link("@MawGram", "https://t.me/MawGram")),
 		lt_chat_link,
-		rpl::single(tr::link("@exDesktopChat", "https://t.me/exDesktopChat")),
+		rpl::single(tr::link("@MawGramChat", "https://t.me/MawGramChat")),
 		tr::marked);
 }
 

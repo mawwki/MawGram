@@ -4,7 +4,7 @@
 
 ## 1. Где работать
 
-- Репозиторий клиента: `C:\Users\mawwki\Desktop\MawGram` — это форк **exDesktop / Telegram Desktop** на **C++17 + Qt** (не официальный upstream, у него уже много локальных правок — не перезаписывай их и не делай `git checkout`/`git reset`/`git clean`).
+- Репозиторий клиента: `C:\Users\mawwki\Desktop\MawGram` — это форк **MawGram / Telegram Desktop** на **C++17 + Qt** (не официальный upstream, у него уже много локальных правок — не перезаписывай их и не делай `git checkout`/`git reset`/`git clean`).
 - Сборка/результат: `C:\Users\mawwki\Desktop\MawGram\out\Release`. Собирай через существующие скрипты/CMake проекта; не удаляй чужие файлы из `out\Release`, не коммить изменения.
 - Изучи структуру перед правкой: `Telegram/SourceFiles/extera/` (там уже похожий слой кастомных фич: `extera_config.cpp/.h`, `extera_menu.cpp`, `settings/sections/settings_extera.cpp`, `extera_plugins*`, `exd_*`), `Telegram/SourceFiles/history/history_widget.cpp/.h` (там живёт поле ввода `_field`, `Ui::InputField`, `fieldResized()`, `initFieldAutocomplete()`), `Telegram/Resources/langs/lang.strings` (для ru/en/uk строк), `Telegram/CMakeLists.txt` и `.qrc` (для регистрации новых файлов и ресурсов).
 
@@ -39,7 +39,7 @@
    - overlay должен **не красть клики**: нажатия, которые не попали в хитбокс кота, forwarded в поле ввода/родителя (event filter или явный `sendEvent` — выбери рабочий вариант под Qt этого проекта); по коту — обрабатываются, остальное — как без оверлея;
    - отрисовка `QPainter` + закешированные `QPixmap` с учётом `devicePixelRatio`, таймер ~16–33 мс, перерисовывай только грязный прямоугольник, не рисовать когда чат/поле скрыто; цвета/акцент — из `style::`/темы клиента, чтобы не выглядело инородно в тёмной/светлой теме.
 
-2. Настройки (в стиле exDesktop, через `Extera::Config` / `settings_extera.cpp`, с локализацией в `lang.strings` для ru/en/uk, по образцу соседних пунктов):
+2. Настройки (в стиле MawGram, через `Extera::Config` / `settings_extera.cpp`, с локализацией в `lang.strings` для ru/en/uk, по образцу соседних пунктов):
    - `enabled` — вкл/выкл (по умолчанию **выкл**, как в MargyT; состояние сохраняется);
    - `species` / `skin` — `fat` / `round` / `sit` / `mix` (смесь всех трёх);
    - `count` — количество котов, 1..12, default 3;

@@ -731,7 +731,7 @@ void PaintFolderTabsPreview(QPainter &p, QRect frame) {
 }
 
 void PaintStickerPreview(QPainter &p, QRect frame, int value) {
-	static const auto image = QImage(u":/gui/art/exteradesktop.png"_q);
+	static const auto image = QImage(u":/gui/art/mawgram.png"_q);
 	const auto skip = st::exteraPreviewSkip;
 	const auto side = HistoryView::Sticker::Size().width();
 	const auto bubble = QRectF(
@@ -976,8 +976,8 @@ void AddSupportSteps(not_null<Ui::GenericBox*> box) {
 		tr::lng_exd_support_step1_text(
 			lt_link,
 			rpl::single(Ui::Text::Link(
-				u"@exDesktop_bot"_q,
-				u"https://t.me/exDesktop_bot?start=support"_q)),
+				u"@MawGram_bot"_q,
+				u"https://t.me/MawGram_bot?start=support"_q)),
 			tr::marked));
 	step(
 		&st::menuIconPhoto,
@@ -985,8 +985,8 @@ void AddSupportSteps(not_null<Ui::GenericBox*> box) {
 		tr::lng_exd_support_step2_text(
 			lt_user,
 			rpl::single(Ui::Text::Link(
-				u"@exDesktop_bot"_q,
-				u"https://t.me/exDesktop_bot?start=support"_q)),
+				u"@MawGram_bot"_q,
+				u"https://t.me/MawGram_bot?start=support"_q)),
 			tr::marked));
 	step(
 		&st::menuIconPremium,
@@ -1094,7 +1094,7 @@ void ShowBadgeInfoBox(not_null<Window::SessionController*> controller) {
 
 		box->addButton(tr::lng_exd_badge_contact(), [=] {
 			UrlClickHandler::Open(
-				u"https://t.me/exDesktop_bot?start=support"_q);
+				u"https://t.me/MawGram_bot?start=support"_q);
 			box->closeBox();
 		});
 	}));
@@ -3139,22 +3139,22 @@ void PartMain2(SectionBuilder &builder) {
 			builder,
 			u"channel"_q,
 			tr::lng_extera_channel(),
-			u"@exDesktop"_q,
-			u"https://t.me/exDesktop"_q,
+			u"@MawGram"_q,
+			u"https://t.me/MawGram"_q,
 			{ &st::exteraIconChannel });
 		AddLink(
 			builder,
 			u"forum"_q,
 			tr::lng_extera_forum(),
-			u"@exDesktopChat"_q,
-			u"https://t.me/exDesktopChat"_q,
+			u"@MawGramChat"_q,
+			u"https://t.me/MawGramChat"_q,
 			{ &st::exteraIconForum });
 		AddLink(
 			builder,
 			u"website"_q,
 			tr::lng_extera_website(),
-			u"exteradesktop.xyz"_q,
-			u"https://exteradesktop.xyz"_q,
+			u"github.com/mawwki/MawGram"_q,
+			u"https://github.com/mawwki/MawGram"_q,
 			{ &st::exteraIconWebsite });
 	});
 }
@@ -3957,7 +3957,7 @@ void PartPluginsLinks(SectionBuilder &builder) {
 			u"plugins_docs"_q,
 			tr::lng_extera_plugins_docs(),
 			QString(),
-			u"https://exdesktop.xyz/docs/"_q,
+			u"https://github.com/mawwki/MawGram/docs/"_q,
 			{ &st::menuIconFaq });
 		for (const auto &source : Extera::PluginTrust::Sources()) {
 			if (source.id == 2189715950ULL
@@ -5069,7 +5069,7 @@ void SendBadgeCommand(
 			Extera::RefreshBadges();
 		});
 	};
-	const auto username = u"exDesktop_bot"_q;
+	const auto username = u"MawGram_bot"_q;
 	if (const auto bot = session->data().peerByUsername(username)) {
 		send(bot);
 		return;
@@ -5375,7 +5375,7 @@ void ShowExteraBadgeBox(
 				[=] {
 					box->closeBox();
 					UrlClickHandler::Open(
-						u"https://t.me/exDesktop_bot?start=support"_q);
+						u"https://t.me/MawGram_bot?start=support"_q);
 				});
 		}
 		buttons->widthValue() | rpl::on_next([=](int width) {

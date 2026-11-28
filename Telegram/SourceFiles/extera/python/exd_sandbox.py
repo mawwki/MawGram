@@ -306,7 +306,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
     sdk_root = absolute(os.path.dirname(os.path.abspath(__file__)))
     runtime_root = parent(sdk_root)
     executable = sys.executable or ""
-    if executable and (win or _sw(_lower(os.path.basename(executable)), ("telegram", "exdesktop"))):
+    if executable and (win or _sw(_lower(os.path.basename(executable)), ("telegram", "mawgram"))):
         app_root = absolute(os.path.dirname(executable))
     else:
         app_root = parent(runtime_root)
@@ -938,11 +938,11 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         if not name:
             return None
         if plugin_id == UNKNOWN:
-            return "exDesktop sandbox: network access from an unknown context is blocked"
+            return "MawGram sandbox: network access from an unknown context is blocked"
         rules = _dget(net_rules, plugin_id, {})
         if _dget(rules, "*") == "deny":
             toast(plugin_id, "internet_off")
-            return "exDesktop sandbox: Internet access is disabled for this plugin"
+            return "MawGram sandbox: Internet access is disabled for this plugin"
         name = _rstrip(name, ".")
         local = is_local(name)
         if is_loopback(name):
@@ -958,7 +958,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         if rule == "deny":
             toast(plugin_id, "denied_net", domain)
             journal_block(plugin_id, "net:" + domain)
-            return "exDesktop sandbox: connection to %s is denied" % domain
+            return "MawGram sandbox: connection to %s is denied" % domain
         journal_net(plugin_id, domain)
         if not local and not udp:
             return None
@@ -980,7 +980,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             return None
         log("%s: network denied %s" % (plugin_id, key))
         journal_block(plugin_id, "net:" + key)
-        return "exDesktop sandbox: connection to %s is not allowed" % domain
+        return "MawGram sandbox: connection to %s is not allowed" % domain
 
     def url_host(url):
         value = _strip(url)
@@ -1039,12 +1039,12 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
     def deny_path(plugin_id, raw, write, importing, listing=False, base=None, chain=()):
         text_path = path_of(raw)
         if text_path is None:
-            return "exDesktop sandbox: unsupported path object"
+            return "MawGram sandbox: unsupported path object"
         if text_path == "":
             return None
         path = absolute(text_path, base)
         if path is None:
-            return "exDesktop sandbox: invalid path"
+            return "MawGram sandbox: invalid path"
         verdict = classify(plugin_id, path, write, importing, listing, chain)
         if verdict == "allow":
             return None
@@ -1053,11 +1053,11 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             journal_block(plugin_id, "path:" + path)
             if not inside(path, settings_root) and not inside(path, plugins_root):
                 toast(plugin_id, "hard")
-            return "exDesktop sandbox: access to protected files is blocked"
+            return "MawGram sandbox: access to protected files is blocked"
         if extra_rule(plugin_id, "files_write" if write else "files_read") == "deny":
             journal_block(plugin_id, "path:" + folder_key(path))
             toast(plugin_id, "files_off")
-            return "exDesktop sandbox: file access is disabled for this plugin"
+            return "MawGram sandbox: file access is disabled for this plugin"
         if path_allowed(plugin_id, path):
             journal_file(plugin_id, folder_key(path))
             return None
@@ -1071,7 +1071,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             return None
         log("%s: path denied %s" % (plugin_id, path))
         journal_block(plugin_id, "path:" + folder)
-        return "exDesktop sandbox: access to %s is not allowed" % folder
+        return "MawGram sandbox: access to %s is not allowed" % folder
 
     read_events = {"os.listdir", "os.scandir", "glob.glob"}
     write_events = {"os.remove", "os.rmdir", "os.mkdir", "os.chmod", "os.chown", "os.utime", "os.truncate",
@@ -1093,7 +1093,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
 
     def handle(event, args, frame):
         if event == "socket.gethostname":
-            return "exDesktop sandbox: host name is not available"
+            return "MawGram sandbox: host name is not available"
         owner, importing, chain = owner_at(frame)
         if owner == "":
             return None
@@ -1102,7 +1102,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             return deny_path(owner, raw, write, importing, listing, base, chain)
 
         if _type(args) is not _tuple:
-            return "exDesktop sandbox: invalid audit arguments"
+            return "MawGram sandbox: invalid audit arguments"
         if event == "open":
             raw = args[0] if args else None
             mode = args[1] if _len(args) > 1 else "r"
@@ -1147,7 +1147,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             database = args[0] if args else None
             text_db = path_of(database)
             if text_db is None:
-                return "exDesktop sandbox: unsupported database path"
+                return "MawGram sandbox: unsupported database path"
             if text_db in ("", ":memory:"):
                 return None
             if _sw(text_db, "file:"):
@@ -1168,7 +1168,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         if event == "import":
             name = args[0] if args else ""
             if _type(name) is not _str:
-                return "import:exDesktop sandbox: invalid module name"
+                return "import:MawGram sandbox: invalid module name"
             top = _split(name, ".")[0]
             if top in process_modules and gate(owner, "process"):
                 return None
@@ -1178,7 +1178,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
                 log("%s: import %s blocked" % (owner, name))
                 if top in ("cffi", "_cffi_backend", "_ctypes"):
                     toast(owner, "native")
-                return "import:exDesktop sandbox: module %s is not available to plugins" % name
+                return "import:MawGram sandbox: module %s is not available to plugins" % name
             return None
         if event == "compile":
             filename = args[1] if _len(args) > 1 else None
@@ -1188,9 +1188,9 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
                 return None
             path = absolute(filename)
             if path is None:
-                return "exDesktop sandbox: invalid code file name"
+                return "MawGram sandbox: invalid code file name"
             if owner == UNKNOWN:
-                return "exDesktop sandbox: compile from an unknown context is blocked"
+                return "MawGram sandbox: compile from an unknown context is blocked"
             allowed = own_source(owner, path) or inside(path, plugins_root + sep + "elyxplugins" + sep + norm(owner))
             for root in own_paths(owner):
                 if inside(path, root):
@@ -1199,23 +1199,23 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
                 allowed = True
             if not allowed:
                 log("%s: compile as %s blocked" % (owner, path))
-                return "exDesktop sandbox: code can be compiled only under the plugin's own name"
+                return "MawGram sandbox: code can be compiled only under the plugin's own name"
             return None
         if event in ("exd.create_dynamic", "exd.create_builtin"):
             spec = args[0] if args else None
             if _type(spec) is not _Spec:
-                return "import:exDesktop sandbox: invalid module spec"
+                return "import:MawGram sandbox: invalid module spec"
             data = _spec_dict(spec)
             name = _dget(data, "name")
             if _type(name) is not _str:
-                return "import:exDesktop sandbox: invalid module name"
+                return "import:MawGram sandbox: invalid module name"
             top = _split(name, ".")[0]
             if top in process_modules and gate(owner, "process"):
                 return None
             if top in native_modules and gate(owner, "native"):
                 return None
             if name in sealed or top in sealed:
-                return "import:exDesktop sandbox: module %s is not available to plugins" % name
+                return "import:MawGram sandbox: module %s is not available to plugins" % name
             if event == "exd.create_dynamic":
                 origin = _dget(data, "origin")
                 path = absolute(origin) if _type(origin) is _str else None
@@ -1229,12 +1229,12 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
                 if not trusted:
                     log("%s: native module %s blocked" % (owner, name))
                     toast(owner, "native")
-                    return "import:exDesktop sandbox: native modules outside exDesktop are not available to plugins"
+                    return "import:MawGram sandbox: native modules outside MawGram are not available to plugins"
             return None
         if event in ("exd.disk_usage", "exd.statvfs"):
             return deny_here(args[0] if args else None, False, importing)
         if event == "exd.getlogin":
-            return "exDesktop sandbox: user name is not available"
+            return "MawGram sandbox: user name is not available"
         if event == "winreg.OpenKey" and _len(args) >= 3:
             root_key = args[0]
             access = args[2]
@@ -1251,7 +1251,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             if readable:
                 log("%s: registry read denied %s" % (owner, sub_key))
                 journal_block(owner, "registry:" + sub_key)
-                return "exDesktop sandbox: registry access is blocked"
+                return "MawGram sandbox: registry access is blocked"
         if event == "winreg.OpenKey/result":
             if _dpop(reg_pending, _get_ident(), False) and args and _type(args[0]) is _int:
                 if _len(reg_handles) < 4096:
@@ -1270,29 +1270,29 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             log("%s: %s blocked" % (owner, event))
             journal_block(owner, "native:" + event)
             toast(owner, "native")
-            return "exDesktop sandbox: native access is blocked"
+            return "MawGram sandbox: native access is blocked"
         if event in process_events:
             if gate(owner, "process"):
                 return None
             log("%s: %s blocked" % (owner, event))
             journal_block(owner, "process:" + event)
             toast(owner, "process")
-            return "exDesktop sandbox: starting programs is blocked"
+            return "MawGram sandbox: starting programs is blocked"
         if event in internals:
             if event in ("marshal.loads", "marshal.load", "code.__new__")                     and _sw(frame.f_code.co_filename, ("<frozen importlib", "<frozen zipimport")):
                 return None
             log("%s: %s blocked" % (owner, event))
-            return "exDesktop sandbox: %s is not available to plugins" % event
+            return "MawGram sandbox: %s is not available to plugins" % event
         if event == "urllib.Request":
             url = text_of(args[0]) if args else None
             if url is None:
-                return "exDesktop sandbox: invalid URL"
+                return "MawGram sandbox: invalid URL"
             host_name = url_host(url)
             return check_net(owner, host_name) if host_name else None
         if event in net_name_events:
             name = text_of(args[0]) if args else None
             if name is None:
-                return None if (args and args[0] is None) else "exDesktop sandbox: invalid host"
+                return None if (args and args[0] is None) else "MawGram sandbox: invalid host"
             return check_net(owner, name)
         if event == "socket.getnameinfo":
             return check_net(owner, address_host(args[0]) or "") if args else None
@@ -1300,7 +1300,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             if _len(args) > 1:
                 name = text_of(args[1])
                 if name is None:
-                    return "exDesktop sandbox: invalid host"
+                    return "MawGram sandbox: invalid host"
                 if is_loopback(_lower(name)):
                     connection = args[0]
                     tunnel = None
@@ -1320,7 +1320,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         if event in connect_events:
             if _len(args) > 1:
                 name = text_of(args[1])
-                return check_net(owner, name) if name is not None else "exDesktop sandbox: invalid host"
+                return check_net(owner, name) if name is not None else "MawGram sandbox: invalid host"
             return None
         if event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
             address = args[1] if _len(args) > 1 else None
@@ -1331,7 +1331,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             if _type(address) is _tuple:
                 name = address_host(address)
                 if name is None:
-                    return "exDesktop sandbox: invalid address"
+                    return "MawGram sandbox: invalid address"
                 udp = False
                 try:
                     udp = (_sock_type(args[0]) & 0xF) == _SOCK_DGRAM
@@ -1339,16 +1339,16 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
                     udp = False
                 return check_net(owner, name, udp)
             if text_of(address) is not None:
-                return "exDesktop sandbox: local sockets are blocked"
-            return "exDesktop sandbox: invalid address"
+                return "MawGram sandbox: local sockets are blocked"
+            return "MawGram sandbox: invalid address"
         if event == "socket.bind":
             address = args[1] if _len(args) > 1 else None
             if _type(address) is _tuple:
                 name = address_host(address)
                 if name is not None and (is_loopback(_lower(name)) or name == ""):
-                    return None if name else "exDesktop sandbox: listening on network is blocked"
+                    return None if name else "MawGram sandbox: listening on network is blocked"
             log("%s: bind blocked" % owner)
-            return "exDesktop sandbox: listening on network is blocked"
+            return "MawGram sandbox: listening on network is blocked"
         return None
 
     def decide(event, args, frame=None):
@@ -1361,7 +1361,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
                 owner = owner_at(frame)[0]
             except _Err:
                 owner = UNKNOWN
-            return None if owner == "" else "exDesktop sandbox: blocked"
+            return None if owner == "" else "MawGram sandbox: blocked"
 
     def query(method, first, second, third, paths):
         with mutex:
@@ -1467,8 +1467,8 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
     fakes = {"HOME": home_dir, "USERPROFILE": home_dir, "APPDATA": os.path.join(home_dir, "AppData", "Roaming"),
              "LOCALAPPDATA": os.path.join(home_dir, "AppData", "Local"), "TEMP": os.path.join(files_dir, "plugin_tmp"),
              "TMP": os.path.join(files_dir, "plugin_tmp"), "TMPDIR": os.path.join(files_dir, "plugin_tmp"),
-             "USERNAME": "user", "USER": "user", "LOGNAME": "user", "COMPUTERNAME": "exdesktop",
-             "HOSTNAME": "exdesktop", "HOMEDRIVE": "", "HOMEPATH": ""}
+             "USERNAME": "user", "USER": "user", "LOGNAME": "user", "COMPUTERNAME": "mawgram",
+             "HOSTNAME": "mawgram", "HOMEDRIVE": "", "HOMEPATH": ""}
     try:
         data = os.environ._data
         keep_keys = {os.environ.encodekey(k) for k in keep}
@@ -1501,7 +1501,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         pass
 
     def no_login():
-        raise OSError("exDesktop sandbox: user name is not available")
+        raise OSError("MawGram sandbox: user name is not available")
 
     for module in (os, osmod):
         if hasattr(module, "getlogin"):
@@ -1543,7 +1543,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         from PIL import _imaging
 
         def no_capture(*args, **kwargs):
-            raise PermissionError("exDesktop sandbox: screen capture is not available to plugins")
+            raise PermissionError("MawGram sandbox: screen capture is not available to plugins")
 
         for name in dir(_imaging):
             if name.startswith("grab"):
@@ -1770,9 +1770,9 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         log("%s: blocked sending %s to %s" % (owner, category, target))
         if category in ("session", "code", "phone"):
             toast(owner, "leak_blocked", text("leak_" + category))
-            return "exDesktop sandbox: sending protected data is blocked"
+            return "MawGram sandbox: sending protected data is blocked"
         if owner == UNKNOWN or not interactive:
-            return "exDesktop sandbox: sending protected data is blocked"
+            return "MawGram sandbox: sending protected data is blocked"
         ask("leak", owner, key, (
             (text("deny"), "deny", -1),
             (text("net_once"), "once", -3),
@@ -1782,7 +1782,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         if stamp in leak_once or _dget(_dget(net_rules, owner, {}), "leak:" + key) == "allow":
             _sdiscard(leak_once, stamp)
             return None
-        return "exDesktop sandbox: sending protected data is blocked"
+        return "MawGram sandbox: sending protected data is blocked"
 
     def peer_name(sock):
         try:
@@ -1877,7 +1877,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
                 if kind is not None and extra_rule(owner, kind) == "deny":
                     journal_block(owner, kind)
                     toast(owner, kind + "_off")
-                    raise _PermErr("exDesktop sandbox: this action is disabled for the plugin")
+                    raise _PermErr("MawGram sandbox: this action is disabled for the plugin")
                 if path_index is not None and _len(args) > path_index and _type(args[path_index]) is _str:
                     verdict = deny_path(owner, args[path_index], False, False)
                     if verdict:
@@ -1935,7 +1935,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
                     is_socket = False
                 if is_socket and name == "sendfile":
                     journal_block(owner, "net:sendfile")
-                    raise _PermErr("exDesktop sandbox: sendfile to sockets is blocked")
+                    raise _PermErr("MawGram sandbox: sendfile to sockets is blocked")
                 if is_socket:
                     payload = args[data_index] if _len(args) > data_index else b""
                     verdict = leak_check(owner, payload, "socket")

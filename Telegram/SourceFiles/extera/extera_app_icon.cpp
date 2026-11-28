@@ -261,8 +261,8 @@ void ApplyToShortcuts() {
 			QStandardPaths::DesktopLocation }) {
 		for (const auto &folder : QStandardPaths::standardLocations(
 				location)) {
-			SetShortcutIcon(folder + u"/exDesktop.lnk"_q, icon);
-			SetShortcutIcon(folder + u"/exDesktop/exDesktop.lnk"_q, icon);
+			SetShortcutIcon(folder + u"/MawGram.lnk"_q, icon);
+			SetShortcutIcon(folder + u"/MawGram/MawGram.lnk"_q, icon);
 		}
 	}
 	UpdatePinned(icon);

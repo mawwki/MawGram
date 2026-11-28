@@ -536,8 +536,8 @@ class System(JavaObject):
             "line.separator": "\n",
             "file.separator": os.sep,
             "user.language": language(),
-            "java.vm.name": "exDesktop",
-            "http.agent": "exDesktop",
+            "java.vm.name": "MawGram",
+            "http.agent": "MawGram",
         }
         return values.get(str(name), default)
 
@@ -1497,7 +1497,7 @@ class _BuildVersion(JavaObject):
     SDK_INT = 34
     RELEASE = "14"
     CODENAME = "REL"
-    INCREMENTAL = "exdesktop"
+    INCREMENTAL = "mawgram"
 
 
 class _BuildCodes(JavaObject):
@@ -1518,14 +1518,14 @@ class Build(JavaObject):
     _java_name = "android.os.Build"
     VERSION = _BuildVersion
     VERSION_CODES = _BuildCodes
-    MODEL = "exDesktop"
-    MANUFACTURER = "exDesktop"
-    BRAND = "exDesktop"
+    MODEL = "MawGram"
+    MANUFACTURER = "MawGram"
+    BRAND = "MawGram"
     DEVICE = "desktop"
-    PRODUCT = "exDesktop"
+    PRODUCT = "MawGram"
     HARDWARE = "desktop"
     BOARD = "desktop"
-    FINGERPRINT = "exDesktop/desktop"
+    FINGERPRINT = "MawGram/desktop"
     SUPPORTED_ABIS = ["x86_64"]
 
 

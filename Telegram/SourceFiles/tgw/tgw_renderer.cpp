@@ -62,8 +62,8 @@ constexpr auto kReadyMessage = "{\"type\":\"ready\"}";
 constexpr auto kPaintBoundsKind = "paint-bounds";
 constexpr auto kMinWakeDelay = crl::time(1);
 constexpr auto kMaxWakeDelay = crl::time(std::numeric_limits<int>::max());
-// Mirrors lib_ui's private kAnimationTick, the cadence every clock runs at.
-constexpr auto kHeldTick = crl::time(1000) / st::universalDuration;
+// Mirrors lib_ui: no frame-rate cap.
+constexpr auto kHeldTick = crl::time(1);
 // A request this soon after a reply may continue a frame loop.
 constexpr auto kRecentReply = crl::time(1000);
 constexpr auto kTouchDown = 0;

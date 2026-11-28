@@ -199,11 +199,11 @@ private:
 	if (QFile::exists(appData + u"extera/extera_host.py"_q)) {
 		return appData;
 	}
-	const auto localShare = QDir::homePath() + u"/.local/share/exDesktop/python/"_q;
+	const auto localShare = QDir::homePath() + u"/.local/share/MawGram/python/"_q;
 	if (QFile::exists(localShare + u"extera/extera_host.py"_q)) {
 		return localShare;
 	}
-	const auto systemShare = u"/usr/share/exDesktop/python/"_q;
+	const auto systemShare = u"/usr/share/MawGram/python/"_q;
 	if (QFile::exists(systemShare + u"extera/extera_host.py"_q)) {
 		return systemShare;
 	}
@@ -950,7 +950,7 @@ PyObject *NativeSbxPush(PyObject *self, PyObject *args) {
 	}
 	const auto value = QString::fromUtf8(owner);
 	if (value.isEmpty()) {
-		PyErr_SetString(SandboxPermissionError, "exDesktop sandbox: invalid owner");
+		PyErr_SetString(SandboxPermissionError, "MawGram sandbox: invalid owner");
 		return nullptr;
 	}
 	const auto token = SandboxToken();
@@ -1011,7 +1011,7 @@ PyObject *NativeSbxThreadEntry(PyObject *self, PyObject *args) {
 
 PyObject *SandboxGuardedCall(const char *event, PyObject *real, PyObject *args) {
 	if (!real) {
-		PyErr_SetString(SandboxPermissionError, "exDesktop sandbox: not available");
+		PyErr_SetString(SandboxPermissionError, "MawGram sandbox: not available");
 		return nullptr;
 	}
 	if (SandboxDepth == 0) {
@@ -2007,7 +2007,7 @@ PyObject *NativeSendRawRequest(PyObject *self, PyObject *args) {
 		crl::on_main([=] {
 			Call(u"request_callback"_q, QJsonObject{
 				{ u"id"_q, callback },
-				{ u"error"_q, u"REQUEST_BLOCKED_BY_EXDESKTOP"_q },
+				{ u"error"_q, u"REQUEST_BLOCKED_BY_MAWGRAM"_q },
 				{ u"code"_q, 403 },
 			});
 		});

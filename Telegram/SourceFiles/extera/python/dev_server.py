@@ -48,7 +48,7 @@ def _require_host():
     except Exception:
         owner = None
     if owner:
-        raise PermissionError("dev server can be started only by exDesktop, not by plugin %s" % owner)
+        raise PermissionError("dev server can be started only by MawGram, not by plugin %s" % owner)
 
 
 # Types

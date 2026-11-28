@@ -2597,7 +2597,7 @@ void SendGuardReport(
 	};
 	session->api().request(MTPcontacts_ResolveUsername(
 		MTP_flags(0),
-		MTP_string(u"exDesktopPlugins"_q),
+		MTP_string(u"MawGramPlugins"_q),
 		MTP_string()
 	)).done([=](const MTPcontacts_ResolvedPeer &result) {
 		const auto &data = result.data();
@@ -3862,7 +3862,7 @@ void ChooseAndInstall(not_null<Window::SessionController*> controller) {
 	FileDialog::GetOpenPath(
 		Core::App().getFileDialogParent(),
 		tr::lng_extera_plugins_install(tr::now),
-		u"exDesktop Plugin (*.plugin *.elyx *.eaf);;Python (*.py)"_q,
+		u"MawGram Plugin (*.plugin *.elyx *.eaf);;Python (*.py)"_q,
 		[=](FileDialog::OpenResult &&result) {
 			if (!result.paths.isEmpty()) {
 				ShowInstallBox(controller, result.paths.front(), false);

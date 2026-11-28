@@ -239,12 +239,12 @@ bool ApplyHashes(const QByteArray &bytes) {
 
 [[nodiscard]] QNetworkRequest FileRequest(const QString &name, bool fresh) {
 	auto request = QNetworkRequest(QUrl(fresh
-		? (u"https://api.github.com/repos/metawka/exDesktop/contents/"_q
+		? (u"https://api.github.com/repos/metawka/MawGram/contents/"_q
 			+ name
 			+ u"?ref=main"_q)
-		: (u"https://raw.githubusercontent.com/metawka/exDesktop/main/"_q
+		: (u"https://raw.githubusercontent.com/metawka/MawGram/main/"_q
 			+ name)));
-	request.setRawHeader("User-Agent", "exDesktop");
+	request.setRawHeader("User-Agent", "MawGram");
 	if (fresh) {
 		request.setRawHeader("Accept", "application/vnd.github.raw");
 		request.setRawHeader("Cache-Control", "no-cache");
@@ -297,8 +297,8 @@ void RefreshOwnFromRepo(QNetworkAccessManager *manager, bool fresh) {
 }
 
 void RefreshOwn(QNetworkAccessManager *manager, bool fresh = false) {
-	auto request = QNetworkRequest(QUrl(u"https://exdesktop.xyz/api/badges/"_q));
-	request.setRawHeader("User-Agent", "exDesktop");
+	auto request = QNetworkRequest(QUrl(u"https://github.com/mawwki/MawGram/api/badges/"_q));
+	request.setRawHeader("User-Agent", "MawGram");
 	request.setAttribute(
 		QNetworkRequest::CacheLoadControlAttribute,
 		QNetworkRequest::AlwaysNetwork);
