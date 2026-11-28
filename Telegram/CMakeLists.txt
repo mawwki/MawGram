@@ -3021,6 +3021,9 @@ if (WIN32)
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/extera/tgws"
             "$<TARGET_FILE_DIR:Telegram>/python/tgws"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/extera/python/tgws_lib"
+            "$<TARGET_FILE_DIR:Telegram>/python/Lib/site-packages"
     )
 endif()
 
