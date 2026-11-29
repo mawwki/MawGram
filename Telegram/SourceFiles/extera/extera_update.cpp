@@ -23,10 +23,10 @@
 namespace Extera::Update {
 namespace {
 
-constexpr auto kExteraBase = AppVersionStr;
+constexpr auto kExteraBase = "0.5";
 constexpr auto kExteraBaseNumber = AppVersion;
-constexpr auto kExteraBuild = 2;
-constexpr auto kExteraSuffix = "b";
+constexpr auto kExteraBuild = 0;
+constexpr auto kExteraSuffix = " beta";
 constexpr auto kCheckInterval = 6 * 60 * 60 * crl::time(1000);
 constexpr auto kFirstCheckDelay = 10 * crl::time(1000);
 
@@ -76,10 +76,7 @@ State &Instance() {
 }
 
 [[nodiscard]] std::vector<int> Current() {
-	auto result = Parse(QString::fromLatin1(kExteraBase));
-	result.resize(3);
-	result.push_back(kExteraBuild);
-	return result;
+	return Parse(QString::fromLatin1(kExteraBase));
 }
 
 [[nodiscard]] bool Installed() {
@@ -314,8 +311,6 @@ int BaseVersion() {
 
 QString VersionText() {
 	return QString::fromLatin1(kExteraBase)
-		+ '.'
-		+ QString::number(kExteraBuild)
 		+ QString::fromLatin1(kExteraSuffix);
 }
 
