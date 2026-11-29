@@ -224,4 +224,6 @@ private:
 	bool _interactionsEnabled = true;
 };
 
+void ShowCatNotification(const QString &sender, const QString &message);
+
 } // namespace Extera

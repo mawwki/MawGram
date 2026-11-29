@@ -336,6 +336,7 @@ protected:
 private:
 	bool _mouseOver = false;
 	bool _mouseDown = false;
+	Ui::Animations::Simple _a_hover;
 
 };
 

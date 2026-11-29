@@ -1107,13 +1107,11 @@ void ShowAppIconBox(not_null<Window::SessionController*> controller) {
 		box->addTopButton(st::boxTitleClose, [=] { box->closeBox(); });
 		const auto variants = Extera::AppIcon::Variants();
 		const auto count = int(variants.size());
-		const auto titles = std::vector<QString>{
-			tr::lng_extera_app_icon_default(tr::now),
-			tr::lng_exd_app_icon_telegram(tr::now),
-			tr::lng_exd_app_icon_accent(tr::now),
-			tr::lng_exd_app_icon_dark(tr::now),
-			tr::lng_exd_app_icon_light(tr::now),
-		};
+		auto titles = std::vector<QString>();
+		titles.reserve(variants.size());
+		for (const auto &variant : variants) {
+			titles.push_back(Extera::AppIcon::Title(variant));
+		}
 		const auto currentId = Extera::String(u"app_icon"_q);
 		const auto currentSquare = Extera::Bool(u"app_icon_square"_q);
 		const auto current = [&] {
@@ -2017,17 +2015,205 @@ void PartAppearance2(SectionBuilder &builder) {
 	});
 }
 
+void AddAppIconGrid(SectionBuilder &builder) {
+	const auto variants = Extera::AppIcon::Variants();
+	const auto count = int(variants.size());
+	auto titles = std::vector<QString>();
+	titles.reserve(variants.size());
+	for (const auto &variant : variants) {
+		titles.push_back(Extera::AppIcon::Title(variant));
+	}
+	const auto findIndex = [=](const QString &id) {
+		for (auto i = 0; i != count; ++i) {
+			if (variants[i].id == id) {
+				return i;
+			}
+		}
+		return 0;
+	};
+	struct State {
+		int selected = 0;
+		bool square = false;
+		std::vector<QImage> images;
+	};
+	const auto state = std::make_shared<State>();
+	state->selected = findIndex(Extera::String(u"app_icon"_q));
+	state->square = Extera::Bool(u"app_icon_square"_q);
+	const auto ratio = style::DevicePixelRatio();
+	const auto size = st::exteraAppIconSize;
+	const auto render = [=] {
+		state->images.clear();
+		for (const auto &variant : variants) {
+			auto image = Extera::AppIcon::Render(
+				size * ratio,
+				variant.id,
+				state->square);
+			image.setDevicePixelRatio(ratio);
+			state->images.push_back(std::move(image));
+		}
+	};
+	render();
+
+	const auto minCell = style::ConvertScale(78);
+	const auto cellHeight = st::exteraAppIconCellHeight;
+	const auto topPad = style::ConvertScale(10);
+	const auto hPad = style::ConvertScale(16);
+	const auto columnsFor = [=](int width) {
+		const auto avail = std::max(minCell, width - 2 * hPad);
+		return std::max(1, std::min(count, avail / minCell));
+	};
+	const auto rowsFor = [=](int width) {
+		const auto cols = columnsFor(width);
+		return (count + cols - 1) / cols;
+	};
+
+	builder.add([=](const WidgetContext &ctx) {
+		auto result = object_ptr<Ui::FixedHeightWidget>(
+			ctx.container,
+			cellHeight + topPad * 2);
+		const auto raw = result.data();
+		if (style::Md3Grouped()) {
+			raw->setProperty("md3GroupedRow", true);
+		}
+		raw->widthValue(
+		) | rpl::on_next([=](int width) {
+			if (width > 0) {
+				const auto target = rowsFor(width) * cellHeight + topPad * 2;
+				if (raw->height() != target) {
+					raw->resize(width, target);
+				}
+			}
+		}, raw->lifetime());
+		raw->paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(raw);
+			auto hq = PainterHighQualityEnabler(p);
+			if (style::Md3Grouped()) {
+				Ui::PaintGroupedRow(p, raw, st::windowBg->c, false);
+			}
+			const auto cols = columnsFor(raw->width());
+			const auto avail = std::max(1, raw->width() - 2 * hPad);
+			const auto slot = avail / float64(cols);
+			for (auto i = 0; i != count; ++i) {
+				const auto col = i % cols;
+				const auto row = i / cols;
+				const auto x = hPad + qRound(col * slot);
+				const auto w = std::max(size, qRound(slot));
+				const auto y = topPad + row * cellHeight + 4;
+				const auto rect = QRect(x + (w - size) / 2, y, size, size);
+				p.drawImage(rect, state->images[i]);
+				if (i == state->selected) {
+					p.setBrush(Qt::NoBrush);
+					p.setPen(QPen(st::windowActiveTextFg, st::lineWidth * 2));
+					const auto outer = rect.marginsAdded({ 4, 4, 4, 4 });
+					if (state->square) {
+						const auto radius = outer.width() * 0.25;
+						p.drawRoundedRect(outer, radius, radius);
+					} else {
+						p.drawEllipse(outer);
+					}
+				}
+				p.setPen(st::windowFg);
+				p.setFont(st::exteraAppIconCaptionFont);
+				p.drawText(
+					QRect(
+						x,
+						y + size + st::exteraAppIconCaptionSkip,
+						w,
+						st::exteraAppIconCaptionFont->height),
+					Qt::AlignHCenter | Qt::AlignTop,
+					st::exteraAppIconCaptionFont->elided(
+						titles[i],
+						w - 4));
+			}
+		}, raw->lifetime());
+		raw->setCursor(style::cur_pointer);
+		raw->events(
+		) | rpl::filter([](not_null<QEvent*> e) {
+			return e->type() == QEvent::MouseButtonRelease;
+		}) | rpl::on_next([=](not_null<QEvent*> e) {
+			const auto point = static_cast<QMouseEvent*>(e.get())->pos();
+			const auto cols = columnsFor(raw->width());
+			const auto avail = std::max(1, raw->width() - 2 * hPad);
+			const auto slot = avail / float64(cols);
+			const auto column = int((point.x() - hPad) / slot);
+			const auto row = (point.y() - topPad) / cellHeight;
+			const auto index = row * cols + column;
+			if (point.x() < hPad
+				|| point.x() >= raw->width() - hPad
+				|| column < 0
+				|| column >= cols
+				|| point.y() < topPad
+				|| index < 0
+				|| index >= count) {
+				return;
+			}
+			if (state->selected != index) {
+				Config().setString(u"app_icon"_q, variants[index].id);
+				Extera::AppIcon::Apply();
+			}
+		}, raw->lifetime());
+		Config().changes(
+		) | rpl::filter([](const QString &key) {
+			return key == u"app_icon"_q || key == u"app_icon_square"_q;
+		}) | rpl::on_next([=] {
+			const auto nextSelected = findIndex(Extera::String(u"app_icon"_q));
+			const auto nextSquare = Extera::Bool(u"app_icon_square"_q);
+			const auto squareChanged = (state->square != nextSquare);
+			state->selected = nextSelected;
+			state->square = nextSquare;
+			if (squareChanged) {
+				render();
+			}
+			raw->update();
+		}, raw->lifetime());
+		return SectionBuilder::WidgetToAdd{
+			.widget = std::move(result),
+			.margin = style::Md3Grouped()
+				? style::margins()
+				: st::exteraAppIconGridPadding,
+		};
+	}, [=] {
+		return SearchEntry{
+			.id = u"extera/app_icon"_q,
+			.title = tr::lng_extera_app_icon(tr::now),
+			.keywords = { u"icon"_q, u"logo"_q, u"app"_q },
+		};
+	});
+
+	const auto square = builder.addButton({
+		.id = u"extera/app_icon_square"_q,
+		.title = tr::lng_exd_app_icon_square(),
+		.st = &st::settingsButtonNoIcon,
+		.toggled = rpl::single(
+			Extera::Bool(u"app_icon_square"_q)
+		) | rpl::then(
+			Config().changes(
+			) | rpl::filter([](const QString &key) {
+				return key == u"app_icon_square"_q;
+			}) | rpl::map([] {
+				return Extera::Bool(u"app_icon_square"_q);
+			})
+		),
+		.keywords = { u"icon"_q, u"square"_q },
+	});
+	if (square) {
+		square->toggledChanges(
+		) | rpl::on_next([=](bool value) {
+			if (value != Extera::Bool(u"app_icon_square"_q)) {
+				Config().setBool(u"app_icon_square"_q, value);
+				Extera::AppIcon::Apply();
+			}
+		}, square->lifetime());
+	}
+}
+
 void PartAppearance3(SectionBuilder &builder) {
 	[[maybe_unused]] const auto controller = builder.controller();
 
 	builder.addSkip();
+	builder.addSubsectionTitle(tr::lng_extera_app_icon());
 	builder.card([&] {
-		builder.addButton({
-			.id = u"extera/app_icon"_q,
-			.title = tr::lng_extera_app_icon(),
-			.icon = { &st::exteraIconAppearance },
-			.onClick = [=] { ShowAppIconBox(controller); },
-		});
+		AddAppIconGrid(builder);
 	});
 
 	builder.addDivider();
@@ -4592,6 +4778,12 @@ void BuildFun(SectionBuilder &builder) {
 				},
 				.keywords = { u"cats"_q, u"tilcayo"_q },
 			});
+			AddToggle(
+				builder,
+				u"cat_notify"_q,
+				tr::lng_exd_cat_notify(),
+				{ u"cat"_q, u"notify"_q, u"meow"_q },
+				tr::lng_exd_cat_notify_about());
 		});
 		AddAbout(builder, tr::lng_exd_cat_fun_about());
 	});

@@ -59,18 +59,18 @@ notifyClose: IconButton {
 	rippleAreaSize: 20px;
 	ripple: defaultRippleAnimationBgOver;
 }
-notifyItemTop: 12px;
+notifyItemTop: 10px;
 notifyTextLeft: 12px;
-notifyTextTop: 7px;
+notifyTextTop: 9px;
 notifyWaitLongHide: 3000;
-notifyFastAnim: 150;
+notifyFastAnim: 220;
 notifyWidth: 320px;
 notifyMinHeight: 80px;
 notifyDeltaX: 6px;
-notifyDeltaY: 7px;
+notifyDeltaY: 4px;
 notifyActionsDuration: 200;
 
-notifyHideAllHeight: 36px;
+notifyHideAllHeight: 32px;
 
 notifyReplyArea: InputField(defaultInputField) {
 	style: defaultTextStyle;

@@ -2,6 +2,7 @@
 
 #include "extera/extera_config.h"
 #include "core/application.h"
+#include "lang/lang_keys.h"
 #include "main/main_domain.h"
 #include "tray.h"
 #include "ui/painter.h"
@@ -10,6 +11,7 @@
 #include <QtCore/QBuffer>
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
+#include <QtGui/QPainterPath>
 
 #ifdef Q_OS_WIN
 #include <shlobj.h>
@@ -18,27 +20,6 @@
 
 namespace Extera::AppIcon {
 namespace {
-
-[[nodiscard]] QColor Lighter(QColor color, float64 amount) {
-	return QColor(
-		color.red() + int((255 - color.red()) * amount),
-		color.green() + int((255 - color.green()) * amount),
-		color.blue() + int((255 - color.blue()) * amount));
-}
-
-[[nodiscard]] QColor AccentColor() {
-#ifdef Q_OS_WIN
-	const auto settings = QSettings(
-		u"HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\DWM"_q,
-		QSettings::NativeFormat);
-	const auto value = settings.value(u"AccentColor"_q);
-	if (value.isValid()) {
-		const auto abgr = value.toUInt();
-		return QColor(abgr & 0xFF, (abgr >> 8) & 0xFF, (abgr >> 16) & 0xFF);
-	}
-#endif
-	return QColor(34, 135, 203);
-}
 
 [[nodiscard]] const QImage &Glyph() {
 	static const auto result = QImage(u":/gui/art/app_icon_glyph.png"_q)
@@ -159,29 +140,32 @@ void UpdatePinned(const QString &icon) {
 } // namespace
 
 std::vector<Variant> Variants() {
-	const auto accent = AccentColor();
 	return {
 		{ QString(), QColor(233, 89, 51), QColor(251, 123, 119), Qt::white },
-		{
-			u"telegram"_q,
-			QColor(34, 135, 203),
-			QColor(85, 190, 240),
-			Qt::white,
-		},
-		{ u"accent"_q, accent, Lighter(accent, 0.35), Qt::white },
-		{
-			u"dark"_q,
-			QColor(28, 28, 32),
-			QColor(58, 58, 66),
-			QColor(251, 124, 116),
-		},
-		{
-			u"light"_q,
-			QColor(240, 240, 244),
-			QColor(255, 255, 255),
-			QColor(233, 89, 51),
-		},
+		{ u"cat"_q, {}, {}, {}, u":/gui/art/app_icons/cat.png"_q },
+		{ u"pixel"_q, {}, {}, {}, u":/gui/art/app_icons/pixel.png"_q },
+		{ u"sketch"_q, {}, {}, {}, u":/gui/art/app_icons/sketch.png"_q },
+		{ u"gloss"_q, {}, {}, {}, u":/gui/art/app_icons/gloss.png"_q },
+		{ u"plush"_q, {}, {}, {}, u":/gui/art/app_icons/plush.png"_q },
+		{ u"sage"_q, {}, {}, {}, u":/gui/art/app_icons/sage.png"_q },
 	};
+}
+
+QString Title(const Variant &variant) {
+	if (variant.id == u"cat"_q) {
+		return tr::lng_exd_app_icon_cat(tr::now);
+	} else if (variant.id == u"pixel"_q) {
+		return tr::lng_exd_app_icon_pixel(tr::now);
+	} else if (variant.id == u"sketch"_q) {
+		return tr::lng_exd_app_icon_sketch(tr::now);
+	} else if (variant.id == u"gloss"_q) {
+		return tr::lng_exd_app_icon_gloss(tr::now);
+	} else if (variant.id == u"plush"_q) {
+		return tr::lng_exd_app_icon_plush(tr::now);
+	} else if (variant.id == u"sage"_q) {
+		return tr::lng_exd_app_icon_sage(tr::now);
+	}
+	return tr::lng_extera_app_icon_default(tr::now);
 }
 
 QImage Render(int size, const QString &id, bool square) {
@@ -199,6 +183,37 @@ QImage Render(int size, const QString &id, bool square) {
 	const auto variants = Variants();
 	const auto i = ranges::find(variants, id, &Variant::id);
 	const auto &variant = (i != end(variants)) ? *i : variants.front();
+
+	if (!variant.image.isEmpty()) {
+		const auto source = QImage(variant.image);
+		if (!source.isNull()) {
+			auto result = QImage(
+				QSize(size, size),
+				QImage::Format_ARGB32_Premultiplied);
+			result.fill(Qt::transparent);
+			auto p = QPainter(&result);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto rect = QRectF(0, 0, size, size);
+			auto path = QPainterPath();
+			if (square) {
+				const auto radius = size * 0.23;
+				path.addRoundedRect(rect, radius, radius);
+			} else {
+				path.addEllipse(rect);
+			}
+			p.setClipPath(path);
+			const auto scaled = source.scaled(
+				QSize(size, size),
+				Qt::KeepAspectRatioByExpanding,
+				Qt::SmoothTransformation);
+			p.drawImage(
+				QPoint(
+					(size - scaled.width()) / 2,
+					(size - scaled.height()) / 2),
+				scaled);
+			return result;
+		}
+	}
 
 	auto result = QImage(
 		QSize(size, size),

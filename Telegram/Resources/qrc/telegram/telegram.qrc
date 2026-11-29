@@ -11,6 +11,12 @@
     <file alias="art/app_icon.png">../../art/app_icon.png</file>
     <file alias="art/app_icon_glyph.png">../../art/app_icon_glyph.png</file>
     <file alias="art/logo_256_no_margin.png">../../art/logo_256_no_margin.png</file>
+    <file alias="art/app_icons/cat.png">../../art/app_icons/cat.png</file>
+    <file alias="art/app_icons/pixel.png">../../art/app_icons/pixel.png</file>
+    <file alias="art/app_icons/sketch.png">../../art/app_icons/sketch.png</file>
+    <file alias="art/app_icons/gloss.png">../../art/app_icons/gloss.png</file>
+    <file alias="art/app_icons/plush.png">../../art/app_icons/plush.png</file>
+    <file alias="art/app_icons/sage.png">../../art/app_icons/sage.png</file>
     <file alias="art/cats/cat_fat.png">../../icons/extera/cats/cat_fat.png</file>
     <file alias="art/cats/cat_round.png">../../icons/extera/cats/cat_round.png</file>
     <file alias="art/cats/cat_sit.png">../../icons/extera/cats/cat_sit.png</file>

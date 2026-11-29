@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/notifications_manager_default.h"
+#include "extera/extera_config.h"
 #include "core/version.h"
 
 #include "platform/platform_notifications_manager.h"
@@ -588,7 +589,7 @@ void Widget::hideSlow() {
 }
 
 void Widget::hideFast() {
-	hideAnimated(st::notifyFastAnim, anim::linear);
+	hideAnimated(st::notifyFastAnim, anim::easeOutCubic);
 }
 
 void Widget::hideStop() {
@@ -660,6 +661,7 @@ Background::Background(QWidget *parent) : RpWidget(parent) {
 
 void Background::paintEvent(QPaintEvent *e) {
 	Painter p(this);
+	PainterHighQualityEnabler hq(p);
 	auto path = QPainterPath();
 	path.addRoundedRect(QRectF(rect()), 14., 14.);
 	p.setClipPath(path);
@@ -824,10 +826,14 @@ void Notification::paintEvent(QPaintEvent *e) {
 	repaintText();
 
 	Painter p(this);
+	PainterHighQualityEnabler hq(p);
+	const auto r = QRectF(rect());
+	p.setPen(Qt::NoPen);
+	p.setBrush(st::notificationBg);
+	p.drawRoundedRect(r, 14., 14.);
 	auto path = QPainterPath();
-	path.addRoundedRect(QRectF(rect()), 14., 14.);
+	path.addRoundedRect(r, 14., 14.);
 	p.setClipPath(path);
-	p.fillRect(rect(), st::notificationBg);
 	p.drawImage(0, 0, _cache);
 
 	auto buttonsTop = st::notifyTextTop + st::semiboldFont->height;
@@ -1350,11 +1356,13 @@ void HideAllButton::stopHiding() {
 
 void HideAllButton::enterEventHook(QEnterEvent *e) {
 	_mouseOver = true;
+	_a_hover.start([this] { update(); }, 0., 1., st::universalDuration);
 	update();
 }
 
 void HideAllButton::leaveEventHook(QEvent *e) {
 	_mouseOver = false;
+	_a_hover.start([this] { update(); }, 1., 0., st::universalDuration);
 	update();
 }
 
@@ -1371,16 +1379,16 @@ void HideAllButton::mouseReleaseEvent(QMouseEvent *e) {
 
 void HideAllButton::paintEvent(QPaintEvent *e) {
 	Painter p(this);
-	p.setClipRect(e->rect());
-
-	p.fillRect(rect(), _mouseOver ? st::lightButtonBgOver : st::lightButtonBg);
-	p.fillRect(0, 0, width(), st::notifyBorderWidth, st::notifyBorder);
-	p.fillRect(0, height() - st::notifyBorderWidth, width(), st::notifyBorderWidth, st::notifyBorder);
-	p.fillRect(0, st::notifyBorderWidth, st::notifyBorderWidth, height() - 2 * st::notifyBorderWidth, st::notifyBorder);
-	p.fillRect(width() - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorderWidth, height() - 2 * st::notifyBorderWidth, st::notifyBorder);
+	PainterHighQualityEnabler hq(p);
+	const auto r = QRectF(rect()).adjusted(.5, .5, -.5, -.5);
+	const auto radius = r.height() / 2.;
+	const auto hover = _a_hover.value(_mouseOver ? 1. : 0.);
+	p.setPen(QPen(st::notifyBorder, 1.));
+	p.setBrush(anim::color(st::notificationBg, st::windowBgOver, hover));
+	p.drawRoundedRect(r, radius, radius);
 
 	p.setFont(st::defaultLinkButton.font);
-	p.setPen(_mouseOver ? st::lightButtonFgOver : st::lightButtonFg);
+	p.setPen(anim::color(st::lightButtonFg, st::lightButtonFgOver, hover));
 	p.drawText(rect(), tr::lng_notification_hide_all(tr::now), style::al_center);
 }
 

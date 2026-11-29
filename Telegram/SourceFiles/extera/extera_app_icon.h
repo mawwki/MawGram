@@ -7,9 +7,11 @@ struct Variant {
 	QColor from;
 	QColor to;
 	QColor fg;
+	QString image;
 };
 
 [[nodiscard]] std::vector<Variant> Variants();
+[[nodiscard]] QString Title(const Variant &variant);
 [[nodiscard]] QImage Render(int size, const QString &id, bool square);
 [[nodiscard]] QImage Current(int size);
 void ApplyToShortcuts();

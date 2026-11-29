@@ -9341,6 +9341,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_exd_cats_about" = "Cute cats run and jump along the chat input field. Click to pet, hold to stroke, double-click to feed, drag and flick to toss.";
 "lng_exd_cat_fun" = "Fun stuff";
 "lng_exd_cat_fun_about" = "Cats, touch ripples, little jokes";
+"lng_exd_cat_notify" = "Cat messenger";
+"lng_exd_cat_notify_about" = "A cat pops up in the bottom-right corner to meow and say incoming messages.";
 "lng_exd_cats_enable" = "Enable cats";
 "lng_exd_cats_skin" = "Cat skin";
 "lng_exd_cats_skin_fat" = "Fat";
@@ -10115,6 +10117,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_exd_app_icon_accent" = "Windows Accent";
 "lng_exd_app_icon_dark" = "Dark";
 "lng_exd_app_icon_light" = "Light";
+"lng_exd_app_icon_cat" = "Cat";
+"lng_exd_app_icon_pixel" = "Pixel";
+"lng_exd_app_icon_sketch" = "Sketch";
+"lng_exd_app_icon_gloss" = "Gloss";
+"lng_exd_app_icon_plush" = "Plush";
+"lng_exd_app_icon_sage" = "Sage";
 "lng_exd_app_icon_square" = "Rounded square shape";
 "lng_exd_emoji_favorites" = "Favorites";
 "lng_exd_support_title" = "Support Development";

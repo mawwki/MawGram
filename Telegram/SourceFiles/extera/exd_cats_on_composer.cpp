@@ -16,6 +16,17 @@
 #include "styles/style_layers.h"
 #include "styles/style_settings.h"
 #include "styles/style_widgets.h"
+#include "styles/style_window.h"
+#include "ui/effects/animations.h"
+#include "ui/platform/ui_platform_utility.h"
+#include <QtCore/QRandomGenerator>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QScreen>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <mmsystem.h>
+#pragma comment(lib, "winmm.lib")
+#endif
 
 #include <QtCore/QDateTime>
 #include <QtWidgets/QApplication>
@@ -1443,6 +1454,275 @@ void CatsOnComposer::ShowSettingsBox(
 		BuildSettingsContent(controller, box->verticalLayout());
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
 	}));
+}
+
+namespace {
+
+void PlayMeowSound() {
+#ifdef Q_OS_WIN
+	static const auto wav = [] {
+		const auto sampleRate = 22050;
+		const auto durationSec = 0.28;
+		const auto numSamples = int(sampleRate * durationSec);
+		const auto dataSize = numSamples * 2;
+		auto buf = QByteArray();
+		buf.reserve(44 + dataSize);
+		const auto put32 = [&](uint32_t v) {
+			buf.append(char(v & 0xFF));
+			buf.append(char((v >> 8) & 0xFF));
+			buf.append(char((v >> 16) & 0xFF));
+			buf.append(char((v >> 24) & 0xFF));
+		};
+		const auto put16 = [&](uint16_t v) {
+			buf.append(char(v & 0xFF));
+			buf.append(char((v >> 8) & 0xFF));
+		};
+		buf.append("RIFF", 4);
+		put32(36 + dataSize);
+		buf.append("WAVE", 4);
+		buf.append("fmt ", 4);
+		put32(16);
+		put16(1);
+		put16(1);
+		put32(sampleRate);
+		put32(sampleRate * 2);
+		put16(2);
+		put16(16);
+		buf.append("data", 4);
+		put32(dataSize);
+
+		auto phase = 0.0;
+		for (auto i = 0; i < numSamples; ++i) {
+			const auto t = i / double(sampleRate);
+			const auto p = t / durationSec;
+			const auto freq = (p < 0.32)
+				? (560.0 + (820.0 - 560.0) * std::sin((p / 0.32) * (kPi * 0.5)))
+				: (820.0 - (820.0 - 430.0) * ((p - 0.32) / 0.68));
+			phase += 2.0 * kPi * freq / sampleRate;
+			const auto env = (p < 0.12)
+				? std::sin((p / 0.12) * (kPi * 0.5))
+				: std::pow(1.0 - (p - 0.12) / 0.88, 1.35);
+			const auto wave = 0.55 * std::sin(phase)
+				+ 0.28 * std::sin(2.0 * phase)
+				+ 0.12 * std::sin(3.0 * phase);
+			const auto sample = std::clamp(wave * env * 0.35, -1.0, 1.0);
+			put16(uint16_t(int16_t(sample * 32767.0)));
+		}
+		return buf;
+	}();
+	PlaySoundW(
+		reinterpret_cast<LPCWSTR>(wav.constData()),
+		nullptr,
+		SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+#endif
+}
+
+class CatNotifyPopup final : public Ui::RpWidget {
+public:
+	CatNotifyPopup();
+
+	void showMessage(const QString &sender, const QString &message);
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+	void mouseReleaseEvent(QMouseEvent *e) override;
+
+private:
+	void updatePlacement();
+	void startHide();
+
+	std::array<QPixmap, 3> _sprites;
+	int _skinIndex = 0;
+	QString _sender;
+	QString _message;
+	Ui::Animations::Simple _a_show;
+	QTimer _hideTimer;
+	bool _hiding = false;
+};
+
+CatNotifyPopup::CatNotifyPopup()
+: Ui::RpWidget(nullptr) {
+	setWindowFlags(Qt::WindowFlags(Qt::FramelessWindowHint)
+		| Qt::WindowStaysOnTopHint
+		| Qt::BypassWindowManagerHint
+		| Qt::NoDropShadowWindowHint
+		| Qt::Tool
+		| Qt::WindowDoesNotAcceptFocus);
+	setAttribute(Qt::WA_MacAlwaysShowToolWindow);
+	setAttribute(Qt::WA_OpaquePaintEvent, false);
+	setAttribute(Qt::WA_TranslucentBackground);
+	setAttribute(Qt::WA_ShowWithoutActivating);
+	Ui::Platform::InitOnTopPanel(this);
+
+	_sprites[0] = QPixmap(u":/gui/art/cats/cat_fat.png"_q);
+	_sprites[1] = QPixmap(u":/gui/art/cats/cat_round.png"_q);
+	_sprites[2] = QPixmap(u":/gui/art/cats/cat_sit.png"_q);
+
+	setFixedSize(style::ConvertScale(340), style::ConvertScale(154));
+	setCursor(style::cur_pointer);
+
+	_hideTimer.setSingleShot(true);
+	connect(&_hideTimer, &QTimer::timeout, this, [=] {
+		startHide();
+	});
+}
+
+void CatNotifyPopup::updatePlacement() {
+	const auto screen = QGuiApplication::primaryScreen();
+	if (!screen) {
+		return;
+	}
+	const auto avail = screen->availableGeometry();
+	const auto marginRight = style::ConvertScale(14);
+	const auto marginBottom = style::ConvertScale(8);
+	const auto progress = _a_show.value(_hiding ? 0. : 1.);
+	const auto slideY = int(std::round((1. - progress) * style::ConvertScale(56)));
+	move(
+		avail.right() - width() - marginRight + 1,
+		avail.bottom() - height() - marginBottom + 1 + slideY);
+}
+
+void CatNotifyPopup::showMessage(
+		const QString &sender,
+		const QString &message) {
+	_sender = sender.trimmed();
+	_message = message.trimmed();
+	if (_message.isEmpty()) {
+		_message = u"Meow!"_q;
+	}
+	_skinIndex = int(QRandomGenerator::global()->bounded(3));
+	_hiding = false;
+	_hideTimer.start(3800);
+
+	PlayMeowSound();
+
+	if (!isVisible()) {
+		show();
+	}
+	_a_show.stop();
+	_a_show.start([=] {
+		setWindowOpacity(std::clamp(_a_show.value(_hiding ? 0. : 1.), 0., 1.));
+		updatePlacement();
+		update();
+		if (!_a_show.animating() && _hiding) {
+			hide();
+		}
+	}, 0., 1., 240, anim::easeOutBack);
+	updatePlacement();
+	update();
+}
+
+void CatNotifyPopup::startHide() {
+	if (_hiding) {
+		return;
+	}
+	_hiding = true;
+	_a_show.stop();
+	_a_show.start([=] {
+		setWindowOpacity(std::clamp(_a_show.value(0.), 0., 1.));
+		updatePlacement();
+		update();
+		if (!_a_show.animating() && _hiding) {
+			hide();
+		}
+	}, 1., 0., 200, anim::easeOutCubic);
+}
+
+void CatNotifyPopup::mouseReleaseEvent(QMouseEvent *e) {
+	if (e->button() == Qt::LeftButton) {
+		_hideTimer.stop();
+		startHide();
+	}
+}
+
+void CatNotifyPopup::paintEvent(QPaintEvent *e) {
+	Painter p(this);
+	PainterHighQualityEnabler hq(p);
+
+	const auto catSize = style::ConvertScale(86);
+	const auto catX = width() - catSize - style::ConvertScale(6);
+	const auto catY = height() - catSize;
+	const auto catRect = QRect(catX, catY, catSize, catSize);
+
+	const auto bubbleLeft = style::ConvertScale(6);
+	const auto bubbleTop = style::ConvertScale(8);
+	const auto bubbleRight = catX - style::ConvertScale(10);
+	const auto bubbleW = std::max(style::ConvertScale(140), bubbleRight - bubbleLeft);
+	const auto padH = style::ConvertScale(14);
+	const auto padV = style::ConvertScale(10);
+	const auto textW = bubbleW - padH * 2;
+	const auto titleH = _sender.isEmpty() ? 0 : (st::semiboldFont->height + style::ConvertScale(2));
+	const auto msgH = st::normalFont->height * 2;
+	const auto bubbleH = std::min(
+		height() - style::ConvertScale(22),
+		padV * 2 + titleH + msgH);
+	const auto bubbleRect = QRectF(bubbleLeft, bubbleTop, bubbleW, bubbleH);
+	const auto radius = style::ConvertScale(16);
+
+	QPainterPath bubblePath;
+	bubblePath.addRoundedRect(bubbleRect, radius, radius);
+
+	const auto tailY = std::min(
+		bubbleRect.bottom() - style::ConvertScale(14),
+		double(catY + catSize / 3));
+	QPainterPath tailPath;
+	tailPath.moveTo(bubbleRect.right() - 2, tailY - style::ConvertScale(7));
+	tailPath.lineTo(bubbleRect.right() + style::ConvertScale(11), tailY + style::ConvertScale(4));
+	tailPath.lineTo(bubbleRect.right() - 2, tailY + style::ConvertScale(9));
+	tailPath.closeSubpath();
+	bubblePath = bubblePath.united(tailPath);
+
+	p.setPen(QPen(st::notifyBorder, 1.));
+	p.setBrush(st::notificationBg);
+	p.drawPath(bubblePath);
+
+	auto y = int(bubbleRect.top()) + padV;
+	if (!_sender.isEmpty()) {
+		p.setFont(st::semiboldFont);
+		p.setPen(st::windowActiveTextFg);
+		p.drawText(
+			QRect(bubbleLeft + padH, y, textW, st::semiboldFont->height),
+			Qt::AlignLeft | Qt::AlignVCenter,
+			st::semiboldFont->elided(_sender, textW));
+		y += titleH;
+	}
+
+	p.setFont(st::normalFont);
+	p.setPen(st::windowFg);
+	p.drawText(
+		QRect(bubbleLeft + padH, y, textW, msgH),
+		Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+		_message);
+
+	const auto &sprite = _sprites[std::clamp(_skinIndex, 0, 2)];
+	if (!sprite.isNull()) {
+		const auto scaled = sprite.scaled(
+			catRect.size() * style::DevicePixelRatio(),
+			Qt::KeepAspectRatio,
+			Qt::SmoothTransformation);
+		const auto drawW = scaled.width() / style::DevicePixelRatio();
+		const auto drawH = scaled.height() / style::DevicePixelRatio();
+		p.drawPixmap(
+			QRect(
+				catX + (catSize - drawW) / 2,
+				height() - drawH,
+				drawW,
+				drawH),
+			scaled);
+	}
+}
+
+} // namespace
+
+void ShowCatNotification(const QString &sender, const QString &message) {
+	if (!Extera::Bool(u"cat_notify"_q)) {
+		return;
+	}
+	static QPointer<CatNotifyPopup> popup;
+	if (!popup) {
+		popup = new CatNotifyPopup();
+	}
+	popup->showMessage(sender, message);
 }
 
 } // namespace Extera

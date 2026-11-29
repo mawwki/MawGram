@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/notifications_manager.h"
+#include "extera/extera_config.h"
+#include "extera/exd_cats_on_composer.h"
 #include "extera/exd_radar.h"
 
 #include "extera/extera_config.h"
@@ -1699,6 +1701,29 @@ void Manager::maybePlaySound(Fn<void()> playSound) {
 	if (_system->volumeSupported()) {
 		doMaybePlaySound(std::move(playSound));
 	}
+}
+
+void Manager::showNotification(NotificationFields fields) {
+	if (fields.item && Extera::Bool(u"cat_notify"_q)) {
+		const auto pollVote = !fields.pollVoteOption.isEmpty();
+		const auto type = fields.reactionFrom
+			? (pollVote
+				? Data::ItemNotificationType::PollVote
+				: Data::ItemNotificationType::Reaction)
+			: Data::ItemNotificationType::Message;
+		const auto options = getNotificationOptions(fields.item, type);
+		const auto sender = options.hideNameAndPhoto
+			? QString()
+			: fields.item->history()->peer->name();
+		const auto text = options.hideMessageText
+			? tr::lng_notification_preview(tr::now)
+			: fields.item->notificationText({
+				.spoilerLoginCode = options.spoilerLoginCode,
+			}).text;
+		Extera::ShowCatNotification(sender, text);
+		return;
+	}
+	doShowNotification(std::move(fields));
 }
 
 void NativeManager::doShowNotification(NotificationFields &&fields) {
