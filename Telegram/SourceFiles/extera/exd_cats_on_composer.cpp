@@ -29,7 +29,7 @@ namespace Extera {
 namespace {
 
 constexpr auto kPi = 3.14159265358979323846f;
-constexpr auto kFrameMs = 16;
+constexpr auto kFrameMs = 1;
 
 [[nodiscard]] float Smooth(float v) {
 	const auto k = std::clamp(v, 0.f, 1.f);
@@ -847,6 +847,16 @@ void CatsOnComposer::startScene() {
 			c.tx = mx + (i - 1) * spacing;
 			c.busy = true;
 		}
+	} else if (pick == 3 && free.size() >= 2) {
+		_scene.kind = SceneKind::Parade;
+		_scene.total = 2.6f;
+		_scene.indices = free;
+		const auto step = width() / float(free.size() + 1);
+		for (auto i = 0; i < int(free.size()); ++i) {
+			auto &cat = _cats[free[i]];
+			cat.tx = step * float(i + 1);
+			cat.busy = true;
+		}
 	} else if (!free.empty()) {
 		_scene.kind = SceneKind::Leap;
 		const auto idx = free[0];
@@ -1011,6 +1021,36 @@ bool CatsOnComposer::updateScene(float dt) {
 				return true;
 			}
 		}
+	}
+	if (_scene.kind == SceneKind::Parade) {
+		if (_scene.phase == 0) {
+			auto done = true;
+			for (const auto idx : _scene.indices) {
+				done &= walkToTarget(_cats[idx], dt);
+			}
+			if (done) {
+				_scene.phase = 1;
+				_scene.t = 0.f;
+			} else if (_scene.t > 10.f) {
+				releaseAll();
+				return true;
+			}
+			return false;
+		}
+		for (auto i = 0; i < int(_scene.indices.size()); ++i) {
+			auto &cat = _cats[_scene.indices[i]];
+			const auto phase = _scene.t * 7.f + float(i) * 1.3f;
+			cat.lifted = 28.f * _jumpHeightMul * std::max(0.f, std::sin(phase));
+			cat.lean = 8.f * std::sin(phase + 0.4f);
+			if (std::sin(phase) > 0.96f && Rand01(_rng) < 0.12f) {
+				heartAt(cat.x, groundY(cat.x) - cat.lifted - cat.h * 1.2f, false);
+			}
+		}
+		if (_scene.t >= _scene.total) {
+			releaseAll();
+			return true;
+		}
+		return false;
 	}
 	return false;
 }

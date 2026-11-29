@@ -111,6 +111,7 @@ private:
 		Duo,
 		Salute,
 		Leap,
+		Parade,
 	};
 
 	struct SceneState {

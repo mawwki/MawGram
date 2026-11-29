@@ -47,6 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QScreen>
+#include <QtGui/QPainterPath>
 
 namespace Window {
 namespace Notifications {
@@ -533,11 +534,12 @@ Widget::Widget(
 		| Qt::NoDropShadowWindowHint
 		| Qt::Tool);
 	setAttribute(Qt::WA_MacAlwaysShowToolWindow);
-	setAttribute(Qt::WA_OpaquePaintEvent);
+	setAttribute(Qt::WA_OpaquePaintEvent, false);
+	setAttribute(Qt::WA_TranslucentBackground);
 
 	Ui::Platform::InitOnTopPanel(this);
 
-	_a_opacity.start([this] { opacityAnimationCallback(); }, 0., 1., st::notifyFastAnim);
+	_a_opacity.start([this] { opacityAnimationCallback(); }, 0., 1., st::notifyFastAnim, anim::easeOutCubic);
 }
 
 void Widget::opacityAnimationCallback() {
@@ -563,7 +565,7 @@ bool Widget::shiftAnimationCallback(crl::time now) {
 	if (dt >= 1.) {
 		_shift.finish();
 	} else {
-		_shift.update(dt, anim::linear);
+		_shift.update(dt, anim::easeOutCubic);
 	}
 	moveByShift();
 	return (dt < 1.);
@@ -593,7 +595,7 @@ void Widget::hideStop() {
 	if (_hiding) {
 		_hiding = false;
 		_hidingDelayed = {};
-		_a_opacity.start([this] { opacityAnimationCallback(); }, 0., 1., st::notifyFastAnim);
+		_a_opacity.start([this] { opacityAnimationCallback(); }, 0., 1., st::notifyFastAnim, anim::easeOutCubic);
 	}
 }
 
@@ -652,16 +654,16 @@ QPoint Widget::computePosition(int height) const {
 }
 
 Background::Background(QWidget *parent) : RpWidget(parent) {
-	setAttribute(Qt::WA_OpaquePaintEvent);
+	setAttribute(Qt::WA_OpaquePaintEvent, false);
+	setAttribute(Qt::WA_TranslucentBackground);
 }
 
 void Background::paintEvent(QPaintEvent *e) {
 	Painter p(this);
-
+	auto path = QPainterPath();
+	path.addRoundedRect(QRectF(rect()), 14., 14.);
+	p.setClipPath(path);
 	p.fillRect(rect(), st::notificationBg);
-	p.fillRect(0, 0, st::notifyBorderWidth, height(), st::notifyBorder);
-	p.fillRect(width() - st::notifyBorderWidth, 0, st::notifyBorderWidth, height(), st::notifyBorder);
-	p.fillRect(st::notifyBorderWidth, height() - st::notifyBorderWidth, width() - 2 * st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder);
 }
 
 Notification::Notification(
@@ -822,7 +824,10 @@ void Notification::paintEvent(QPaintEvent *e) {
 	repaintText();
 
 	Painter p(this);
-	p.setClipRect(e->rect());
+	auto path = QPainterPath();
+	path.addRoundedRect(QRectF(rect()), 14., 14.);
+	p.setClipPath(path);
+	p.fillRect(rect(), st::notificationBg);
 	p.drawImage(0, 0, _cache);
 
 	auto buttonsTop = st::notifyTextTop + st::semiboldFont->height;
@@ -832,6 +837,10 @@ void Notification::paintEvent(QPaintEvent *e) {
 	} else if (_actionsVisible) {
 		p.drawPixmapRight(st::notifyBorderWidth, buttonsTop, width(), _buttonsCache);
 	}
+
+	p.setClipRect(e->rect());
+	p.setPen(QPen(st::notifyBorder, 1.));
+	p.drawRoundedRect(QRectF(rect()).adjusted(.5, .5, -.5, -.5), 14., 14.);
 }
 
 void Notification::actionsOpacityCallback() {
