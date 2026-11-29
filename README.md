@@ -5,9 +5,9 @@
 <h1 align="center">MawGram</h1>
 
 <p align="center">
-  Модифицированный клиент на основе <a href="https://github.com/metawka/MawGram">MawGram</a> и
+  Модифицированный клиент на основе <a href="https://github.com/metawka/exDesktop">exDesktop</a> и
   <a href="https://github.com/telegramdesktop/tdesktop">Telegram Desktop</a>.<br>
-  Своя брендинговая тема, вкладка «Смешнявки» с бегающими котами над полем ввода (виды, количество, размер, скорость, высота прыжков, сцены и реакции), локальные настройки по умолчанию и весь функционал MawGram/AyuGram/exteraGram.
+  Liquid Glass, кастомные иконки приложения, плавные MD3E-уведомления, вкладка «Смешнявки» с бегающими котами и «Котом-почтальоном», локальные настройки по умолчанию и весь функционал exDesktop/AyuGram/exteraGram.
 </p>
 
 <p align="center">
@@ -21,10 +21,6 @@
   <a href="README.en.md"><img src="https://img.shields.io/badge/English-open-ee6b54?style=for-the-badge" alt="English"></a>
 </p>
 
-<p align="center">
-  <img src="docs/logo.png" alt="MawGram" width="180">
-</p>
-
 
 ## Возможности и функционал клиента
 
@@ -33,8 +29,9 @@
     <td width="50%" valign="top">
       <h3>Визуал</h3>
       <ul>
-        <li>Material Design Expressive</li>
+        <li>Material Design Expressive и Liquid Glass</li>
         <li>Smooth Scrolling</li>
+        <li>Выбор иконки приложения (7 вариантов)</li>
         <li>Кастомные иконки интерфейса</li>
         <li>Глубокая настройка элементов интерфейса</li>
         <li>Скрытие отображаемых элементов Telegram Desktop</li>
@@ -84,7 +81,7 @@
       <ul>
         <li>Встроенный tg-ws-proxy в Windows</li>
         <li>Ускорение загрузки и выгрузки</li>
-        <li>Настройка визуала уведомлений</li>
+        <li>Плавные скруглённые MD3E-уведомления и «Кот-почтальон»</li>
         <li>Выбор кастомного звука уведомлений</li>
         <li>Локальный Telegram Premium</li>
         <li>Автоматические обновления</li>
@@ -109,7 +106,7 @@
 
 | Система | Файл |
 |:--|:--|
-| Windows | установщик `MawGram-setup-x64.exe` из [релизов](https://github.com/mawwki/MawGram/releases/latest) |
+| Windows | установщик `MawGram-setup-x64.exe` или portable `MawGram-portable-x64.zip` из [релизов](https://github.com/mawwki/MawGram/releases/latest) |
 | Linux / macOS | собирайте из исходного кода по инструкции ниже (готовые сборки пока не публикуются) |
 
 Все готовые файлы доступны на [странице релизов](https://github.com/mawwki/MawGram/releases/latest).

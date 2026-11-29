@@ -5,9 +5,9 @@
 <h1 align="center">MawGram</h1>
 
 <p align="center">
-  A modified client based on <a href="https://github.com/metawka/MawGram">MawGram</a> and
+  A modified client based on <a href="https://github.com/metawka/exDesktop">exDesktop</a> and
   <a href="https://github.com/telegramdesktop/tdesktop">Telegram Desktop</a>.<br>
-  Custom MawGram branding, the «Fun stuff» section with running cats above the compose field (skins, count, size, speed, jump height, scenes and reactions), tuned default settings, and all MawGram/AyuGram/exteraGram features.
+  Liquid Glass, custom app icons, smooth MD3E notifications, the «Fun stuff» section with running cats and «Cat messenger», tuned default settings, and all exDesktop/AyuGram/exteraGram features.
 </p>
 
 <p align="center">
@@ -19,10 +19,6 @@
 <p align="center">
   <img src="https://img.shields.io/badge/English-selected-555?style=for-the-badge" alt="English">
   <a href="README.md"><img src="https://img.shields.io/badge/Russian-open-ee6b54?style=for-the-badge" alt="Russian"></a>
-</p>
-
-<p align="center">
-  <img src="docs/logo.png" alt="MawGram" width="180">
 </p>
 
 
@@ -109,7 +105,7 @@
 
 | System | File |
 |:--|:--|
-| Windows | setup `MawGram-setup-x64.exe` from the [releases page](https://github.com/mawwki/MawGram/releases/latest) |
+| Windows | setup `MawGram-setup-x64.exe` or portable `MawGram-portable-x64.zip` from the [releases page](https://github.com/mawwki/MawGram/releases/latest) |
 | Linux / macOS | build from source using the instructions below (no prebuilt packages yet) |
 
 All ready-to-use files are available on the [releases page](https://github.com/mawwki/MawGram/releases/latest).
