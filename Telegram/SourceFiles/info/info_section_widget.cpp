@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_section_widget.h"
+#include "extera/maw_glass.h"
+#include "window/themes/window_theme.h"
 
 #include "window/window_adaptive.h"
 #include "window/window_connecting_widget.h"
@@ -104,7 +106,18 @@ void SectionWidget::showAnimatedHook(
 void SectionWidget::paintEvent(QPaintEvent *e) {
 	Window::SectionWidget::paintEvent(e);
 	if (!animatingShow()) {
-		QPainter(this).fillRect(e->rect(), st::windowBg);
+		QPainter p(this);
+		if (Maw::Glass::Md3ExpressiveMode()) {
+			const auto pal = style::CurrentMd3Palette(
+				Window::Theme::IsNightMode());
+			p.fillRect(e->rect(), pal.surface);
+			p.save();
+			p.setClipRect(e->rect());
+			Maw::Glass::PaintMd3eDecorations(p, rect(), true);
+			p.restore();
+		} else {
+			p.fillRect(e->rect(), st::windowBg);
+		}
 	}
 }
 

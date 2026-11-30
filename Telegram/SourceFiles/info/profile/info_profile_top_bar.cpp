@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_top_bar.h"
+#include "extera/maw_glass.h"
+#include "window/themes/window_theme.h"
 
 #include "settings/sections/settings_extera.h"
 
@@ -1985,7 +1987,13 @@ void TopBar::paintEdges(
 
 void TopBar::paintEdges(QPainter &p, const QRect &clip) const {
 	if (!_solidBg) {
-		paintEdges(p, clip, st::boxDividerBg);
+		if (Maw::Glass::Md3ExpressiveMode()) {
+			const auto pal = style::CurrentMd3Palette(
+				Window::Theme::IsNightMode());
+			paintEdges(p, clip, pal.surface);
+		} else {
+			paintEdges(p, clip, st::boxDividerBg);
+		}
 	} else {
 		paintEdges(p, clip, *_solidBg);
 	}

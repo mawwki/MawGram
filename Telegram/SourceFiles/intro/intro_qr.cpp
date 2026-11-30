@@ -33,6 +33,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "platform/platform_webauthn.h"
 #include "styles/style_intro.h"
 
+#include <QtGui/QPainterPath>
+
 namespace Intro {
 namespace details {
 namespace {
@@ -564,18 +566,31 @@ void QrWidget::cancelled() {
 
 QImage TelegramLogoImage() {
 	const auto size = QSize(st::introQrCenterSize, st::introQrCenterSize);
+	const auto dpr = style::DevicePixelRatio();
 	auto result = QImage(
-		size * style::DevicePixelRatio(),
+		size * dpr,
 		QImage::Format_ARGB32_Premultiplied);
 	result.fill(Qt::transparent);
-	result.setDevicePixelRatio(style::DevicePixelRatio());
+	result.setDevicePixelRatio(dpr);
+	static const auto logo = QImage(u":/gui/art/mawgram.png"_q);
 	{
 		auto p = QPainter(&result);
 		auto hq = PainterHighQualityEnabler(p);
-		p.setBrush(QrActiveColor());
-		p.setPen(Qt::NoPen);
-		p.drawEllipse(QRect(QPoint(), size));
-		st::introQrPlane.paintInCenter(p, QRect(QPoint(), size));
+		if (!logo.isNull()) {
+			QPainterPath clip;
+			clip.addEllipse(QRectF(QPointF(), QSizeF(size)));
+			p.setClipPath(clip);
+			const auto scaled = logo.scaled(
+				size * dpr,
+				Qt::KeepAspectRatioByExpanding,
+				Qt::SmoothTransformation);
+			p.drawImage(QRect(QPoint(), size), scaled);
+		} else {
+			p.setBrush(QrActiveColor());
+			p.setPen(Qt::NoPen);
+			p.drawEllipse(QRect(QPoint(), size));
+			st::introQrPlane.paintInCenter(p, QRect(QPoint(), size));
+		}
 	}
 	return result;
 }

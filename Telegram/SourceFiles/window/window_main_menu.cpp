@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_main_menu.h"
 #include "ui/wrap/padding_wrap.h"
 #include "extera/exd_md3.h"
+#include "extera/maw_glass.h"
 
 #include "extera/extera_changelog.h"
 #include "extera/extera_config.h"
@@ -1085,6 +1086,11 @@ void MainMenu::paintEvent(QPaintEvent *e) {
 	const auto clip = e->rect();
 	const auto cover = QRect(0, 0, width(), st::mainMenuCoverHeight);
 
+	const auto md3e = Maw::Glass::Md3ExpressiveMode();
+	const auto md3Bg = md3e
+		? style::CurrentMd3Palette(Window::Theme::IsNightMode()).surfaceContainerLow
+		: st::mainMenuBg->c;
+
 	if (const auto radius = Extera::Md3::DrawerCorners()
 				? st::mainMenuRadius
 				: 0;
@@ -1099,9 +1105,21 @@ void MainMenu::paintEvent(QPaintEvent *e) {
 			radius,
 			radius);
 		auto hq = PainterHighQualityEnabler(p);
-		p.fillPath(path, st::mainMenuBg);
+		p.fillPath(path, md3Bg);
+		if (md3e) {
+			p.save();
+			p.setClipPath(path, Qt::IntersectClip);
+			Maw::Glass::PaintMd3eDecorations(p, rect(), true);
+			p.restore();
+		}
 	} else {
-		p.fillRect(clip, st::mainMenuBg);
+		p.fillRect(clip, md3Bg);
+		if (md3e) {
+			p.save();
+			p.setClipRect(clip);
+			Maw::Glass::PaintMd3eDecorations(p, rect(), true);
+			p.restore();
+		}
 	}
 	if (cover.intersects(clip)) {
 		drawName(p);

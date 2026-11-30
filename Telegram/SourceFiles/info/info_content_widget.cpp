@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_content_widget.h"
 #include "extera/exd_md3.h"
+#include "extera/maw_glass.h"
+#include "window/themes/window_theme.h"
 
 #include "api/api_who_reacted.h"
 #include "boxes/peer_list_box.h"
@@ -160,8 +162,21 @@ bool ContentWidget::isStackBottom() const {
 
 void ContentWidget::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
+	const auto fillRect = [&](const QRect &r) {
+		if (Maw::Glass::Md3ExpressiveMode()) {
+			const auto pal = style::CurrentMd3Palette(
+				Window::Theme::IsNightMode());
+			p.fillRect(r, pal.surface);
+			p.save();
+			p.setClipRect(r);
+			Maw::Glass::PaintMd3eDecorations(p, rect(), true);
+			p.restore();
+		} else {
+			p.fillRect(r, _bg);
+		}
+	};
 	if (_paintPadding.isNull()) {
-		p.fillRect(e->rect(), _bg);
+		fillRect(e->rect());
 	} else {
 		const auto &r = e->rect();
 		const auto padding = QMargins(
@@ -169,7 +184,7 @@ void ContentWidget::paintEvent(QPaintEvent *e) {
 			std::min(0, (r.top() - _paintPadding.top())),
 			0,
 			std::min(0, (r.bottom() - _paintPadding.bottom())));
-		p.fillRect(r + padding, _bg);
+		fillRect(r + padding);
 	}
 }
 

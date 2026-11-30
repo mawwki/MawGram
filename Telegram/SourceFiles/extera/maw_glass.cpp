@@ -48,6 +48,7 @@ struct BlurCache {
 	qint64 cacheKey = 0;
 	int blurStrength = -1;
 	bool nightMode = false;
+	bool md3eMode = false;
 	QColor accent;
 	QImage crisp;
 	QImage blurred;
@@ -115,6 +116,176 @@ struct BlurCache {
 		p.fillRect(QRect(QPoint(), windowSize), g3);
 	}
 	return img;
+}
+
+[[nodiscard]] QImage GenerateMd3eWallpaper(
+		const QSize &windowSize,
+		const QColor &accent,
+		bool dark) {
+	QImage img(windowSize, QImage::Format_ARGB32_Premultiplied);
+	QPainter p(&img);
+	p.setRenderHint(QPainter::Antialiasing);
+
+	const auto pal = style::ComputeMd3Palette(accent, dark);
+	const auto w = qreal(windowSize.width());
+	const auto h = qreal(windowSize.height());
+	const auto maxDim = std::max(w, h);
+
+	// Calm, refined tonal MD3E surface gradient base.
+	QLinearGradient bg(0, 0, w, h);
+	bg.setColorAt(0.0, pal.surface);
+	bg.setColorAt(0.55, BlendColors(pal.surface, pal.surfaceContainerLow, 0.72));
+	bg.setColorAt(1.0, BlendColors(pal.surface, pal.primaryContainer, dark ? 0.16 : 0.14));
+	p.fillRect(QRect(QPoint(), windowSize), bg);
+
+	// Soft ambient tonal glow.
+	{
+		QRadialGradient glow(w * 0.80, h * 0.24, maxDim * 0.48);
+		auto c = pal.primaryContainer;
+		c.setAlpha(dark ? 64 : 82);
+		glow.setColorAt(0.0, c);
+		glow.setColorAt(1.0, QColor(c.red(), c.green(), c.blue(), 0));
+		p.fillRect(QRect(QPoint(), windowSize), glow);
+	}
+	{
+		QRadialGradient glow2(w * 0.44, h * 0.78, maxDim * 0.44);
+		auto c = pal.secondaryContainer;
+		c.setAlpha(dark ? 54 : 70);
+		glow2.setColorAt(0.0, c);
+		glow2.setColorAt(1.0, QColor(c.red(), c.green(), c.blue(), 0));
+		p.fillRect(QRect(QPoint(), windowSize), glow2);
+	}
+	return img;
+}
+
+void SyncMd3eWallpaperTimer() {
+	static base::Timer bgTimer([] {
+		if (!Md3ExpressiveMode() || !Extera::Md3::Expressive()) {
+			return;
+		}
+		for (const auto top : QApplication::topLevelWidgets()) {
+			if (!top || !top->isVisible() || top->isMinimized()) {
+				continue;
+			}
+			top->update();
+			for (const auto child : top->findChildren<QWidget*>()) {
+				if (child && child->isVisible() && !child->size().isEmpty()) {
+					child->update();
+				}
+			}
+		}
+	});
+	const auto need = Md3ExpressiveMode() && Extera::Md3::Expressive();
+	if (need && !bgTimer.isActive()) {
+		bgTimer.callEach(33);
+	} else if (!need && bgTimer.isActive()) {
+		bgTimer.cancel();
+	}
+}
+
+void PaintMd3eAnimatedShapes(
+		QPainter &p,
+		const QSize &windowSize,
+		const QColor &accent,
+		bool dark) {
+	if (windowSize.isEmpty()) {
+		return;
+	}
+	SyncMd3eWallpaperTimer();
+
+	const auto pal = style::ComputeMd3Palette(accent, dark);
+	const auto w = qreal(windowSize.width());
+	const auto h = qreal(windowSize.height());
+	const auto minDim = std::min(w, h);
+	const auto t = Extera::Md3::Expressive()
+		? (double(crl::now() % 600000) / 1000.0)
+		: 0.0;
+
+	p.save();
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+
+	// 1. Top-right organic amoeba blob — slow morph/drift + gentle breathing.
+	{
+		const auto scale = 1.0 + 0.032 * std::sin(t * 0.65);
+		const auto blobR = minDim * 0.56 * scale;
+		const auto dx = 10. * std::sin(t * 0.42);
+		const auto dy = 8. * std::cos(t * 0.38);
+		const auto rect = QRectF(
+			w - blobR * 0.64 + dx,
+			-blobR * 0.18 + dy,
+			blobR,
+			blobR);
+		auto fill = pal.primaryContainer;
+		fill.setAlpha(dark ? 118 : 138);
+		p.setBrush(fill);
+		p.drawPath(OrganicBlobPath(rect, 5, 0.16, 0.06, 18. + t * 6.5));
+	}
+
+	// 2. Lower-left 10-lobe scalloped cookie — smooth clockwise spin + vertical float.
+	{
+		const auto cookieR = minDim * 0.44 * (1.0 + 0.025 * std::cos(t * 0.55));
+		const auto dy = 9. * std::sin(t * 0.48 + 1.2);
+		const auto rect = QRectF(
+			w * 0.34 - cookieR * 0.22,
+			h - cookieR * 0.74 + dy,
+			cookieR,
+			cookieR);
+		auto fill = pal.secondaryContainer;
+		fill.setAlpha(dark ? 112 : 132);
+		p.setBrush(fill);
+		p.drawPath(ScallopedCookiePath(rect, 10, 0.088, 12. + t * 5.2));
+	}
+
+	// 3. Upper-center 8-lobe flower — gentle counter-rotation + soft sway.
+	{
+		const auto starR = minDim * 0.26 * (1.0 + 0.03 * std::sin(t * 0.72 + 2.1));
+		const auto dx = 8. * std::cos(t * 0.45);
+		const auto dy = 6. * std::sin(t * 0.52);
+		const auto rect = QRectF(
+			w * 0.44 + dx,
+			h * 0.10 + dy,
+			starR,
+			starR);
+		auto fill = pal.tertiaryContainer;
+		fill.setAlpha(dark ? 105 : 124);
+		p.setBrush(fill);
+		p.drawPath(ScallopedCookiePath(rect, 8, 0.095, 22. - t * 6.0));
+	}
+
+	// 4. Mid-right soft 4-leaf clover — playful slow spin.
+	{
+		const auto cloverR = minDim * 0.20 * (1.0 + 0.028 * std::cos(t * 0.68));
+		const auto cx = w * 0.68 + 7. * std::sin(t * 0.5);
+		const auto cy = h * 0.48 + 7. * std::cos(t * 0.44);
+		p.save();
+		p.translate(cx, cy);
+		p.rotate(t * 7.5);
+		auto fill = pal.surfaceContainerHigh;
+		fill.setAlpha(dark ? 110 : 128);
+		p.setBrush(fill);
+		p.drawPath(AvatarShapePath(
+			QRectF(-cloverR / 2., -cloverR / 2., cloverR, cloverR),
+			4,
+			false));
+		p.restore();
+	}
+
+	// 5. Bottom-right 12-lobe cookie — calm counter-rotation.
+	{
+		const auto miniR = minDim * 0.24 * (1.0 + 0.024 * std::sin(t * 0.58 + 0.7));
+		const auto rect = QRectF(
+			w - miniR * 0.86,
+			h - miniR * 0.82 + 6. * std::cos(t * 0.46),
+			miniR,
+			miniR);
+		auto fill = pal.tertiaryContainer;
+		fill.setAlpha(dark ? 115 : 134);
+		p.setBrush(fill);
+		p.drawPath(ScallopedCookiePath(rect, 12, 0.09, 7. - t * 4.5));
+	}
+
+	p.restore();
 }
 
 BlurCache &Cache() {
@@ -190,6 +361,7 @@ void SyncSpinTimer() {
 	const auto &prepared = bg->prepared();
 	const auto blur = BlurStrength();
 	const auto night = Window::Theme::IsNightMode();
+	const auto md3e = Md3ExpressiveMode();
 	const auto accent = AccentColor();
 	const auto key = prepared.isNull() ? qint64(0) : prepared.cacheKey();
 
@@ -200,6 +372,7 @@ void SyncSpinTimer() {
 		&& c.cacheKey == key
 		&& c.blurStrength == blur
 		&& c.nightMode == night
+		&& c.md3eMode == md3e
 		&& c.accent == accent) {
 		return blurred ? c.blurred : c.crisp;
 	}
@@ -209,6 +382,7 @@ void SyncSpinTimer() {
 	c.cacheKey = key;
 	c.blurStrength = blur;
 	c.nightMode = night;
+	c.md3eMode = md3e;
 	c.accent = accent;
 
 	if (windowSize.isEmpty()) {
@@ -218,7 +392,9 @@ void SyncSpinTimer() {
 	}
 
 	QImage base;
-	if (IsPhotoWallpaper(prepared)) {
+	if (md3e) {
+		base = GenerateMd3eWallpaper(windowSize, accent, night);
+	} else if (IsPhotoWallpaper(prepared)) {
 		const auto scaled = prepared.scaled(
 			windowSize,
 			Qt::KeepAspectRatioByExpanding,
@@ -273,12 +449,12 @@ struct AccentPreset {
 
 [[nodiscard]] const std::vector<AccentPreset> &AccentPresets() {
 	static const auto list = std::vector<AccentPreset>{
-		{ u"Dusty Mauve (Default)"_q, u"#A6979C"_q },
-		{ u"Rose Quartz"_q, u"#D48C9E"_q },
-		{ u"Lavender Mist"_q, u"#9A8EC2"_q },
-		{ u"Sage Glass"_q, u"#7DAEA3"_q },
-		{ u"Ocean Fog"_q, u"#7FA8C9"_q },
-		{ u"Warm Sand"_q, u"#C8A882"_q },
+		{ u"Expressive Violet"_q, u"#9B72F2"_q },
+		{ u"Warm Peach"_q, u"#E89B82"_q },
+		{ u"Berry Rose"_q, u"#D48C9E"_q },
+		{ u"Sage Mint"_q, u"#7DAEA3"_q },
+		{ u"Ocean Sky"_q, u"#6BA3D6"_q },
+		{ u"Dusty Mauve"_q, u"#A6979C"_q },
 	};
 	return list;
 }
@@ -287,6 +463,24 @@ struct AccentPreset {
 
 bool Enabled() {
 	return Extera::Bool(u"maw_glass"_q);
+}
+
+bool BaseMd3Mode() {
+	return !Enabled()
+		&& Extera::Md3::Enabled()
+		&& Extera::Bool(u"maw_base_md3"_q);
+}
+
+bool Md3ExpressiveMode() {
+	return !Enabled()
+		&& Extera::Md3::Enabled()
+		&& !Extera::Bool(u"maw_base_md3"_q);
+}
+
+void SyncMd3Palette() {
+	style::SetMd3Accent(AccentColor());
+	style::SetMd3ExpressiveSurface(Md3ExpressiveMode());
+	SyncMd3eWallpaperTimer();
 }
 
 bool Frameless() {
@@ -314,6 +508,9 @@ bool UnifiedBackground() {
 }
 
 bool ShouldUseAtmosphericWallpaper() {
+	if (Md3ExpressiveMode()) {
+		return true;
+	}
 	if (!UnifiedBackground()) {
 		return false;
 	}
@@ -426,6 +623,118 @@ QPainterPath AvatarShapePath(const QRectF &rect, int shape, bool rotate) {
 	return path;
 }
 
+QPainterPath ScallopedCookiePath(
+		const QRectF &rect,
+		int lobes,
+		qreal amplitude,
+		qreal rotationDeg) {
+	QPainterPath path;
+	if (rect.isEmpty() || lobes < 3) {
+		return path;
+	}
+	const auto cx = rect.center().x();
+	const auto cy = rect.center().y();
+	const auto r = std::min(rect.width(), rect.height()) / 2.;
+	constexpr auto kPi = 3.14159265358979323846;
+	const auto rot = rotationDeg * kPi / 180.;
+	const auto baseR = r * (1.0 - amplitude);
+	const auto steps = lobes * 12;
+	for (auto i = 0; i <= steps; ++i) {
+		const auto a = (2. * kPi * i) / steps;
+		const auto rad = baseR + r * amplitude * std::cos(lobes * a);
+		const auto pt = QPointF(
+			cx + rad * std::cos(a + rot),
+			cy + rad * std::sin(a + rot));
+		if (i == 0) path.moveTo(pt);
+		else path.lineTo(pt);
+	}
+	path.closeSubpath();
+	return path;
+}
+
+QPainterPath OrganicBlobPath(
+		const QRectF &rect,
+		int lobes,
+		qreal amp1,
+		qreal amp2,
+		qreal phaseDeg) {
+	QPainterPath path;
+	if (rect.isEmpty()) {
+		return path;
+	}
+	const auto cx = rect.center().x();
+	const auto cy = rect.center().y();
+	const auto rx = rect.width() / 2.;
+	const auto ry = rect.height() / 2.;
+	constexpr auto kPi = 3.14159265358979323846;
+	const auto phase = phaseDeg * kPi / 180.;
+	const auto steps = 128;
+	for (auto i = 0; i <= steps; ++i) {
+		const auto a = (2. * kPi * i) / steps;
+		const auto wave = 1.0 - amp1 - amp2
+			+ amp1 * std::cos(lobes * a + phase)
+			+ amp2 * std::sin((lobes - 2) * a - phase * 0.7);
+		const auto pt = QPointF(
+			cx + rx * wave * std::cos(a),
+			cy + ry * wave * std::sin(a));
+		if (i == 0) path.moveTo(pt);
+		else path.lineTo(pt);
+	}
+	path.closeSubpath();
+	return path;
+}
+
+void PaintMd3eDecorations(QPainter &p, const QRect &rect, bool subtle) {
+	if (rect.isEmpty()) {
+		return;
+	}
+	const auto dark = Window::Theme::IsNightMode();
+	const auto pal = style::ComputeMd3Palette(AccentColor(), dark);
+	const auto w = qreal(rect.width());
+	const auto h = qreal(rect.height());
+	const auto minDim = std::min(w, h);
+	const auto alphaMul = subtle ? 0.62 : 0.90;
+	const auto t = Extera::Md3::Expressive()
+		? (double(crl::now() % 600000) / 1000.0)
+		: 0.0;
+
+	p.save();
+	auto hq = PainterHighQualityEnabler(p);
+	p.setPen(Qt::NoPen);
+
+	// Top-right organic amoeba blob.
+	{
+		const auto s = std::clamp(minDim * 0.56, 150., 360.);
+		const auto r = QRectF(rect.right() - s * 0.56, rect.top() - s * 0.24, s, s);
+		auto c = pal.primaryContainer;
+		c.setAlpha(int((dark ? 135 : 155) * alphaMul));
+		p.setBrush(c);
+		p.drawPath(OrganicBlobPath(r, 5, 0.15, 0.06, 20. + t * 5.0));
+	}
+
+	// Bottom-left 10-lobe scalloped cookie.
+	{
+		const auto s = std::clamp(minDim * 0.44, 120., 280.);
+		const auto r = QRectF(rect.left() - s * 0.30, rect.bottom() - s * 0.68, s, s);
+		auto c = pal.secondaryContainer;
+		c.setAlpha(int((dark ? 128 : 148) * alphaMul));
+		p.setBrush(c);
+		p.drawPath(ScallopedCookiePath(r, 10, 0.088, 14. + t * 4.5));
+	}
+
+	// Small 12-lobe cookie near bottom-right (clean, no outline).
+	{
+		const auto s = std::clamp(minDim * 0.24, 72., 155.);
+		const auto r = QRectF(rect.right() - s * 0.72, rect.bottom() - s * 0.78, s, s);
+		auto c = pal.tertiaryContainer;
+		c.setAlpha(int((dark ? 125 : 145) * alphaMul));
+		p.setBrush(c);
+		p.drawPath(ScallopedCookiePath(r, 12, 0.09, 6. - t * 4.0));
+	}
+
+	p.restore();
+}
+
 void InvalidateCache() {
 	Cache() = BlurCache{};
 }
@@ -466,6 +775,17 @@ void PaintWallpaperSlice(
 			rect,
 			img,
 			src);
+		if (Md3ExpressiveMode() && !blurred) {
+			p.save();
+			p.setClipRect(rect);
+			p.translate(rect.topLeft() - origin);
+			PaintMd3eAnimatedShapes(
+				p,
+				windowSize,
+				AccentColor(),
+				Window::Theme::IsNightMode());
+			p.restore();
+		}
 		return;
 	}
 	p.fillRect(rect, st::windowBg->c);
@@ -483,7 +803,7 @@ void PaintGlassPanel(
 		return;
 	}
 	const auto dark = Window::Theme::IsNightMode();
-	if (!Enabled() && Extera::Md3::Enabled()) {
+	if (BaseMd3Mode()) {
 		const auto base = dark ? QColor(20, 19, 25) : QColor(246, 244, 250);
 		const auto surface = BlendColors(base, AccentColor(), dark ? 0.11 : 0.07);
 		p.save();
@@ -497,6 +817,29 @@ void PaintGlassPanel(
 				p.setPen(QPen(BlendColors(surface, AccentColor(), 0.28), 1.));
 				p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
 			}
+		} else {
+			p.drawRect(rect);
+		}
+		p.restore();
+		return;
+	}
+	if (Md3ExpressiveMode()) {
+		const auto pal = style::ComputeMd3Palette(AccentColor(), dark);
+		const auto surface = tintOverride.isValid()
+			? BlendColors(
+				(radius > 0.) ? pal.surfaceContainerHigh : pal.surfaceContainerLow,
+				tintOverride,
+				0.35)
+			: ((radius > 0.) ? pal.surfaceContainerHigh : pal.surfaceContainerLow);
+		p.save();
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(surface);
+		if (radius > 0.) {
+			const auto expressiveR = std::min(
+				std::max(radius, 20.),
+				std::min(rect.width(), rect.height()) / 2.);
+			p.drawRoundedRect(rect, expressiveR, expressiveR);
 		} else {
 			p.drawRect(rect);
 		}
@@ -552,16 +895,21 @@ void PaintGlassPill(
 	}
 	const auto dark = Window::Theme::IsNightMode();
 	const auto accent = tintColor.isValid() ? tintColor : AccentColor();
-	const auto md3Only = !Enabled() && Extera::Md3::Enabled();
+	const auto md3Only = Md3ExpressiveMode();
+	const auto baseMd3 = BaseMd3Mode();
 
 	p.save();
 	auto hq = PainterHighQualityEnabler(p);
 
 	QColor fill;
-	if (md3Only) {
+	if (baseMd3) {
 		const auto base = dark ? QColor(32, 30, 38) : QColor(235, 232, 242);
 		fill = BlendColors(base, accent, active ? 0.36 : 0.14);
 		fill.setAlphaF(std::clamp(opacity, 0., 1.) * (active ? 0.95 : 0.7));
+	} else if (md3Only) {
+		const auto pal = style::ComputeMd3Palette(accent, dark);
+		fill = active ? pal.primaryContainer : pal.surfaceContainerHighest;
+		fill.setAlphaF(std::clamp(opacity, 0., 1.) * (active ? 0.96 : 0.72));
 	} else {
 		fill = active
 			? BlendColors(accent, QColor(255, 255, 255), dark ? 0.12 : 0.25)
@@ -569,18 +917,21 @@ void PaintGlassPill(
 		fill.setAlphaF((active ? 0.26 : 0.11) * std::clamp(opacity, 0., 1.));
 	}
 
+	const auto pillR = md3Only
+		? std::min(std::max(radius, 18.), std::min(rect.width(), rect.height()) / 2.)
+		: radius;
 	p.setPen(Qt::NoPen);
 	p.setBrush(fill);
-	p.drawRoundedRect(rect, radius, radius);
+	p.drawRoundedRect(rect, pillR, pillR);
 
-	if (withBorder && BorderEnabled()) {
+	if (!md3Only && withBorder && BorderEnabled()) {
 		auto border = active
 			? BlendColors(accent, QColor(255, 255, 255), 0.45)
 			: GlassBorderColor(dark, false);
 		border.setAlphaF((active ? 0.34 : 0.16) * std::clamp(opacity, 0., 1.));
 		p.setBrush(Qt::NoBrush);
 		p.setPen(QPen(border, 1.));
-		p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+		p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), pillR, pillR);
 	}
 
 	p.restore();
@@ -601,11 +952,13 @@ void PaintGlassBubble(
 	}
 	const auto dark = Window::Theme::IsNightMode();
 	const auto accent = AccentColor();
-	const auto md3Only = !Enabled() && Extera::Md3::Enabled();
-	const auto alpha = md3Only ? 1.0 : std::clamp(BubbleOpacity() / 100., 0.2, 0.95);
+	const auto md3Only = Md3ExpressiveMode();
+	const auto baseMd3 = BaseMd3Mode();
+	const auto alpha = (md3Only || baseMd3) ? 1.0 : std::clamp(BubbleOpacity() / 100., 0.2, 0.95);
 
 	QColor fill;
-	if (md3Only) {
+	QColor md3Border;
+	if (baseMd3) {
 		if (selected) {
 			fill = BlendColors(baseColor, accent, 0.45);
 		} else if (outbg) {
@@ -614,6 +967,18 @@ void PaintGlassBubble(
 			fill = BlendColors(dark ? QColor(28, 27, 34) : QColor(248, 247, 252), accent, 0.08);
 		}
 		fill.setAlpha(255);
+	} else if (md3Only) {
+		const auto pal = style::ComputeMd3Palette(accent, dark);
+		if (selected) {
+			fill = BlendColors(pal.primaryContainer, pal.primary, 0.32);
+		} else if (outbg) {
+			fill = pal.primaryContainer;
+		} else {
+			fill = pal.surfaceContainerHigh;
+		}
+		fill.setAlpha(255);
+		md3Border = outbg ? pal.primary : pal.outlineVariant;
+		md3Border.setAlpha(outbg ? (dark ? 52 : 70) : (dark ? 55 : 80));
 	} else if (selected) {
 		fill = BlendColors(baseColor, accent, 0.42);
 		fill.setAlphaF(std::min(0.88, alpha + 0.18));
@@ -641,7 +1006,7 @@ void PaintGlassBubble(
 	auto hq = PainterHighQualityEnabler(p);
 	p.fillPath(path, fill);
 
-	if (BorderEnabled()) {
+	if (!md3Only && BorderEnabled()) {
 		auto border = outbg
 			? BlendColors(accent, QColor(255, 255, 255), 0.55)
 			: GlassBorderColor(dark, selected);
@@ -672,55 +1037,95 @@ void BuildSettingsContent(
 			auto hq = PainterHighQualityEnabler(p);
 			const auto r = preview->rect();
 			const auto accent = AccentColor();
-			const auto rad = qreal(CornerRadius());
+			const auto dark = Window::Theme::IsNightMode();
+			const auto md3e = Md3ExpressiveMode();
+			const auto rad = qreal(md3e ? std::max(CornerRadius(), 20) : CornerRadius());
 
-			// Simulated wallpaper gradient
-			QLinearGradient grad(r.topLeft(), r.bottomRight());
-			grad.setColorAt(0., BlendColors(QColor(46, 38, 54), accent, 0.35));
-			grad.setColorAt(0.55, BlendColors(QColor(82, 66, 78), accent, 0.45));
-			grad.setColorAt(1., BlendColors(QColor(34, 30, 42), accent, 0.25));
-			p.setPen(Qt::NoPen);
-			p.setBrush(grad);
-			p.drawRoundedRect(r, rad, rad);
+			QPainterPath outerClip;
+			outerClip.addRoundedRect(r, rad, rad);
+			p.setClipPath(outerClip);
+
+			if (md3e) {
+				const auto pal = style::ComputeMd3Palette(accent, dark);
+				p.setPen(Qt::NoPen);
+				p.setBrush(pal.surface);
+				p.drawRect(r);
+				// Expressive background shapes inside preview.
+				auto blobC = pal.primaryContainer;
+				blobC.setAlpha(dark ? 150 : 170);
+				p.setBrush(blobC);
+				p.drawPath(OrganicBlobPath(QRectF(r.right() - 78, r.top() - 22, 108, 108), 5, 0.16, 0.06, 18.));
+				auto cookieC = pal.tertiaryContainer;
+				cookieC.setAlpha(dark ? 140 : 165);
+				p.setBrush(cookieC);
+				p.drawPath(ScallopedCookiePath(QRectF(r.right() - 48, r.bottom() - 46, 54, 54), 10, 0.09, 10.));
+			} else {
+				// Simulated wallpaper gradient
+				QLinearGradient grad(r.topLeft(), r.bottomRight());
+				grad.setColorAt(0., BlendColors(QColor(46, 38, 54), accent, 0.35));
+				grad.setColorAt(0.55, BlendColors(QColor(82, 66, 78), accent, 0.45));
+				grad.setColorAt(1., BlendColors(QColor(34, 30, 42), accent, 0.25));
+				p.setPen(Qt::NoPen);
+				p.setBrush(grad);
+				p.drawRect(r);
+			}
 
 			const auto pad = 10;
 			const auto listW = r.width() * 38 / 100;
 			const auto listR = QRectF(r.x() + pad, r.y() + pad, listW, r.height() - pad * 2);
 			const auto chatR = QRectF(listR.right() + pad, r.y() + pad, r.width() - listW - pad * 3, r.height() - pad * 2);
 
+			const auto pal = style::ComputeMd3Palette(accent, dark);
 			const auto panelAlpha = PanelOpacity() / 100.;
 			QColor glassTint(28, 25, 34);
 			glassTint.setAlphaF(panelAlpha);
-			p.setBrush(glassTint);
-			p.drawRoundedRect(listR, rad * 0.7, rad * 0.7);
-			if (BorderEnabled()) {
+			p.setBrush(md3e ? pal.surfaceContainerLow : glassTint);
+			p.drawRoundedRect(listR, rad * 0.75, rad * 0.75);
+			if (!md3e && BorderEnabled()) {
 				p.setPen(QPen(QColor(255, 255, 255, 36), 1.));
 				p.drawRoundedRect(listR.adjusted(0.5, 0.5, -0.5, -0.5), rad * 0.7, rad * 0.7);
 				p.setPen(Qt::NoPen);
 			}
 
 			// Active chat pill in preview
-			const auto pillR = QRectF(listR.x() + 6, listR.y() + 34, listR.width() - 12, 32);
-			PaintGlassPill(p, pillR, rad * 0.55, accent, 1., true, true);
-			p.setBrush(accent);
-			p.drawEllipse(QRectF(pillR.x() + 8, pillR.y() + 6, 20, 20));
-			p.setBrush(QColor(255, 255, 255, 210));
-			p.drawRoundedRect(QRectF(pillR.x() + 34, pillR.y() + 10, pillR.width() - 48, 5), 2.5, 2.5);
-			p.setBrush(QColor(255, 255, 255, 110));
-			p.drawRoundedRect(QRectF(pillR.x() + 34, pillR.y() + 19, pillR.width() - 62, 4), 2., 2.);
+			const auto pillR = QRectF(listR.x() + 6, listR.y() + 34, listR.width() - 12, 34);
+			PaintGlassPill(p, pillR, md3e ? 17. : (rad * 0.55), accent, 1., true, true);
+			const auto avR = QRectF(pillR.x() + 7, pillR.y() + 6, 22, 22);
+			if (md3e) {
+				auto halo = pal.tertiary;
+				halo.setAlpha(155);
+				p.setBrush(halo);
+				p.drawPath(ScallopedCookiePath(avR.translated(1.5, -1.5), 10, 0.11, 18.));
+				p.setBrush(pal.primary);
+				p.drawPath(ScallopedCookiePath(avR, 10, 0.09, 0.));
+			} else {
+				p.setBrush(accent);
+				p.drawEllipse(avR);
+			}
+			p.setBrush(md3e ? pal.onPrimaryContainer : QColor(255, 255, 255, 210));
+			p.drawRoundedRect(QRectF(pillR.x() + 35, pillR.y() + 10, pillR.width() - 48, 5), 2.5, 2.5);
+			auto subC = md3e ? pal.onPrimaryContainer : QColor(255, 255, 255);
+			subC.setAlpha(125);
+			p.setBrush(subC);
+			p.drawRoundedRect(QRectF(pillR.x() + 35, pillR.y() + 20, pillR.width() - 62, 4), 2., 2.);
 
-			// Incoming & outgoing glass bubbles
-			const auto inB = QRectF(chatR.x() + 4, chatR.y() + 16, chatR.width() * 0.62, 32);
-			PaintGlassBubble(p, inB, 14, 14, 4, 14, false, false, QColor(42, 40, 48));
-			const auto outB = QRectF(chatR.right() - chatR.width() * 0.65 - 4, chatR.y() + 58, chatR.width() * 0.65, 34);
-			PaintGlassBubble(p, outB, 14, 14, 14, 4, true, false, accent);
+			// Incoming & outgoing bubbles
+			const auto inB = QRectF(chatR.x() + 4, chatR.y() + 14, chatR.width() * 0.62, 32);
+			PaintGlassBubble(p, inB, 16, 16, 5, 16, false, false, QColor(42, 40, 48));
+			const auto outB = QRectF(chatR.right() - chatR.width() * 0.65 - 4, chatR.y() + 56, chatR.width() * 0.65, 34);
+			PaintGlassBubble(p, outB, 16, 16, 16, 5, true, false, accent);
 
-			// Floating compose pill
+			// Floating compose pill + expressive squircle FAB send button
 			const auto composeR = QRectF(chatR.x() + 4, chatR.bottom() - 32, chatR.width() - 38, 26);
-			p.setBrush(glassTint);
+			p.setBrush(md3e ? pal.surfaceContainerHigh : glassTint);
 			p.drawRoundedRect(composeR, 13, 13);
-			p.setBrush(accent);
-			p.drawEllipse(QRectF(composeR.right() + 6, composeR.y(), 26, 26));
+			const auto fabR = QRectF(composeR.right() + 6, composeR.y(), 26, 26);
+			p.setBrush(md3e ? pal.primary : accent);
+			if (md3e) {
+				p.drawRoundedRect(fabR, 9., 9.);
+			} else {
+				p.drawEllipse(fabR);
+			}
 		}, preview->lifetime());
 
 		const auto addToggle = [&](rpl::producer<QString> label, const QString &key) {
@@ -731,13 +1136,14 @@ void BuildSettingsContent(
 			btn->toggleOn(rpl::single(Extera::Bool(key)));
 			btn->toggledValue() | rpl::skip(1) | rpl::on_next([=](bool value) {
 				Extera::Config::Instance().setBool(key, value);
+				SyncMd3Palette();
 				InvalidateCache();
 				preview->update();
 				RepaintAllWindows();
 			}, btn->lifetime());
 		};
 
-		// 3-way Style Mode Switcher
+		// 4-way Style Mode Switcher
 		Ui::AddSubsectionTitle(content, tr::lng_maw_style_mode());
 		const auto styleStrip = content->add(
 			object_ptr<Ui::RpWidget>(content),
@@ -747,16 +1153,21 @@ void BuildSettingsContent(
 		styleStrip->paintRequest() | rpl::on_next([=](QRect) {
 			QPainter p(styleStrip);
 			auto hq = PainterHighQualityEnabler(p);
-			const auto mode = Enabled() ? 0 : (Extera::Md3::Enabled() ? 1 : 2);
+			const auto mode = Enabled()
+				? 0
+				: BaseMd3Mode()
+				? 2
+				: (Extera::Md3::Enabled() ? 1 : 3);
 			const auto accent = AccentColor();
-			const auto cellW = qreal(styleStrip->width()) / 3.;
-			const auto labels = std::array<QString, 3>{
+			const auto cellW = qreal(styleStrip->width()) / 4.;
+			const auto labels = std::array<QString, 4>{
 				u"Glass + MD3E"_q,
 				u"MD3E"_q,
+				u"baseMD3"_q,
 				u"Telegram"_q,
 			};
-			for (auto i = 0; i < 3; ++i) {
-				const auto cell = QRectF(i * cellW + 3., 2., cellW - 6., styleStrip->height() - 4.);
+			for (auto i = 0; i < 4; ++i) {
+				const auto cell = QRectF(i * cellW + 2.5, 2., cellW - 5., styleStrip->height() - 4.);
 				const auto sel = (i == mode);
 				PaintGlassPill(p, cell, 12., accent, sel ? 1. : 0.35, sel, true);
 				p.setPen(sel ? st::windowFg->c : st::windowSubTextFg->c);
@@ -769,14 +1180,18 @@ void BuildSettingsContent(
 		base::install_event_filter(styleStrip, [=](not_null<QEvent*> e) {
 			if (e->type() == QEvent::MouseButtonRelease) {
 				const auto me = static_cast<QMouseEvent*>(e.get());
-				const auto idx = std::clamp(int(me->pos().x() * 3 / std::max(1, styleStrip->width())), 0, 2);
+				const auto idx = std::clamp(int(me->pos().x() * 4 / std::max(1, styleStrip->width())), 0, 3);
+				const auto md3On = (idx != 3);
 				Extera::Config::Instance().setBool(u"maw_glass"_q, idx == 0);
-				Extera::Config::Instance().setBool(u"md3"_q, idx != 2);
-				Extera::Config::Instance().setBool(u"md3_rounded_selection"_q, idx != 2);
-				Extera::Config::Instance().setBool(u"md3_floating_field"_q, idx != 2);
-				Extera::Config::Instance().setBool(u"md3_expressive"_q, idx != 2);
-				anim::SetExpressive(idx != 2);
-				style::SetMd3Floating(idx != 2);
+				Extera::Config::Instance().setBool(u"maw_base_md3"_q, idx == 2);
+				Extera::Config::Instance().setBool(u"md3"_q, md3On);
+				Extera::Config::Instance().setBool(u"md3_rounded_selection"_q, md3On);
+				Extera::Config::Instance().setBool(u"md3_floating_field"_q, md3On);
+				Extera::Config::Instance().setBool(u"md3_expressive"_q, md3On);
+				anim::SetExpressive(md3On);
+				style::SetMd3Floating(md3On);
+				style::SetMd3Grouped(md3On && Extera::Bool(u"md3_grouped"_q));
+				SyncMd3Palette();
 				InvalidateCache();
 				styleStrip->update();
 				preview->update();
@@ -845,6 +1260,7 @@ void BuildSettingsContent(
 				const auto idx = std::clamp(int(me->pos().x() * total / std::max(1, swatchStrip->width())), 0, total - 1);
 				if (idx < int(presets.size())) {
 					Extera::Config::Instance().setString(u"maw_accent_color"_q, presets[idx].hex);
+					SyncMd3Palette();
 					InvalidateCache();
 					swatchStrip->update();
 					styleStrip->update();
@@ -859,6 +1275,7 @@ void BuildSettingsContent(
 						Extera::Config::Instance().setString(
 							u"maw_accent_color"_q,
 							chosen.name(QColor::HexRgb).toUpper());
+						SyncMd3Palette();
 						InvalidateCache();
 						swatchStrip->update();
 						styleStrip->update();
@@ -906,6 +1323,7 @@ void BuildSettingsContent(
 							Extera::Config::Instance().setString(
 								u"maw_accent_color"_q,
 								presets[chosen].hex);
+							SyncMd3Palette();
 							InvalidateCache();
 							preview->update();
 							RepaintAllWindows();

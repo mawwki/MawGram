@@ -577,19 +577,22 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 	if (exdFloating()) {
 		const auto plaque = QRectF(QRect(0, 0, width(), st::topBarHeight)
 			.marginsRemoved(exdPlaqueMargins()));
-		const auto radius = Maw::Glass::Enabled()
+		const auto useMaw = Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode();
+		const auto radius = Maw::Glass::Md3ExpressiveMode()
+			? std::max(float64(st::exdTopBarPlaqueRadius), 22.)
+			: Maw::Glass::Enabled()
 			? std::max(float64(st::exdTopBarPlaqueRadius), float64(Maw::Glass::CornerRadius()))
 			: float64(st::exdTopBarPlaqueRadius);
 		auto path = QPainterPath();
 		path.addRoundedRect(plaque, radius, radius);
-		if (Maw::Glass::Enabled()) {
+		if (useMaw) {
 			Maw::Glass::PaintGlassPanel(p, this, plaque, radius);
 		} else {
 			auto hq = PainterHighQualityEnabler(p);
 			p.fillPath(path, _exdPlaqueBg ? *_exdPlaqueBg : st::topBarBg);
 		}
 		p.setClipPath(path);
-	} else if (Maw::Glass::Enabled()) {
+	} else if (Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode()) {
 		Maw::Glass::PaintGlassPanel(
 			p,
 			this,

@@ -11826,7 +11826,7 @@ void HistoryWidget::drawField(Painter &p, const QRect &rect) {
 		} else {
 			p.fillRect(myrtlrect(0, backy, width(), backh), st::historyReplyBg);
 		}
-		if (Maw::Glass::Enabled()) {
+		if (Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode()) {
 			Maw::Glass::PaintGlassPanel(p, this, QRectF(myrtlrect(pill)), radius);
 		} else {
 			auto hq = PainterHighQualityEnabler(p);

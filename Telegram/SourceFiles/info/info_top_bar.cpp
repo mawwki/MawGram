@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_top_bar.h"
+#include "extera/maw_glass.h"
+#include "window/themes/window_theme.h"
 
 #include "dialogs/ui/dialogs_stories_list.h"
 #include "lang/lang_keys.h"
@@ -504,6 +506,21 @@ void TopBar::updateStoriesGeometry(int newWidth) {
 
 void TopBar::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
+
+	if (Maw::Glass::Md3ExpressiveMode()) {
+		const auto pal = style::CurrentMd3Palette(
+			Window::Theme::IsNightMode());
+		if (!_roundRect) {
+			p.fillRect(e->rect(), pal.surface);
+		} else {
+			p.setRenderHint(QPainter::Antialiasing);
+			p.setPen(Qt::NoPen);
+			p.setBrush(pal.surface);
+			const auto r = style::ConvertScale(20);
+			p.drawRoundedRect(rect(), r, r);
+		}
+		return;
+	}
 
 	if (!_roundRect) {
 		p.fillRect(e->rect(), _st.bg);

@@ -265,6 +265,7 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"plugins_guard_level"_q, 1 },
 
 		{ u"maw_glass"_q, true },
+		{ u"maw_base_md3"_q, false },
 		{ u"maw_frameless"_q, true },
 		{ u"maw_glass_blur"_q, 30 },
 		{ u"maw_glass_opacity"_q, 42 },
@@ -273,6 +274,7 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"maw_glass_unified_bg"_q, true },
 		{ u"maw_glass_radius"_q, 18 },
 		{ u"maw_accent_color"_q, u"#A6979C"_q },
+		{ u"maw_installed_tag"_q, QString() },
 		{ u"maw_anim_intensity"_q, 1 },
 		{ u"maw_avatar_shape"_q, 3 },
 		{ u"maw_avatar_rotate"_q, true },

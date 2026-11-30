@@ -19,6 +19,9 @@ class SessionController;
 namespace Maw::Glass {
 
 [[nodiscard]] bool Enabled();
+[[nodiscard]] bool Md3ExpressiveMode();
+[[nodiscard]] bool BaseMd3Mode();
+void SyncMd3Palette();
 [[nodiscard]] bool Frameless();
 [[nodiscard]] int BlurStrength();
 [[nodiscard]] int PanelOpacity();
@@ -35,6 +38,22 @@ namespace Maw::Glass {
 	const QRectF &rect,
 	int shape,
 	bool rotate);
+[[nodiscard]] QPainterPath ScallopedCookiePath(
+	const QRectF &rect,
+	int lobes,
+	qreal amplitude = 0.085,
+	qreal rotationDeg = 0.);
+[[nodiscard]] QPainterPath OrganicBlobPath(
+	const QRectF &rect,
+	int lobes = 5,
+	qreal amp1 = 0.14,
+	qreal amp2 = 0.06,
+	qreal phaseDeg = 0.);
+
+void PaintMd3eDecorations(
+	QPainter &p,
+	const QRect &rect,
+	bool subtle = true);
 
 void InvalidateCache();
 

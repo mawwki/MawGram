@@ -305,10 +305,14 @@ void FiltersMenu::setup() {
 		const auto cursor = _navRail.mapFromGlobal(QCursor::pos());
 		const auto accent = Maw::Glass::AccentColor();
 		const auto idleFg = st::windowSubTextFg->c;
-		const auto activeFg = Maw::Glass::BlendColors(
-			accent,
-			QColor(255, 255, 255),
-			0.35);
+		const auto md3e = Maw::Glass::Md3ExpressiveMode();
+		const auto pal = style::CurrentMd3Palette(Window::Theme::IsNightMode());
+		const auto activeFg = md3e
+			? pal.primary
+			: Maw::Glass::BlendColors(
+				accent,
+				QColor(255, 255, 255),
+				0.35);
 
 		for (auto i = 0; i < kNavCount; ++i) {
 			const auto itemRect = QRect(0, i * kNavItemH, _navRail.width(), kNavItemH);
@@ -322,7 +326,17 @@ void FiltersMenu::setup() {
 				itemRect.y() + (kNavItemH - 42.) / 2.,
 				44.,
 				42.);
-			if (active || hovered) {
+			if (md3e && active) {
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				p.setBrush(pal.primaryContainer);
+				const auto badge = QRectF(
+					pill.center().x() - 21.,
+					pill.center().y() - 21.,
+					42.,
+					42.);
+				p.drawPath(Maw::Glass::ScallopedCookiePath(badge, 10, 0.095, 12.));
+			} else if (active || hovered) {
 				Maw::Glass::PaintGlassPill(
 					p,
 					pill,

@@ -18,6 +18,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "extera/extera_config.h"
 
+#include <QtGui/QPainterPath>
+#include <cmath>
+
 namespace Ui {
 namespace {
 
@@ -363,13 +366,13 @@ void MediaSlider::paintEvent(QPaintEvent *e) {
 					[=] { update(); },
 					shown,
 					target,
-					180,
-					anim::easeOutCubic);
+					anim::Expressive() ? 260 : 180,
+					anim::Expressive() ? anim::exdSpring : anim::easeOutCubic);
 			} else {
 				_materialMove.stop();
 			}
 		}
-		const auto value = _materialMove.value(target);
+		const auto value = std::clamp(_materialMove.value(target), 0., 1.);
 		const auto down = mouseDownNow();
 		if (_materialPressed != down) {
 			_materialPressed = down;
@@ -377,13 +380,15 @@ void MediaSlider::paintEvent(QPaintEvent *e) {
 				[=] { update(); },
 				down ? 0. : 1.,
 				down ? 1. : 0.,
-				150,
-				anim::easeOutCubic);
+				anim::Expressive() ? 220 : 150,
+				anim::Expressive() ? anim::exdSpring : anim::easeOutCubic);
 		}
-		const auto pressed = _materialPress.value(down ? 1. : 0.);
+		const auto pressed = std::clamp(_materialPress.value(down ? 1. : 0.), 0., 1.);
 		const auto handle = style::ConvertScale(4)
-			- pressed * style::ConvertScale(2);
-		const auto handleHeight = std::min(height(), style::ConvertScale(26));
+			- pressed * style::ConvertScale(1.6);
+		const auto handleHeight = std::min(
+			qreal(height()),
+			style::ConvertScale(26) + pressed * style::ConvertScale(3));
 		const auto gap = style::ConvertScale(5);
 		const auto track = std::min(height(), style::ConvertScale(14));
 		const auto radius = track / 2.;
@@ -391,8 +396,21 @@ void MediaSlider::paintEvent(QPaintEvent *e) {
 		const auto mid = handle / 2. + value * available;
 		const auto top = (height() - track) / 2;
 		const auto disabled = isDisabled();
+		const auto md3Dynamic = style::Md3Enabled() && style::Md3Accent().isValid();
+		const auto dark = (st::windowBg->c.lightness() < 128);
+		const auto pal = style::CurrentMd3Palette(dark);
+		const auto activeColor = disabled
+			? _st.activeFgDisabled->c
+			: md3Dynamic
+			? pal.primary
+			: _st.activeFg->c;
+		const auto inactiveColor = disabled
+			? _st.inactiveFgDisabled->c
+			: md3Dynamic
+			? pal.surfaceContainerHighest
+			: _st.inactiveFg->c;
 		p.setPen(Qt::NoPen);
-		p.setBrush(disabled ? _st.activeFgDisabled : _st.activeFg);
+		p.setBrush(activeColor);
 		const auto activeRight = mid - handle / 2. - gap;
 		if (activeRight > 0) {
 			p.drawRoundedRect(
@@ -400,7 +418,7 @@ void MediaSlider::paintEvent(QPaintEvent *e) {
 				std::min(radius, activeRight / 2.),
 				std::min(radius, activeRight / 2.));
 		}
-		p.setBrush(disabled ? _st.inactiveFgDisabled : _st.inactiveFg);
+		p.setBrush(inactiveColor);
 		const auto inactiveLeft = mid + handle / 2. + gap;
 		if (inactiveLeft < width()) {
 			const auto w = width() - inactiveLeft;
@@ -408,8 +426,18 @@ void MediaSlider::paintEvent(QPaintEvent *e) {
 				QRectF(inactiveLeft, top, w, track),
 				std::min(radius, w / 2.),
 				std::min(radius, w / 2.));
+			if (w > style::ConvertScale(14)) {
+				const auto dotR = style::ConvertScaleExact(2.0);
+				auto dotColor = activeColor;
+				dotColor.setAlphaF(0.65);
+				p.setBrush(dotColor);
+				p.drawEllipse(
+					QPointF(width() - radius, height() / 2.),
+					dotR,
+					dotR);
+			}
 		}
-		p.setBrush(disabled ? _st.activeFgDisabled : _st.activeFg);
+		p.setBrush(activeColor);
 		p.drawRoundedRect(
 			QRectF(
 				mid - handle / 2.,
@@ -484,36 +512,69 @@ void MediaSlider::paintEvent(QPaintEvent *e) {
 		}
 	};
 	if (mid > from) {
-		const auto fromClipRect = horizontal
-			? QRect(0, 0, mid, height())
-			: QRect(0, 0, width(), mid);
-		const auto till = std::min(mid + radius, end);
-		const auto fromRect = horizontal
-			? QRect(
-				from + borderHalf,
-				(height() - _st.width) / 2 + borderHalf,
-				till - from - borderWidth,
-				_st.width - borderWidth)
-			: QRect(
-				(width() - _st.width) / 2 + borderHalf,
-				from + borderHalf,
-				_st.width - borderWidth,
-				till - from - borderWidth);
-		clip(fromClipRect);
-		if (borderWidth > 0) {
-			const auto borderPen = _overrides.activeBorder
-				? QPen(*_overrides.activeBorder, borderWidth)
-				: QPen(borderFg, borderWidth);
-			const auto bgBrush = _overrides.activeBg
-				? QBrush(*_overrides.activeBg)
-				: (horizontal ? borderFg : inactiveFg);
-			p.setPen(borderPen);
-			p.setBrush(bgBrush);
-		} else {
+		if (horizontal
+			&& style::Md3ExpressiveSurface()
+			&& anim::Expressive()
+			&& !disabled
+			&& _st.width <= style::ConvertScale(6)
+			&& mid > from + 6) {
+			const auto pal = style::CurrentMd3Palette(
+				st::windowBg->c.lightness() < 128);
+			const auto cy = height() / 2.;
+			const auto amp = std::min(
+				qreal(height()) * 0.24,
+				style::ConvertScaleExact(2.5));
+			const auto waveLen = style::ConvertScaleExact(16.);
+			const auto startX = qreal(from + borderHalf + 2);
+			const auto endX = qreal(mid - 2);
+			QPainterPath wave;
+			wave.moveTo(startX, cy);
+			constexpr auto kTwoPi = 6.28318530717958647692;
+			for (auto x = startX; x <= endX; x += 2.0) {
+				const auto y = cy + amp * std::sin((x - startX) * kTwoPi / waveLen);
+				wave.lineTo(x, y);
+			}
+			wave.lineTo(endX, cy + amp * std::sin((endX - startX) * kTwoPi / waveLen));
+			p.save();
+			clip(QRect(0, 0, mid, height()));
+			QPen wavePen(pal.primary, std::max(qreal(_st.width), 2.5), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+			p.setBrush(Qt::NoBrush);
+			p.setPen(wavePen);
+			p.drawPath(wave);
+			p.restore();
 			p.setPen(Qt::NoPen);
-			p.setBrush(horizontal ? activeFg : inactiveFg);
+		} else {
+			const auto fromClipRect = horizontal
+				? QRect(0, 0, mid, height())
+				: QRect(0, 0, width(), mid);
+			const auto till = std::min(mid + radius, end);
+			const auto fromRect = horizontal
+				? QRect(
+					from + borderHalf,
+					(height() - _st.width) / 2 + borderHalf,
+					till - from - borderWidth,
+					_st.width - borderWidth)
+				: QRect(
+					(width() - _st.width) / 2 + borderHalf,
+					from + borderHalf,
+					_st.width - borderWidth,
+					till - from - borderWidth);
+			clip(fromClipRect);
+			if (borderWidth > 0) {
+				const auto borderPen = _overrides.activeBorder
+					? QPen(*_overrides.activeBorder, borderWidth)
+					: QPen(borderFg, borderWidth);
+				const auto bgBrush = _overrides.activeBg
+					? QBrush(*_overrides.activeBg)
+					: (horizontal ? borderFg : inactiveFg);
+				p.setPen(borderPen);
+				p.setBrush(bgBrush);
+			} else {
+				p.setPen(Qt::NoPen);
+				p.setBrush(horizontal ? activeFg : inactiveFg);
+			}
+			p.drawRoundedRect(fromRect, radius, radius);
 		}
-		p.drawRoundedRect(fromRect, radius, radius);
 	}
 	if (till > mid) {
 		Assert(horizontal);

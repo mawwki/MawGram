@@ -640,7 +640,7 @@ Widget::Widget(
 
 	_searchControls->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
-		if (!Maw::Glass::UnifiedBackground()) {
+		if (!Maw::Glass::UnifiedBackground() && !Maw::Glass::Md3ExpressiveMode()) {
 			return;
 		}
 		QPainter p(_searchControls);
@@ -5028,7 +5028,7 @@ void Widget::paintEvent(QPaintEvent *e) {
 		_childListShown.current());
 	auto above = QRect(0, 0, width(), _scroll->y());
 	if (above.intersects(r)) {
-		if (Maw::Glass::UnifiedBackground()) {
+		if (Maw::Glass::UnifiedBackground() || Maw::Glass::Md3ExpressiveMode()) {
 			Maw::Glass::PaintGlassPanel(p, this, QRectF(above.intersected(r)), 0., -1., QColor(), false);
 		} else {
 			p.fillRect(above.intersected(r), bg);
@@ -5058,7 +5058,7 @@ void Widget::paintEvent(QPaintEvent *e) {
 
 	auto below = QRect(0, belowTop, width(), height() - belowTop);
 	if (below.intersects(r)) {
-		if (Maw::Glass::UnifiedBackground()) {
+		if (Maw::Glass::UnifiedBackground() || Maw::Glass::Md3ExpressiveMode()) {
 			Maw::Glass::PaintGlassPanel(p, this, QRectF(below.intersected(r)), 0., -1., QColor(), false);
 		} else {
 			p.fillRect(below.intersected(r), bg);

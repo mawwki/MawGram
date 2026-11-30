@@ -352,8 +352,12 @@ void PaintBubble(QPainter &p, const SimpleBubble &args) {
 		const auto &st = args.st->messageStyle(args.outbg, args.selected);
 		const auto largeR = std::max(
 			qreal(BubbleRadiusLarge()),
-			qreal(Maw::Glass::CornerRadius()));
-		const auto smallR = qreal(BubbleRadiusSmall());
+			qreal(Maw::Glass::Md3ExpressiveMode()
+				? std::max(Maw::Glass::CornerRadius(), 22)
+				: Maw::Glass::CornerRadius()));
+		const auto smallR = Maw::Glass::Md3ExpressiveMode()
+			? std::max(qreal(BubbleRadiusSmall()), 6.)
+			: qreal(BubbleRadiusSmall());
 		const auto cornerRadius = [&](Corner c) -> qreal {
 			switch (c) {
 			case Corner::Large: return largeR;

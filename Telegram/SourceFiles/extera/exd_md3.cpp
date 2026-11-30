@@ -1,5 +1,6 @@
 #include "ui/widgets/scroll_area.h"
 #include "extera/exd_md3.h"
+#include "extera/maw_glass.h"
 
 #include "core/application.h"
 #include "extera/extera_ai_chat.h"
@@ -287,6 +288,7 @@ void ApplyBeforeStyles() {
 	}
 	style::SetMd3Floating(on && Bool(u"md3_floating_field"_q));
 	anim::SetExpressive(on && Bool(u"md3_expressive"_q));
+	Maw::Glass::SyncMd3Palette();
 	if (on
 		&& Bool(u"md3_google_sans"_q)
 		&& Core::App().settings().customFontFamily().isEmpty()) {

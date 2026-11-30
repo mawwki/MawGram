@@ -307,8 +307,13 @@ void SendButton::paintSend(QPainter &p, bool over) {
 			p.setPen(Qt::NoPen);
 			const auto tonal = (padding == st::historySend.sendIconFillPadding)
 				&& style::Md3Enabled();
+			const auto expressiveFab = tonal && style::Md3ExpressiveSurface();
 			if (_state.fillBgOverride.isValid()) {
 				p.setBrush(_state.fillBgOverride);
+			} else if (expressiveFab) {
+				const auto dark = (st::windowBg->c.lightness() < 128);
+				const auto pal = style::CurrentMd3Palette(dark);
+				p.setBrush(over ? pal.primary : pal.primaryContainer);
 			} else if (tonal) {
 				const auto base = st::historyComposeAreaBg->c;
 				const auto accent = st::windowBgActive->c;
@@ -322,7 +327,14 @@ void SendButton::paintSend(QPainter &p, bool over) {
 			} else {
 				p.setBrush(st::windowBgActive);
 			}
-			p.drawEllipse(ellipse);
+			if (expressiveFab) {
+				// Material 3 Expressive FAB: squircle at rest, morphs to circle on hover/press.
+				const auto r = QRectF(ellipse);
+				const auto rad = over ? (r.height() * 0.5) : (r.height() * 0.34);
+				p.drawRoundedRect(r, rad, rad);
+			} else {
+				p.drawEllipse(ellipse);
+			}
 		}
 		if (!isDisabled()) {
 			auto color = _st.sendIconFg->c;
