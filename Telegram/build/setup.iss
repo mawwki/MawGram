@@ -89,13 +89,24 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "tgws"; Description: "{cm:TgWsProxy}"; GroupDescription: "{cm:Components}"
 Name: "ayu"; Description: "{cm:AyuFeatures}"; GroupDescription: "{cm:Components}"; Flags: unchecked
 
-[InstallDelete]
-Type: filesandordirs; Name: "{app}\python\tgws"; Tasks: not tgws
-
 [Files]
 Source: "{#ReleasePath}\Telegram.exe"; DestDir: "{app}"; Flags: ignoreversion
 #if FileExists(ReleasePath + "\\Updater.exe")
 Source: "{#ReleasePath}\Updater.exe"; DestDir: "{app}"; Flags: ignoreversion
+#endif
+#if FileExists(ReleasePath + "\\python3.dll")
+Source: "{#ReleasePath}\python3.dll"; DestDir: "{app}"; Flags: ignoreversion
+#endif
+#if FileExists(ReleasePath + "\\python312.dll")
+Source: "{#ReleasePath}\python312.dll"; DestDir: "{app}"; Flags: ignoreversion
+#endif
+#if FileExists(ReleasePath + "\\vcruntime140.dll")
+Source: "{#ReleasePath}\vcruntime140.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ReleasePath}\vcruntime140.dll"; DestDir: "{app}\python"; Flags: ignoreversion
+#endif
+#if FileExists(ReleasePath + "\\vcruntime140_1.dll")
+Source: "{#ReleasePath}\vcruntime140_1.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ReleasePath}\vcruntime140_1.dll"; DestDir: "{app}\python"; Flags: ignoreversion
 #endif
 Source: "{#ReleasePath}\python\*"; DestDir: "{app}\python"; Excludes: "tgws"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#ReleasePath}\python\tgws\*"; DestDir: "{app}\python\tgws"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -110,7 +121,7 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppShortName}}"; Filename: "{uninstallex
 Name: "{userdesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppShortName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppShortName, '&', '&&')}}"; Flags: nowait postinstall
 
 [UninstallDelete]
 Type: files; Name: "{app}\data"

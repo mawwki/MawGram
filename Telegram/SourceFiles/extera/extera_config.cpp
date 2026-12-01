@@ -315,6 +315,13 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"maw_lite_hide_create"_q, false },
 		{ u"maw_lite_hide_emoji_btn"_q, false },
 		{ u"maw_lite_hide_attach_btn"_q, false },
+
+		{ u"maw_rail_items"_q, u"chats,contacts,calls,saved,settings"_q },
+		{ u"maw_rail_nav_pos"_q, 0 },
+		{ u"maw_rail_show_menu"_q, true },
+		{ u"maw_rail_show_theme"_q, true },
+		{ u"maw_rail_show_edit"_q, true },
+		{ u"maw_rail_compact"_q, false },
 	};
 	return result;
 }

@@ -2002,6 +2002,8 @@ PRIVATE
     extera/maw_quick_chats_bar.h
     extera/maw_litegram.cpp
     extera/maw_litegram.h
+    extera/maw_side_rail.cpp
+    extera/maw_side_rail.h
     extera/exd_cats_on_composer.cpp
     extera/exd_cats_on_composer.h
     extera/exd_crash_log.cpp

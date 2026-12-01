@@ -24,7 +24,7 @@
 namespace Extera::Update {
 namespace {
 
-constexpr auto kExteraBase = "0.6";
+constexpr auto kExteraBase = "0.6.3";
 constexpr auto kExteraBaseNumber = AppVersion;
 constexpr auto kExteraBuild = 0;
 constexpr auto kExteraSuffix = " beta";
@@ -81,11 +81,6 @@ State &Instance() {
 	return Parse(QString::fromLatin1(kExteraBase));
 }
 
-[[nodiscard]] bool HasUninstaller() {
-	const auto dir = QCoreApplication::applicationDirPath();
-	return QFile::exists(dir + u"/unins000.exe"_q);
-}
-
 [[nodiscard]] QString FileDigest(const QString &path) {
 	auto file = QFile(path);
 	if (!file.open(QIODevice::ReadOnly)) {
@@ -138,7 +133,7 @@ bool LaunchPortableUpdater(const QString &zipPath) {
 		"    $SourceRoot = $TopItems[0].FullName\r\n"
 		"}\r\n"
 		"\r\n"
-		"$SkipTop = @('tdata', 'extera_config.json', 'log.txt', 'DebugLogs', 'exd_crashes', 'plugins')\r\n"
+		"$SkipTop = @('tdata', 'extera_config.json', 'log.txt', 'DebugLogs', 'exd_crashes', 'plugins', 'unins000.exe', 'unins000.dat')\r\n"
 		"function Copy-WithRetry([string]$Src, [string]$Dst) {\r\n"
 		"    $dir = Split-Path -Parent $Dst\r\n"
 		"    if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }\r\n"
@@ -386,13 +381,9 @@ void Apply(const QJsonObject &object, Fn<void(CheckResult)> done) {
 		}
 	}
 
-	const auto preferInstaller = HasUninstaller();
-	if (preferInstaller && !setupUrl.isEmpty()) {
-		state.assetName = setupName;
-		state.assetUrl = setupUrl;
-		state.assetDigest = setupDigest;
-		state.assetIsPortable = false;
-	} else if (!portableUrl.isEmpty()) {
+	// Always prefer in-place portable zip update so updating never looks like
+	// a full reinstall, preserving tdata, settings, plugins, and unins000.exe.
+	if (!portableUrl.isEmpty()) {
 		state.assetName = portableName;
 		state.assetUrl = portableUrl;
 		state.assetDigest = portableDigest;

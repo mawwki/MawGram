@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_filters_menu.h"
 #include "extera/extera_config.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_side_rail.h"
 #include "extera/exd_md3.h"
 #include "boxes/contacts_box.h"
 #include "calls/calls_box_controller.h"
@@ -264,7 +265,12 @@ void FiltersMenu::setup() {
 	}, _themeToggle.lifetime());
 	base::install_event_filter(&_themeToggle, [=](not_null<QEvent*> e) {
 		if (e->type() == QEvent::MouseButtonRelease) {
-			Window::Theme::ToggleNightMode();
+			const auto me = static_cast<QMouseEvent*>(e.get());
+			if (me->button() == Qt::RightButton) {
+				Maw::SideRail::ShowSettingsBox(_session);
+			} else {
+				Window::Theme::ToggleNightMode();
+			}
 			return base::EventFilterResult::Cancel;
 		} else if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) {
 			_themeToggle.update();
@@ -272,17 +278,13 @@ void FiltersMenu::setup() {
 		return base::EventFilterResult::Continue;
 	});
 
-	constexpr auto kNavCount = 5;
-	constexpr auto kNavItemH = 52;
 	_navRail.setCursor(style::cur_pointer);
 	_navRail.setMouseTracking(true);
 	_navRail.paintRequest(
 	) | rpl::on_next([=](QRect clip) {
-		if (!(Maw::Glass::Enabled() || Extera::Md3::Enabled())) {
-			return;
-		}
+		const auto custom = (Maw::Glass::Enabled() || Extera::Md3::Enabled());
 		QPainter p(&_navRail);
-		if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+		if (custom && (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled())) {
 			const auto railAlpha = std::min(
 				0.85,
 				(Maw::Glass::PanelOpacity() + 14) / 100.);
@@ -294,14 +296,11 @@ void FiltersMenu::setup() {
 				railAlpha,
 				QColor(),
 				false);
+		} else if (!custom) {
+			p.fillRect(clip, st::windowFiltersButton.textBg);
 		}
-		const auto icons = std::array<const style::icon*, kNavCount>{
-			&st::menuIconChats,
-			&st::menuIconGroups,
-			&st::menuIconPhone,
-			&st::menuIconSavedMessages,
-			&st::menuIconSettings,
-		};
+		const auto ids = Maw::SideRail::ActiveIds();
+		const auto itemH = Maw::SideRail::ItemHeight();
 		const auto cursor = _navRail.mapFromGlobal(QCursor::pos());
 		const auto accent = Maw::Glass::AccentColor();
 		const auto idleFg = st::windowSubTextFg->c;
@@ -314,18 +313,23 @@ void FiltersMenu::setup() {
 				QColor(255, 255, 255),
 				0.35);
 
-		for (auto i = 0; i < kNavCount; ++i) {
-			const auto itemRect = QRect(0, i * kNavItemH, _navRail.width(), kNavItemH);
+		for (auto i = 0; i < int(ids.size()); ++i) {
+			const auto def = Maw::SideRail::FindItem(ids[i]);
+			if (!def || !def->icon) {
+				continue;
+			}
+			const auto itemRect = QRect(0, i * itemH, _navRail.width(), itemH);
 			if (!itemRect.intersects(clip)) {
 				continue;
 			}
-			const auto active = (i == 0 && _activeFilterId == 0);
+			const auto active = (ids[i] == u"chats"_q && _activeFilterId == 0);
 			const auto hovered = itemRect.contains(cursor);
+			const auto pillH = std::min(42., double(itemH - 6));
 			const auto pill = QRectF(
 				(_navRail.width() - 44.) / 2.,
-				itemRect.y() + (kNavItemH - 42.) / 2.,
+				itemRect.y() + (itemH - pillH) / 2.,
 				44.,
-				42.);
+				pillH);
 			if (md3e && active) {
 				auto hq = PainterHighQualityEnabler(p);
 				p.setPen(Qt::NoPen);
@@ -346,7 +350,7 @@ void FiltersMenu::setup() {
 					active,
 					true);
 			}
-			icons[i]->paintInCenter(
+			def->icon->paintInCenter(
 				p,
 				pill.toAlignedRect(),
 				active ? activeFg : idleFg);
@@ -359,21 +363,15 @@ void FiltersMenu::setup() {
 			_navRail.update();
 		} else if (e->type() == QEvent::MouseButtonRelease) {
 			const auto me = static_cast<QMouseEvent*>(e.get());
-			const auto idx = me->pos().y() / kNavItemH;
-			if (idx == 0) {
-				_session->setActiveChatsFilter(FilterId(0));
-			} else if (idx == 1) {
-				_session->show(PrepareContactsBox(_session));
-			} else if (idx == 2) {
-				::Calls::ShowCallsBox(_session);
-			} else if (idx == 3) {
-				_session->showPeerHistory(_session->session().user());
-			} else if (idx == 4) {
-				if (me->button() == Qt::RightButton) {
-					Maw::Glass::ShowSettingsBox(_session);
-				} else {
-					_session->showSettings();
-				}
+			if (me->button() == Qt::RightButton) {
+				Maw::SideRail::ShowSettingsBox(_session);
+				return base::EventFilterResult::Cancel;
+			}
+			const auto ids = Maw::SideRail::ActiveIds();
+			const auto itemH = Maw::SideRail::ItemHeight();
+			const auto idx = me->pos().y() / itemH;
+			if (idx >= 0 && idx < int(ids.size())) {
+				Maw::SideRail::TriggerItem(_session, ids[idx]);
 			}
 			return base::EventFilterResult::Cancel;
 		}
@@ -402,31 +400,70 @@ void FiltersMenu::setup() {
 		}
 	}, _outer.lifetime());
 
-	_parent->heightValue(
-	) | rpl::on_next([=](int height) {
+	const auto layoutRail = [=](int height) {
 		const auto width = st::windowFiltersWidth;
 		_outer.setGeometry({ 0, 0, width, height });
-		_menu.resizeToWidth(width);
-		_menu.move(0, 0);
-		const auto toggleH = (Maw::Glass::Enabled() || Extera::Md3::Enabled()) ? 52 : 0;
-		const auto navH = (Maw::Glass::Enabled() || Extera::Md3::Enabled()) ? (5 * 52) : 0;
-		_navRail.setVisible(navH > 0);
-		if (navH > 0) {
-			_navRail.setGeometry({ 0, _menu.height(), width, navH });
+
+		const auto showMenu = Maw::SideRail::ShowMenuButton();
+		_menu.setVisible(showMenu);
+		if (showMenu) {
+			_menu.resizeToWidth(width);
+			_menu.move(0, 0);
 		}
-		_scroll.setGeometry({
-			0,
-			_menu.height() + navH,
-			width,
-			std::max(0, height - _menu.height() - navH - toggleH),
-		});
-		_themeToggle.setVisible(toggleH > 0);
-		if (toggleH > 0) {
+		const auto menuH = showMenu ? _menu.height() : 0;
+
+		const auto showTheme = Maw::SideRail::ShowThemeToggle()
+			&& (Maw::Glass::Enabled() || Extera::Md3::Enabled());
+		const auto toggleH = showTheme ? 52 : 0;
+		_themeToggle.setVisible(showTheme);
+		if (showTheme) {
 			_themeToggle.setGeometry({ 0, height - toggleH, width, toggleH });
+		}
+
+		const auto navPos = Maw::SideRail::NavPosition();
+		const auto navIds = Maw::SideRail::ActiveIds();
+		const auto navH = (navPos != 2 && !navIds.isEmpty())
+			? int(navIds.size()) * Maw::SideRail::ItemHeight()
+			: 0;
+		_navRail.setVisible(navH > 0);
+
+		const auto scrollH = std::max(0, height - menuH - navH - toggleH);
+		if (navPos == 1 && navH > 0) {
+			_scroll.setGeometry({ 0, menuH, width, scrollH });
+			_navRail.setGeometry({ 0, menuH + scrollH, width, navH });
+		} else {
+			if (navH > 0) {
+				_navRail.setGeometry({ 0, menuH, width, navH });
+			}
+			_scroll.setGeometry({ 0, menuH + navH, width, scrollH });
+		}
+
+		if (_setup) {
+			_setup->setVisible(Maw::SideRail::ShowEditButton());
 		}
 		_container->resizeToWidth(width);
 		_container->move(0, 0);
+		_navRail.update();
+		_outer.update();
+	};
+
+	_parent->heightValue(
+	) | rpl::on_next(layoutRail, _outer.lifetime());
+
+	Extera::Config::Instance().changes(
+	) | rpl::on_next([=](const QString &key) {
+		if (key.startsWith(u"maw_rail_"_q)) {
+			layoutRail(_parent->height());
+		}
 	}, _outer.lifetime());
+
+	base::install_event_filter(&_outer, [=](not_null<QEvent*> e) {
+		if (e->type() == QEvent::ContextMenu) {
+			Maw::SideRail::ShowSettingsBox(_session);
+			return base::EventFilterResult::Cancel;
+		}
+		return base::EventFilterResult::Continue;
+	});
 
 	auto premium = Data::AmPremiumValue(&_session->session());
 

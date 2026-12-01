@@ -15,6 +15,7 @@
 #include "extera/maw_video_bg.h"
 #include "extera/maw_quick_chats_bar.h"
 #include "extera/maw_litegram.h"
+#include "extera/maw_side_rail.h"
 #include "extera/exd_cats_on_composer.h"
 #include "ui/new_badges.h"
 #include "ui/widgets/popup_menu.h"
@@ -1943,6 +1944,17 @@ void PartAppearance0(SectionBuilder &builder) {
 				}
 			},
 			.keywords = { u"litegram"_q, u"hide"_q, u"money"_q, u"wallet"_q, u"деньги"_q, u"кнопки"_q, u"скрыть"_q },
+		});
+		builder.addButton({
+			.id = u"extera/maw_side_rail"_q,
+			.title = rpl::single(u"Боковая панель (элементы и расположение)"_q),
+			.icon = { &st::menuIconChats },
+			.onClick = [=] {
+				if (controller) {
+					Maw::SideRail::ShowSettingsBox(controller);
+				}
+			},
+			.keywords = { u"sidebar"_q, u"rail"_q, u"panel"_q, u"боковая"_q, u"панель"_q, u"папки"_q },
 		});
 	});
 	builder.addSkip();
