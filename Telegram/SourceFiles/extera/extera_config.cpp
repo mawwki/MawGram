@@ -197,7 +197,7 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"app_icon"_q, QString() },
 		{ u"app_icon_square"_q, false },
 		{ u"full_members"_q, true },
-		{ u"ws_proxy"_q, true },
+		{ u"ws_proxy"_q, false },
 		{ u"ws_proxy_secret"_q, QString() },
 		{ u"ws_proxy_port"_q, 0 },
 		{ u"ws_proxy_dc_ip"_q, QString() },
