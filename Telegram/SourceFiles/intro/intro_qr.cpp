@@ -209,7 +209,15 @@ QrWidget::QrWidget(
 	not_null<Main::Account*> account,
 	not_null<Data*> data)
 : Step(parent, account, data)
-, _refreshTimer([=] { refreshCode(); }) {
+, _refreshTimer([=] { refreshCode(); })
+, _timeoutTimer([=] {
+	if (_requestId && !_stopped) {
+		api().request(base::take(_requestId)).cancel();
+		showError(rpl::single(
+			u"QR-код долго загружается — проверьте интернет, VPN или настройки прокси."_q));
+		_refreshTimer.callOnce(crl::time(3000));
+	}
+}) {
 	setTitleText(rpl::single(QString()));
 	setDescriptionText(rpl::single(QString()));
 	setErrorCentered(true);
@@ -446,13 +454,16 @@ void QrWidget::refreshCode() {
 	if (_requestId || _stopped) {
 		return;
 	}
+	_timeoutTimer.callOnce(crl::time(12000));
 	_requestId = api().request(MTPauth_ExportLoginToken(
 		MTP_int(ApiId),
 		MTP_string(ApiHash),
 		MTP_vector<MTPlong>(0)
 	)).done([=](const MTPauth_LoginToken &result) {
+		_timeoutTimer.cancel();
 		handleTokenResult(result);
 	}).fail([=](const MTP::Error &error) {
+		_timeoutTimer.cancel();
 		showTokenError(error);
 	}).send();
 }

@@ -59,6 +59,7 @@ private:
 	Ui::LinkButton *_skip = nullptr;
 	Ui::LinkButton *_passkey = nullptr;
 	base::Timer _refreshTimer;
+	base::Timer _timeoutTimer;
 	mtpRequestId _requestId = 0;
 	bool _forceRefresh = false;
 	bool _stopped = false;

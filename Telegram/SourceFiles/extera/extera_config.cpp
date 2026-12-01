@@ -366,6 +366,10 @@ void Config::load() {
 		_values.insert(u"local_premium"_q, false);
 		_values.insert(u"migrated_local_premium"_q, true);
 	}
+	if (!_values.contains(u"maw_migrated_ws_proxy_06"_q)) {
+		_values.insert(u"ws_proxy"_q, false);
+		_values.insert(u"maw_migrated_ws_proxy_06"_q, true);
+	}
 	const auto features = old(u"ayu_features"_q, false);
 	if (!_values.contains(u"ayu_keep_deleted"_q)) {
 		_values.insert(

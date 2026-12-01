@@ -284,6 +284,9 @@ void PhoneWidget::phoneSubmitFail(const MTP::Error &error) {
 		showPhoneError(tr::lng_bad_phone());
 	} else if (err == u"PHONE_NUMBER_BANNED"_q) {
 		Ui::ShowPhoneBannedError(getData()->controller, _sentPhone);
+	} else if (err == u"API_ID_PUBLISHED_FLOOD"_q) {
+		showPhoneError(rpl::single(
+			u"Вход по номеру ограничен сервером (API_ID_PUBLISHED_FLOOD). Используйте «Быстрый вход по QR-коду»."_q));
 	} else if (!MTP::IgnoreError(error)) {
 		showPhoneError(rpl::single(err));
 	}
