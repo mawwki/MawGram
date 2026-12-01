@@ -278,6 +278,43 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"maw_anim_intensity"_q, 1 },
 		{ u"maw_avatar_shape"_q, 3 },
 		{ u"maw_avatar_rotate"_q, true },
+
+		{ u"maw_typing_anim"_q, true },
+		{ u"maw_typing_erase_anim"_q, true },
+		{ u"maw_typing_style"_q, 0 },
+		{ u"maw_typing_color_mode"_q, 0 },
+		{ u"maw_typing_smooth_caret"_q, true },
+		{ u"maw_typing_speed"_q, 100 },
+		{ u"maw_typing_intensity"_q, 100 },
+		{ u"maw_typing_size"_q, 100 },
+
+		{ u"maw_video_bg_enabled"_q, false },
+		{ u"maw_video_bg_path"_q, QString() },
+		{ u"maw_video_bg_dim"_q, 25 },
+		{ u"maw_video_bg_blur"_q, 0 },
+		{ u"maw_video_bg_speed"_q, 100 },
+		{ u"maw_video_bg_fps"_q, 30 },
+		{ u"maw_video_bg_fit"_q, 0 },
+		{ u"maw_video_bg_zoom"_q, 100 },
+		{ u"maw_video_bg_tint"_q, 15 },
+		{ u"maw_video_bg_saturation"_q, 100 },
+		{ u"maw_video_bg_flip"_q, false },
+		{ u"maw_video_bg_pause_inactive"_q, true },
+
+		{ u"maw_quick_bar_enabled"_q, false },
+		{ u"maw_quick_bar_show_names"_q, true },
+		{ u"maw_quick_bar_peers"_q, QString() },
+
+		{ u"maw_lite_hide_wallet"_q, false },
+		{ u"maw_lite_hide_stars"_q, false },
+		{ u"maw_lite_hide_gifts"_q, false },
+		{ u"maw_lite_hide_premium"_q, false },
+		{ u"maw_lite_hide_business"_q, false },
+		{ u"maw_lite_hide_calls"_q, false },
+		{ u"maw_lite_hide_contacts"_q, false },
+		{ u"maw_lite_hide_create"_q, false },
+		{ u"maw_lite_hide_emoji_btn"_q, false },
+		{ u"maw_lite_hide_attach_btn"_q, false },
 	};
 	return result;
 }

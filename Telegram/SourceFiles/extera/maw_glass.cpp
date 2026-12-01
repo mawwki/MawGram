@@ -1,4 +1,5 @@
 #include "extera/maw_glass.h"
+#include "extera/maw_video_bg.h"
 
 #include "core/file_utilities.h"
 #include <QtCore/QFileInfo>
@@ -754,6 +755,10 @@ void PaintWallpaperSlice(
 		const QRect &rect,
 		bool blurred) {
 	if (!widget || rect.isEmpty()) {
+		return;
+	}
+	if (Maw::VideoBg::Active()
+		&& Maw::VideoBg::Paint(p, widget, rect, blurred)) {
 		return;
 	}
 	const auto topLevel = widget->window();

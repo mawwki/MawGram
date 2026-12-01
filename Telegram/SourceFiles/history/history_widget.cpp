@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_plugins.h"
 #include "extera/exd_md3.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_video_bg.h"
 #include "extera/exd_cats_on_composer.h"
 #include "extera/exd_safety.h"
 #include "ui/wrap/fade_wrap.h"
@@ -11817,7 +11818,13 @@ void HistoryWidget::drawField(Painter &p, const QRect &rect) {
 			right - margins.right() - margins.left(),
 			backh - margins.top() - margins.bottom());
 		const auto radius = std::min(pillRadius, pill.height() / 2);
-		if (Maw::Glass::ShouldUseAtmosphericWallpaper()) {
+		if (Maw::VideoBg::Active()) {
+			Maw::VideoBg::Paint(
+				p,
+				this,
+				myrtlrect(0, backy, width(), backh),
+				false);
+		} else if (Maw::Glass::ShouldUseAtmosphericWallpaper()) {
 			Maw::Glass::PaintWallpaperSlice(
 				p,
 				this,

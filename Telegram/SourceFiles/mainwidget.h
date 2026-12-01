@@ -21,6 +21,10 @@ namespace Bot {
 struct SendCommandRequest;
 } // namespace Bot
 
+namespace Maw::QuickChatsBar {
+class Widget;
+} // namespace Maw::QuickChatsBar
+
 namespace ChatHelpers {
 struct FileChosen;
 } // namespace ChatHelpers
@@ -388,6 +392,7 @@ private:
 	object_ptr<Media::Player::Panel> _playerPlaylist;
 
 	base::unique_qptr<Window::HistoryHider> _hider;
+	base::unique_qptr<Maw::QuickChatsBar::Widget> _quickChatsBar;
 	std::vector<std::unique_ptr<StackItem>> _stack;
 
 	int _playerHeight = 0;

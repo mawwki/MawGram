@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_compose_controls.h"
 #include "extera/exd_md3.h"
+#include "extera/extera_config.h"
+#include "extera/maw_litegram.h"
+#include "extera/maw_typing_anim.h"
 
 #include "history/view/controls/history_view_bot_menu_button.h"
 
@@ -1305,6 +1308,16 @@ ComposeControls::ComposeControls(
 , _unavailableEmojiPasted(std::move(descriptor.unavailableEmojiPasted))
 , _saveDraftTimer([=] { saveDraft(); })
 , _saveCloudDraftTimer([=] { saveCloudDraft(); }) {
+	Maw::TypingAnim::Attach(_field.get());
+	Extera::Config::Instance().changes(
+	) | rpl::on_next([=](const QString &key) {
+		if (key == u"maw_lite_hide_gifts"_q
+			|| key == u"maw_lite_hide_emoji_btn"_q
+			|| key == u"maw_lite_hide_attach_btn"_q) {
+			updateControlsVisibility();
+			updateControlsGeometry(_wrap->size());
+		}
+	}, _wrap->lifetime());
 	if (_st.radius > 0
 		&& (&_st != &st::defaultComposeControls
 			|| Extera::Md3::FloatingField())) {
@@ -5123,7 +5136,7 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		- (_botMenu
 			? (st::historyBotMenuSkip + _botMenu->width())
 			: 0)
-		- (_attachToggle ? _attachToggle->width() : 0)
+		- ((_attachToggle && !_attachToggle->isHidden()) ? _attachToggle->width() : 0)
 		- (_sendAs ? _sendAs->width() : 0)
 		- _st.padding.right()
 		- _send->width()
@@ -5179,7 +5192,7 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 	if (_replaceMedia) {
 		_replaceMedia->moveToLeft(left, buttonsTop);
 	}
-	if (_attachToggle) {
+	if (_attachToggle && !_attachToggle->isHidden()) {
 		_attachToggle->moveToLeft(left, buttonsTop);
 		left += _attachToggle->width();
 	}
@@ -5310,13 +5323,16 @@ void ComposeControls::updateControlsVisibility() {
 		_botMenu->show();
 	}
 	if (_attachToggle) {
-		_attachToggle->setVisible(!_replaceMedia);
+		_attachToggle->setVisible(!_replaceMedia && !Maw::LiteGram::HideAttachBtn());
 	}
 	if (_scheduled) {
 		_scheduled->setVisible(!hide);
 	}
 	if (_giftToUser) {
-		_giftToUser->setVisible(showGiftToUser);
+		_giftToUser->setVisible(showGiftToUser && !Maw::LiteGram::HideGifts());
+	}
+	if (_tabbedSelectorToggle) {
+		_tabbedSelectorToggle->setVisible(!Maw::LiteGram::HideEmojiBtn());
 	}
 	if (_toggleSuggestPost) {
 		_toggleSuggestPost->setVisible(!_suggestPostActive);

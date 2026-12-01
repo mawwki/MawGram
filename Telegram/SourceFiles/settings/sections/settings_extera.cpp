@@ -11,6 +11,10 @@
 #include "extera/extera_app_icon.h"
 #include "extera/exd_md3.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_typing_anim.h"
+#include "extera/maw_video_bg.h"
+#include "extera/maw_quick_chats_bar.h"
+#include "extera/maw_litegram.h"
 #include "extera/exd_cats_on_composer.h"
 #include "ui/new_badges.h"
 #include "ui/widgets/popup_menu.h"
@@ -1892,6 +1896,53 @@ void PartAppearance0(SectionBuilder &builder) {
 			return SectionBuilder::WidgetToAdd{
 				.widget = std::move(result),
 			};
+		});
+	});
+	builder.addSkip();
+	builder.card([&] {
+		builder.addButton({
+			.id = u"extera/maw_typing_anim"_q,
+			.title = rpl::single(u"Анимация при вводе текста"_q),
+			.icon = { &st::menuIconEdit },
+			.onClick = [=] {
+				if (controller) {
+					Maw::TypingAnim::ShowSettingsBox(controller);
+				}
+			},
+			.keywords = { u"typing"_q, u"animation"_q, u"анимация"_q, u"ввод"_q, u"курсор"_q },
+		});
+		builder.addButton({
+			.id = u"extera/maw_video_bg"_q,
+			.title = rpl::single(u"Видео на фон чатов"_q),
+			.icon = { &st::menuIconPalette },
+			.onClick = [=] {
+				if (controller) {
+					Maw::VideoBg::ShowSettingsBox(controller);
+				}
+			},
+			.keywords = { u"video"_q, u"wallpaper"_q, u"background"_q, u"видео"_q, u"фон"_q },
+		});
+		builder.addButton({
+			.id = u"extera/maw_quick_chats_bar"_q,
+			.title = rpl::single(u"Нижняя панель быстрых чатов"_q),
+			.icon = { &st::menuIconPin },
+			.onClick = [=] {
+				if (controller) {
+					Maw::QuickChatsBar::ShowSettingsBox(controller);
+				}
+			},
+			.keywords = { u"bottom"_q, u"bar"_q, u"quick"_q, u"панель"_q, u"быстрый"_q, u"чаты"_q },
+		});
+		builder.addButton({
+			.id = u"extera/maw_litegram"_q,
+			.title = rpl::single(u"LiteGram — убрать лишние кнопки"_q),
+			.icon = { &st::menuIconClear },
+			.onClick = [=] {
+				if (controller) {
+					Maw::LiteGram::ShowSettingsBox(controller);
+				}
+			},
+			.keywords = { u"litegram"_q, u"hide"_q, u"money"_q, u"wallet"_q, u"деньги"_q, u"кнопки"_q, u"скрыть"_q },
 		});
 	});
 	builder.addSkip();
@@ -3791,10 +3842,8 @@ void AddCategoryGrid(SectionBuilder &builder) {
 			std::vector<QImage> icons;
 		};
 		const auto state = grid->lifetime().make_state<State>();
-		for (const auto &card : *cards) {
-			state->titles.push_back(QString());
-			state->abouts.push_back(QString());
-		}
+		state->titles.resize(count);
+		state->abouts.resize(count);
 		for (auto i = 0; i != count; ++i) {
 			(*cards)[i].title() | rpl::on_next([=](const QString &text) {
 				state->titles[i] = text;
@@ -4776,7 +4825,7 @@ void BuildFun(SectionBuilder &builder) {
 				.onClick = [ctrl = builder.controller()] {
 					Extera::CatsOnComposer::ShowSettingsBox(ctrl);
 				},
-				.keywords = { u"cats"_q, u"tilcayo"_q },
+				.keywords = { u"cats"_q, u"коты"_q },
 			});
 			AddToggle(
 				builder,

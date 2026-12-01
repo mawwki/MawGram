@@ -1994,6 +1994,14 @@ PRIVATE
     extera/exd_md3.h
     extera/maw_glass.cpp
     extera/maw_glass.h
+    extera/maw_typing_anim.cpp
+    extera/maw_typing_anim.h
+    extera/maw_video_bg.cpp
+    extera/maw_video_bg.h
+    extera/maw_quick_chats_bar.cpp
+    extera/maw_quick_chats_bar.h
+    extera/maw_litegram.cpp
+    extera/maw_litegram.h
     extera/exd_cats_on_composer.cpp
     extera/exd_cats_on_composer.h
     extera/exd_crash_log.cpp

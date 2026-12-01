@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "extera/exd_md3.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_quick_chats_bar.h"
 #include "base/call_delayed.h"
 
 #include "api/api_updates.h"
@@ -363,6 +364,14 @@ MainWidget::MainWidget(
 		_controller->columns().dialogsNoChatWidthRatioChanges(
 		) | filter(false) | rpl::to_empty,
 		_controller->columns().thirdColumnWidthChanges() | rpl::to_empty
+	) | rpl::on_next([=] {
+		updateControlsGeometry();
+	}, lifetime());
+
+	_quickChatsBar = base::make_unique_q<Maw::QuickChatsBar::Widget>(
+		this,
+		_controller);
+	_quickChatsBar->layoutChanged(
 	) | rpl::on_next([=] {
 		updateControlsGeometry();
 	}, lifetime());
@@ -2919,6 +2928,10 @@ void MainWidget::updateControlsGeometry() {
 		destroyThirdSection();
 		_thirdShadow.destroy();
 	}
+	const auto quickBarHeight = (_quickChatsBar && !_quickChatsBar->isHidden())
+		? _quickChatsBar->desiredHeight()
+		: 0;
+	const auto contentHeight = std::max(0, height() - quickBarHeight);
 	const auto mainSectionTop = getMainSectionTop();
 	auto dialogsWidth = _dialogs
 		? int(base::SafeRound(_a_dialogsWidth.value(_dialogsWidth)))
@@ -2942,7 +2955,7 @@ void MainWidget::updateControlsGeometry() {
 			0,
 			mainSectionTop,
 			dialogsWidth,
-			height() - mainSectionTop);
+			contentHeight - mainSectionTop);
 		if (_dialogs) {
 			_dialogs->setGeometryWithTopMoved(
 				mainSectionGeometry,
@@ -2951,7 +2964,7 @@ void MainWidget::updateControlsGeometry() {
 		_history->setGeometryWithTopMoved(
 			mainSectionGeometry,
 			_contentScrollAddToY);
-		if (_hider) _hider->setGeometry(0, 0, dialogsWidth, height());
+		if (_hider) _hider->setGeometry(0, 0, dialogsWidth, contentHeight);
 	} else {
 		const auto exdFullThird = _thirdSection ? _thirdColumnWidth : 0;
 		const auto exdSlide = int(base::SafeRound(
@@ -2964,7 +2977,7 @@ void MainWidget::updateControlsGeometry() {
 				width() - thirdSectionWidth,
 				thirdSectionTop,
 				exdFullThird,
-				height() - thirdSectionTop);
+				contentHeight - thirdSectionTop);
 			if (_exdThirdCover) {
 				_exdThirdCover->setGeometry(_thirdSection->geometry());
 			}
@@ -2972,12 +2985,12 @@ void MainWidget::updateControlsGeometry() {
 			_exdThirdCover = nullptr;
 		}
 		const auto shadowTop = _controller->window().verticalShadowTop();
-		const auto shadowHeight = height() - shadowTop;
+		const auto shadowHeight = contentHeight - shadowTop;
 		if (_dialogs) {
 			accumulate_min(
 				dialogsWidth,
 				width() - st::columnMinimalWidthMain);
-			_dialogs->setGeometryToLeft(0, 0, dialogsWidth, height());
+			_dialogs->setGeometryToLeft(0, 0, dialogsWidth, contentHeight);
 		}
 		if (_sideShadow) {
 			_sideShadow->setGeometryToLeft(
@@ -3014,14 +3027,14 @@ void MainWidget::updateControlsGeometry() {
 			dialogsWidth,
 			mainSectionTop,
 			mainSectionWidth,
-			height() - mainSectionTop
+			contentHeight - mainSectionTop
 		), _contentScrollAddToY);
 		if (_hider) {
 			_hider->setGeometryToLeft(
 				dialogsWidth,
 				0,
 				mainSectionWidth,
-				height());
+				contentHeight);
 		}
 	}
 	if (_mainSection) {
@@ -3029,10 +3042,14 @@ void MainWidget::updateControlsGeometry() {
 			_history->x(),
 			mainSectionTop,
 			_history->width(),
-			height() - mainSectionTop);
+			contentHeight - mainSectionTop);
 		_mainSection->setGeometryWithTopMoved(
 			mainSectionGeometry,
 			_contentScrollAddToY);
+	}
+	if (_quickChatsBar && quickBarHeight > 0) {
+		_quickChatsBar->setGeometry(0, contentHeight, width(), quickBarHeight);
+		_quickChatsBar->raise();
 	}
 	refreshResizeAreas();
 	if (_player) {

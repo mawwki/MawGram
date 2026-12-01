@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_cross_send.h"
 #include "extera/extera_streamer.h"
 #include "extera/extera_plugins_ui.h"
+#include "extera/maw_quick_chats_bar.h"
 
 #include "base/call_delayed.h"
 #include "menu/menu_check_item.h"
@@ -1965,6 +1966,13 @@ void Filler::fillHistoryActions() {
 				Window::SectionShow::Way::Forward,
 				MsgId(1));
 		}, &st::exteraIconToBeginning);
+		const auto inBar = Maw::QuickChatsBar::Contains(peer->id);
+		_addAction(
+			inBar
+				? u"Убрать с нижней панели"_q
+				: u"Добавить на нижнюю панель"_q,
+			[=] { Maw::QuickChatsBar::TogglePeer(peer->id); },
+			inBar ? &st::menuIconUnpin : &st::menuIconPin);
 	}
 	addReport();
 	addClearHistory();

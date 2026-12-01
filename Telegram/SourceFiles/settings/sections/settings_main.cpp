@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_config.h"
 #include "extera/extera_ai_chat.h"
 #include "extera/extera_streamer.h"
+#include "extera/maw_litegram.h"
 
 #include "settings/settings_common_session.h"
 
@@ -603,64 +604,81 @@ void BuildPremiumSection(SectionBuilder &builder) {
 		return;
 	}
 
+	const auto hidePremium = Maw::LiteGram::HidePremium();
+	const auto hideStars = Maw::LiteGram::HideStars();
+	const auto hideWallet = Maw::LiteGram::HideWallet();
+	const auto hideBusiness = Maw::LiteGram::HideBusiness();
+	const auto hideGifts = Maw::LiteGram::HideGifts();
+	if (hidePremium && hideStars && hideWallet && hideBusiness && hideGifts) {
+		return;
+	}
+
 	builder.addDivider();
 	builder.addSkip();
 
-	builder.addPremiumButton({
-		.id = u"main/premium"_q,
-		.title = tr::lng_premium_summary_title(),
-		.onClick = [=] {
-			controller->setPremiumRef("settings");
-			showOther(PremiumId());
-		},
-		.keywords = { u"subscription"_q },
-	});
+	if (!hidePremium) {
+		builder.addPremiumButton({
+			.id = u"main/premium"_q,
+			.title = tr::lng_premium_summary_title(),
+			.onClick = [=] {
+				controller->setPremiumRef("settings");
+				showOther(PremiumId());
+			},
+			.keywords = { u"subscription"_q },
+		});
+	}
 
-	session->credits().load();
-	builder.addPremiumButton({
-		.id = u"main/credits"_q,
-		.title = tr::lng_settings_credits(),
-		.label = session->credits().balanceValue(
-		) | rpl::map([](CreditsAmount c) {
-			return c
-				? Lang::FormatCreditsAmountToShort(c).string
-				: QString();
-		}),
-		.credits = true,
-		.onClick = [=] {
-			controller->setPremiumRef("settings");
-			showOther(CreditsId());
-		},
-		.keywords = { u"stars"_q, u"balance"_q },
-	});
+	if (!hideStars) {
+		session->credits().load();
+		builder.addPremiumButton({
+			.id = u"main/credits"_q,
+			.title = tr::lng_settings_credits(),
+			.label = session->credits().balanceValue(
+			) | rpl::map([](CreditsAmount c) {
+				return c
+					? Lang::FormatCreditsAmountToShort(c).string
+					: QString();
+			}),
+			.credits = true,
+			.onClick = [=] {
+				controller->setPremiumRef("settings");
+				showOther(CreditsId());
+			},
+			.keywords = { u"stars"_q, u"balance"_q },
+		});
+	}
 
-	session->credits().tonLoad();
-	builder.addButton({
-		.id = u"main/currency"_q,
-		.title = tr::lng_settings_currency(),
-		.icon = { &st::menuIconTon },
-		.label = session->credits().tonBalanceValue(
-		) | rpl::map([](CreditsAmount c) {
-			return c ? Lang::FormatCreditsAmountToShort(c).string : u""_q;
-		}),
-		.onClick = [=] {
-			controller->setPremiumRef("settings");
-			showOther(CurrencyId());
-		},
-		.keywords = { u"ton"_q, u"crypto"_q, u"wallet"_q },
-		.shown = session->credits().tonBalanceValue(
-		) | rpl::map([](CreditsAmount c) { return !c.empty(); }),
-	});
+	if (!hideWallet) {
+		session->credits().tonLoad();
+		builder.addButton({
+			.id = u"main/currency"_q,
+			.title = tr::lng_settings_currency(),
+			.icon = { &st::menuIconTon },
+			.label = session->credits().tonBalanceValue(
+			) | rpl::map([](CreditsAmount c) {
+				return c ? Lang::FormatCreditsAmountToShort(c).string : u""_q;
+			}),
+			.onClick = [=] {
+				controller->setPremiumRef("settings");
+				showOther(CurrencyId());
+			},
+			.keywords = { u"ton"_q, u"crypto"_q, u"wallet"_q },
+			.shown = session->credits().tonBalanceValue(
+			) | rpl::map([](CreditsAmount c) { return !c.empty(); }),
+		});
+	}
 
-	builder.addButton({
-		.id = u"main/business"_q,
-		.title = tr::lng_business_title(),
-		.icon = { .icon = &st::menuIconShop },
-		.onClick = [=] { showOther(BusinessId()); },
-		.keywords = { u"work"_q, u"company"_q },
-	});
+	if (!hideBusiness) {
+		builder.addButton({
+			.id = u"main/business"_q,
+			.title = tr::lng_business_title(),
+			.icon = { .icon = &st::menuIconShop },
+			.onClick = [=] { showOther(BusinessId()); },
+			.keywords = { u"work"_q, u"company"_q },
+		});
+	}
 
-	if (session->premiumCanBuy()) {
+	if (!hideGifts && session->premiumCanBuy()) {
 		builder.addButton({
 			.id = u"main/send-gift"_q,
 			.title = tr::lng_settings_gift_premium(),

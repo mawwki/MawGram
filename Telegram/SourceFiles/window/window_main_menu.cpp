@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/padding_wrap.h"
 #include "extera/exd_md3.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_litegram.h"
 
 #include "extera/extera_changelog.h"
 #include "extera/extera_config.h"
@@ -768,40 +769,46 @@ void MainMenu::setupMenu() {
 			MakeMenuDivider(_menu),
 			{ st::mainMenuDividerInset, st::mainMenuSkip, st::mainMenuDividerInset, st::mainMenuSkip });
 
-		AddMyChannelsBox(addAction(
-			tr::lng_create_group_title(),
-			{ &st::menuIconGroups }
-		), controller, true)->addClickHandler([=](Qt::MouseButton which) {
-			if (which == Qt::LeftButton) {
-				controller->showNewGroup();
-			}
-		});
-		tag("new_group");
+		if (!Maw::LiteGram::HideCreate()) {
+			AddMyChannelsBox(addAction(
+				tr::lng_create_group_title(),
+				{ &st::menuIconGroups }
+			), controller, true)->addClickHandler([=](Qt::MouseButton which) {
+				if (which == Qt::LeftButton) {
+					controller->showNewGroup();
+				}
+			});
+			tag("new_group");
 
-		AddMyChannelsBox(addAction(
-			tr::lng_create_channel_title(),
-			{ &st::menuIconChannel }
-		), controller, false)->addClickHandler([=](Qt::MouseButton which) {
-			if (which == Qt::LeftButton) {
-				controller->showNewChannel();
-			}
-		});
-		tag("new_channel");
+			AddMyChannelsBox(addAction(
+				tr::lng_create_channel_title(),
+				{ &st::menuIconChannel }
+			), controller, false)->addClickHandler([=](Qt::MouseButton which) {
+				if (which == Qt::LeftButton) {
+					controller->showNewChannel();
+				}
+			});
+			tag("new_channel");
+		}
 
-		addAction(
-			tr::lng_menu_contacts(),
-			{ &st::menuIconUserShow }
-		)->setClickedCallback([=] {
-			controller->show(PrepareContactsBox(controller));
-		});
-		tag("contacts");
-		addAction(
-			tr::lng_menu_calls(),
-			{ &st::menuIconPhone }
-		)->setClickedCallback([=] {
-			::Calls::ShowCallsBox(controller);
-		});
-		tag("calls");
+		if (!Maw::LiteGram::HideContacts()) {
+			addAction(
+				tr::lng_menu_contacts(),
+				{ &st::menuIconUserShow }
+			)->setClickedCallback([=] {
+				controller->show(PrepareContactsBox(controller));
+			});
+			tag("contacts");
+		}
+		if (!Maw::LiteGram::HideCalls()) {
+			addAction(
+				tr::lng_menu_calls(),
+				{ &st::menuIconPhone }
+			)->setClickedCallback([=] {
+				::Calls::ShowCallsBox(controller);
+			});
+			tag("calls");
+		}
 		addAction(
 			tr::lng_saved_messages(),
 			{ &st::menuIconSavedMessages }
@@ -869,9 +876,11 @@ void MainMenu::setupMenu() {
 			wallet->entity(),
 			tr::lng_wallet_menu(),
 			MenuButtonSt());
-		wallet->toggleOn(session->appConfig().value(
-		) | rpl::map([=] {
-			return session->appConfig().walletAvailable();
+		wallet->toggleOn(rpl::combine(
+			session->appConfig().value(),
+			Extera::Config::Instance().boolChanges(u"maw_lite_hide_wallet"_q)
+		) | rpl::map([=](auto, bool hideWallet) {
+			return !hideWallet && session->appConfig().walletAvailable();
 		}) | rpl::distinct_until_changed());
 		wallet->finishAnimating();
 		wallet->entity()->setClickedCallback([=] {
