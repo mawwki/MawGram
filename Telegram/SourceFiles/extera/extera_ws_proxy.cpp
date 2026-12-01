@@ -13,6 +13,7 @@
 #include <QtCore/QRandomGenerator>
 #include <QtCore/QRegularExpression>
 #include <QtNetwork/QTcpServer>
+#include <QtNetwork/QTcpSocket>
 
 namespace Extera::WsProxy {
 namespace {
@@ -26,8 +27,12 @@ struct State {
 	QProcess *process = nullptr;
 	MTP::ProxyData proxy;
 	std::unique_ptr<base::Timer> restartTimer;
+	std::unique_ptr<base::Timer> readyTimer;
+	quint64 generation = 0;
+	int readyAttempts = 0;
 	int restarts = 0;
 	bool stopping = false;
+	bool probing = false;
 };
 
 State &Instance() {
@@ -98,6 +103,54 @@ State &Instance() {
 		&& proxy.password.contains(Secret());
 }
 
+void DisableOurProxyIfActive() {
+	const auto &settings = Core::App().settings().proxy();
+	if (settings.isEnabled() && IsOurs(settings.selected())) {
+		Core::App().setCurrentProxy(
+			settings.selected(),
+			MTP::ProxyData::Settings::Disabled);
+	}
+}
+
+void ProbeReady(QProcess *process, int port, quint64 gen) {
+	auto &state = Instance();
+	if (state.stopping
+		|| state.generation != gen
+		|| state.process != process
+		|| state.probing) {
+		return;
+	}
+	if (++state.readyAttempts > 120) {
+		if (state.readyTimer) {
+			state.readyTimer->cancel();
+		}
+		return;
+	}
+	state.probing = true;
+	const auto sock = new QTcpSocket(process);
+	QObject::connect(sock, &QTcpSocket::connected, process, [=] {
+		auto &st = Instance();
+		st.probing = false;
+		sock->disconnectFromHost();
+		sock->deleteLater();
+		if (st.stopping || st.generation != gen || st.process != process) {
+			return;
+		}
+		if (st.readyTimer) {
+			st.readyTimer->cancel();
+		}
+		st.restarts = 0;
+		Core::App().setCurrentProxy(
+			st.proxy,
+			MTP::ProxyData::Settings::Enabled);
+	});
+	QObject::connect(sock, &QTcpSocket::errorOccurred, process, [=](QAbstractSocket::SocketError) {
+		Instance().probing = false;
+		sock->deleteLater();
+	});
+	sock->connectToHost(QHostAddress::LocalHost, quint16(port));
+}
+
 void Launch();
 
 void ScheduleRestart() {
@@ -105,12 +158,7 @@ void ScheduleRestart() {
 	if (state.stopping || !Enabled()) {
 		return;
 	} else if (state.restarts >= kMaxRestarts) {
-		const auto &settings = Core::App().settings().proxy();
-		if (settings.isEnabled() && IsOurs(settings.selected())) {
-			Core::App().setCurrentProxy(
-				settings.selected(),
-				MTP::ProxyData::Settings::Disabled);
-		}
+		DisableOurProxyIfActive();
 		return;
 	}
 	++state.restarts;
@@ -197,10 +245,19 @@ void Launch() {
 	} + extra);
 	process->setStandardOutputFile(QProcess::nullDevice());
 	process->setStandardErrorFile(QProcess::nullDevice());
+	const auto gen = ++state.generation;
+	state.readyAttempts = 0;
+	state.probing = false;
 	QObject::connect(process, &QProcess::started, [=] {
-		Core::App().setCurrentProxy(
-			Instance().proxy,
-			MTP::ProxyData::Settings::Enabled);
+		auto &st = Instance();
+		if (st.stopping || st.generation != gen || st.process != process) {
+			return;
+		}
+		st.readyTimer = std::make_unique<base::Timer>([=] {
+			ProbeReady(process, port, gen);
+		});
+		st.readyTimer->callEach(50);
+		ProbeReady(process, port, gen);
 	});
 	QObject::connect(
 		process,
@@ -208,8 +265,14 @@ void Launch() {
 		[=](int, QProcess::ExitStatus) {
 			auto &state = Instance();
 			if (state.process == process) {
+				++state.generation;
+				state.probing = false;
+				if (state.readyTimer) {
+					state.readyTimer->cancel();
+				}
 				state.process = nullptr;
 				process->deleteLater();
+				DisableOurProxyIfActive();
 				ScheduleRestart();
 			}
 		});
@@ -222,8 +285,14 @@ void Launch() {
 			}
 			auto &state = Instance();
 			if (state.process == process) {
+				++state.generation;
+				state.probing = false;
+				if (state.readyTimer) {
+					state.readyTimer->cancel();
+				}
 				state.process = nullptr;
 				process->deleteLater();
+				DisableOurProxyIfActive();
 			}
 		});
 	process->start();
@@ -232,6 +301,11 @@ void Launch() {
 void Stop() {
 	auto &state = Instance();
 	state.stopping = true;
+	++state.generation;
+	state.probing = false;
+	if (state.readyTimer) {
+		state.readyTimer->cancel();
+	}
 	if (state.restartTimer) {
 		state.restartTimer->cancel();
 	}
@@ -240,12 +314,7 @@ void Stop() {
 		process->waitForFinished(1000);
 		process->deleteLater();
 	}
-	const auto &settings = Core::App().settings().proxy();
-	if (settings.isEnabled() && IsOurs(settings.selected())) {
-		Core::App().setCurrentProxy(
-			settings.selected(),
-			MTP::ProxyData::Settings::Disabled);
-	}
+	DisableOurProxyIfActive();
 }
 
 } // namespace
