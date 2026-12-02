@@ -202,29 +202,7 @@ void FiltersMenu::setup() {
 				QColor(),
 				false);
 		}
-		const auto cursor = _container->mapFromGlobal(QCursor::pos());
-		for (const auto &[id, button] : _filters) {
-			if (!button || button->isHidden()) {
-				continue;
-			}
-			const auto g = button->geometry();
-			if (!g.intersects(clip)) {
-				continue;
-			}
-			const auto active = (id == _activeFilterId);
-			const auto hovered = g.contains(cursor);
-			if (active || hovered) {
-				const auto pill = QRectF(g).marginsRemoved({ 8., 3., 8., 3. });
-				Maw::Glass::PaintGlassPill(
-					p,
-					pill,
-					14.,
-					Maw::Glass::AccentColor(),
-					active ? 1. : 0.6,
-					active,
-					true);
-			}
-		}
+
 	}, _container->lifetime());
 
 	_themeToggle.setCursor(style::cur_pointer);
@@ -921,6 +899,163 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 		? icon
 		: Ui::FilterIcon::All);
 	raw->setIconOverride(icons.normal, icons.active);
+	struct FolderPaintState {
+		Ui::Text::String label;
+		Ui::Text::String badge;
+		bool badgeMuted = false;
+		bool showIcon = true;
+		bool showText = true;
+		const style::icon *normalIcon = nullptr;
+		const style::icon *activeIcon = nullptr;
+		const style::SideBarButton *st = nullptr;
+	};
+	auto paintState = std::make_shared<FolderPaintState>();
+	paintState->showIcon = (mode != Ui::ChatsFiltersTabsMode::TextOnly);
+	paintState->showText = (mode != Ui::ChatsFiltersTabsMode::IconsOnly);
+	paintState->normalIcon = icons.normal;
+	paintState->activeIcon = icons.active;
+	paintState->st = &buttonStyle();
+	paintState->label.setMarkedText(
+		paintState->st->style,
+		id ? title.text : TextWithEntities{ tr::lng_filters_all(tr::now) },
+		kMarkupTextOptions,
+		Core::TextContext({
+			.session = &_session->session(),
+			.repaint = [=] { raw->update(); },
+			.customEmojiLoopLimit = isStatic ? -1 : 0,
+		}));
+	base::install_event_filter(raw, [=](not_null<QEvent*> e) {
+		if (e->type() != QEvent::Paint
+			|| !(Maw::Glass::Enabled() || Extera::Md3::Enabled())) {
+			return base::EventFilterResult::Continue;
+		}
+		auto p = Painter(raw);
+		const auto r = raw->rect();
+		if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+			const auto railAlpha = std::min(
+				0.85,
+				(Maw::Glass::PanelOpacity() + 14) / 100.);
+			Maw::Glass::PaintGlassPanel(
+				p,
+				raw,
+				QRectF(r),
+				0.,
+				railAlpha,
+				QColor(),
+				false);
+		} else {
+			p.fillRect(r, paintState->st->textBg);
+		}
+
+		const auto active = (id >= 0) && (_activeFilterId == id);
+		const auto hovered = raw->isOver();
+		const auto accent = Maw::Glass::AccentColor();
+		const auto idleFg = st::windowSubTextFg->c;
+		const auto md3e = Maw::Glass::Md3ExpressiveMode();
+		const auto pal = style::CurrentMd3Palette(Window::Theme::IsNightMode());
+		const auto activeFg = md3e
+			? pal.primary
+			: Maw::Glass::BlendColors(
+				accent,
+				QColor(255, 255, 255),
+				0.35);
+
+		const auto pillW = paintState->showIcon ? 44. : double(r.width() - 14);
+		const auto pillH = paintState->showIcon
+			? (paintState->showText ? 36. : std::min(42., double(r.height() - 6)))
+			: std::min(34., double(r.height() - 8));
+		const auto pillY = (paintState->showIcon && paintState->showText)
+			? 2.
+			: (r.height() - pillH) / 2.;
+		const auto pill = QRectF(
+			(r.width() - pillW) / 2.,
+			pillY,
+			pillW,
+			pillH);
+
+		if (md3e && active && paintState->showIcon) {
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(pal.primaryContainer);
+			const auto side = std::min(pillW, pillH);
+			const auto badgeRect = QRectF(
+				pill.center().x() - side / 2.,
+				pill.center().y() - side / 2.,
+				side,
+				side);
+			p.drawPath(Maw::Glass::ScallopedCookiePath(badgeRect, 10, 0.095, 12.));
+		} else if (active || hovered) {
+			Maw::Glass::PaintGlassPill(
+				p,
+				pill,
+				14.,
+				accent,
+				active ? 1. : 0.6,
+				active,
+				true);
+		}
+
+		if (raw->locked()) {
+			p.setOpacity(0.5);
+		}
+
+		if (paintState->showIcon) {
+			const auto icon = (active && paintState->activeIcon)
+				? paintState->activeIcon
+				: paintState->normalIcon;
+			if (icon) {
+				icon->paintInCenter(
+					p,
+					pill.toAlignedRect(),
+					active ? activeFg : idleFg);
+			}
+		}
+
+		if (paintState->showText) {
+			p.setPen(active ? activeFg : idleFg);
+			paintState->label.draw(p, {
+				.position = { paintState->st->textSkip, paintState->st->textTop },
+				.availableWidth = (r.width() - 2 * paintState->st->textSkip),
+				.align = style::al_top,
+				.pausedEmoji = paused(),
+				.elisionLines = 2,
+			});
+		}
+
+		if (!paintState->badge.isEmpty()) {
+			p.setOpacity(1.);
+			const auto &st = *paintState->st;
+			const auto badgeW = std::max(
+				st.badgeHeight,
+				paintState->badge.maxWidth() + 2 * st.badgeSkip);
+			const auto x = std::min(
+				int(pill.right()) - badgeW / 2 + 2,
+				r.width() - badgeW - 4);
+			const auto y = std::max(1, int(pill.top()));
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			const auto badgeBg = paintState->badgeMuted
+				? QColor(idleFg.red(), idleFg.green(), idleFg.blue(), 95)
+				: (md3e ? pal.primary : accent);
+			p.setBrush(badgeBg);
+			const auto rad = st.badgeHeight / 2.;
+			p.drawRoundedRect(QRectF(x, y, badgeW, st.badgeHeight), rad, rad);
+
+			const auto luma = 0.299 * badgeBg.red()
+				+ 0.587 * badgeBg.green()
+				+ 0.114 * badgeBg.blue();
+			p.setPen(paintState->badgeMuted
+				? QColor(255, 255, 255)
+				: (luma > 155. ? QColor(20, 20, 24) : QColor(255, 255, 255)));
+			paintState->badge.draw(
+				p,
+				x + (badgeW - paintState->badge.maxWidth()) / 2,
+				y + (st.badgeHeight - st.badgeStyle.font->height) / 2,
+				r.width());
+		}
+
+		return base::EventFilterResult::Cancel;
+	});
 	if (id >= 0) {
 		if (locked) {
 			// Surface a locked folder's premium-gated status and what pressing
@@ -948,6 +1083,9 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 				? "99+"
 				: QString::number(count);
 			raw->setBadge(string, includeMuted && (count == muted));
+			paintState->badge.setText(paintState->st->badgeStyle, string);
+			paintState->badgeMuted = includeMuted && (count == muted);
+			raw->update();
 			if (!locked) {
 				raw->setAccessibleName(count
 					? tr::lng_filter_unread_chats(

@@ -840,11 +840,13 @@ void Notification::paintEvent(QPaintEvent *e) {
 	if (a_actionsOpacity.animating()) {
 		p.setOpacity(a_actionsOpacity.value(1.));
 		p.drawPixmapRight(st::notifyBorderWidth, buttonsTop, width(), _buttonsCache);
+		p.setOpacity(1.);
 	} else if (_actionsVisible) {
 		p.drawPixmapRight(st::notifyBorderWidth, buttonsTop, width(), _buttonsCache);
 	}
 
 	p.setClipRect(e->rect());
+	p.setBrush(Qt::NoBrush);
 	p.setPen(QPen(st::notifyBorder, 1.));
 	p.drawRoundedRect(QRectF(rect()).adjusted(.5, .5, -.5, -.5), 14., 14.);
 }

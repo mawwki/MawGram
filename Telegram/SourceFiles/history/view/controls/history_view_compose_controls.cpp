@@ -5136,7 +5136,7 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		- (_botMenu
 			? (st::historyBotMenuSkip + _botMenu->width())
 			: 0)
-		- ((_attachToggle && !_attachToggle->isHidden()) ? _attachToggle->width() : 0)
+		- (_replaceMedia ? _replaceMedia->width() : ((_attachToggle && !_attachToggle->isHidden()) ? _attachToggle->width() : 0))
 		- (_sendAs ? _sendAs->width() : 0)
 		- _st.padding.right()
 		- _send->width()
@@ -5191,8 +5191,8 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 	}
 	if (_replaceMedia) {
 		_replaceMedia->moveToLeft(left, buttonsTop);
-	}
-	if (_attachToggle && !_attachToggle->isHidden()) {
+		left += _replaceMedia->width();
+	} else if (_attachToggle && !_attachToggle->isHidden()) {
 		_attachToggle->moveToLeft(left, buttonsTop);
 		left += _attachToggle->width();
 	}
