@@ -2180,9 +2180,7 @@ void MainWidget::showNewSection(
 	const auto layerRect = parentWidget()->rect();
 	if (newThirdSection) {
 		saveInStack = false;
-	} else if (auto layer = (Maw::Glass::Enabled() && !isOneColumn())
-		? nullptr
-		: memento->createLayer(_controller, layerRect)) {
+	} else if (auto layer = memento->createLayer(_controller, layerRect)) {
 		if (params.activation != anim::activation::background) {
 			_controller->hideLayer(anim::type::instant);
 		}

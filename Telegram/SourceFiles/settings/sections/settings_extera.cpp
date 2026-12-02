@@ -1900,71 +1900,469 @@ void PartAppearance0(SectionBuilder &builder) {
 		});
 	});
 	builder.addSkip();
+	builder.addSubsectionTitle(rpl::single(u"Модули оформления"_q));
 	builder.card([&] {
-		builder.addButton({
-			.id = u"extera/maw_typing_anim"_q,
-			.title = rpl::single(u"Анимация при вводе текста"_q),
-			.icon = { &st::menuIconEdit },
-			.onClick = [=] {
-				if (controller) {
-					Maw::TypingAnim::ShowSettingsBox(controller);
+		struct FeatureCard {
+			QString title;
+			QString subtitle;
+			Fn<QString()> status;
+			Fn<bool()> active;
+			Fn<void()> onClick;
+		};
+		const auto cards = std::make_shared<std::vector<FeatureCard>>(
+			std::vector<FeatureCard>{
+				{
+					u"Боковая панель"_q,
+					u"Иконки и расположение"_q,
+					[] {
+						const auto pos = Maw::SideRail::NavPosition();
+						const auto n = int(Maw::SideRail::ActiveIds().size());
+						if (pos == 2 || n == 0) {
+							return u"Скрыто"_q;
+						}
+						return (pos == 1 ? u"Снизу · "_q : u"Сверху · "_q)
+							+ QString::number(n);
+					},
+					[] {
+						return Maw::SideRail::NavPosition() != 2
+							&& !Maw::SideRail::ActiveIds().isEmpty();
+					},
+					[=] {
+						if (controller) {
+							Maw::SideRail::ShowSettingsBox(controller);
+						}
+					},
+				},
+				{
+					u"Быстрые чаты"_q,
+					u"Нижняя панель чатов"_q,
+					[] {
+						if (!Maw::QuickChatsBar::Enabled()) {
+							return u"Выкл"_q;
+						}
+						const auto n = int(Maw::QuickChatsBar::PeerIds().size());
+						return n > 0
+							? u"Вкл · "_q + QString::number(n)
+							: u"Вкл"_q;
+					},
+					[] { return Maw::QuickChatsBar::Enabled(); },
+					[=] {
+						if (controller) {
+							Maw::QuickChatsBar::ShowSettingsBox(controller);
+						}
+					},
+				},
+				{
+					u"Видео-фон"_q,
+					u"Живое видео в чатах"_q,
+					[] {
+						return Maw::VideoBg::Enabled() ? u"Вкл"_q : u"Выкл"_q;
+					},
+					[] { return Maw::VideoBg::Enabled(); },
+					[=] {
+						if (controller) {
+							Maw::VideoBg::ShowSettingsBox(controller);
+						}
+					},
+				},
+				{
+					u"Анимация ввода"_q,
+					u"Эффекты печати и курсора"_q,
+					[] {
+						return Maw::TypingAnim::Enabled() ? u"Вкл"_q : u"Выкл"_q;
+					},
+					[] { return Maw::TypingAnim::Enabled(); },
+					[=] {
+						if (controller) {
+							Maw::TypingAnim::ShowSettingsBox(controller);
+						}
+					},
+				},
+				{
+					u"LiteGram"_q,
+					u"Убрать лишние кнопки"_q,
+					[] {
+						const auto count = int(Maw::LiteGram::HideWallet())
+							+ int(Maw::LiteGram::HideStars())
+							+ int(Maw::LiteGram::HideGifts())
+							+ int(Maw::LiteGram::HidePremium())
+							+ int(Maw::LiteGram::HideBusiness())
+							+ int(Maw::LiteGram::HideCalls())
+							+ int(Maw::LiteGram::HideContacts())
+							+ int(Maw::LiteGram::HideCreate())
+							+ int(Maw::LiteGram::HideEmojiBtn())
+							+ int(Maw::LiteGram::HideAttachBtn());
+						return count > 0
+							? u"Скрыто: "_q + QString::number(count)
+							: u"Выкл"_q;
+					},
+					[] {
+						return Maw::LiteGram::HideWallet()
+							|| Maw::LiteGram::HideStars()
+							|| Maw::LiteGram::HideGifts()
+							|| Maw::LiteGram::HidePremium()
+							|| Maw::LiteGram::HideBusiness()
+							|| Maw::LiteGram::HideCalls()
+							|| Maw::LiteGram::HideContacts()
+							|| Maw::LiteGram::HideCreate()
+							|| Maw::LiteGram::HideEmojiBtn()
+							|| Maw::LiteGram::HideAttachBtn();
+					},
+					[=] {
+						if (controller) {
+							Maw::LiteGram::ShowSettingsBox(controller);
+						}
+					},
+				},
+				{
+					u"Material Design 3"_q,
+					u"Иконки, шрифт и стиль"_q,
+					[] {
+						return Extera::Md3::Enabled() ? u"Вкл"_q : u"Выкл"_q;
+					},
+					[] { return Extera::Md3::Enabled(); },
+					[=] {
+						if (controller) {
+							Extera::Md3::ShowSettingsBox(controller);
+						}
+					},
+				},
+			});
+
+		builder.add([=](const WidgetContext &ctx) {
+			const auto count = int(cards->size());
+			const auto cardH = style::ConvertScale(124);
+			const auto gap = style::ConvertScale(10);
+			const auto hPad = style::ConvertScale(14);
+			const auto vPad = style::ConvertScale(10);
+			const auto colsFor = [=](int width) {
+				return (width >= style::ConvertScale(340)) ? 2 : 1;
+			};
+			const auto heightFor = [=](int width) {
+				const auto cols = colsFor(width);
+				const auto rows = (count + cols - 1) / cols;
+				return vPad * 2 + rows * cardH + std::max(0, rows - 1) * gap;
+			};
+
+			auto result = object_ptr<Ui::FixedHeightWidget>(
+				ctx.container,
+				heightFor(420));
+			const auto raw = result.data();
+			if (style::Md3Grouped()) {
+				raw->setProperty("md3GroupedRow", true);
+			}
+			raw->setCursor(style::cur_pointer);
+			raw->setMouseTracking(true);
+
+			const auto hoveredIndex = std::make_shared<int>(-1);
+			const auto cardRectAt = [=](int idx, int width) -> QRectF {
+				const auto cols = colsFor(width);
+				const auto col = idx % cols;
+				const auto row = idx / cols;
+				const auto availW = std::max(1, width - 2 * hPad - (cols - 1) * gap);
+				const auto cellW = qreal(availW) / cols;
+				return QRectF(
+					hPad + col * (cellW + gap),
+					vPad + row * (cardH + gap),
+					cellW,
+					cardH);
+			};
+
+			raw->widthValue(
+			) | rpl::on_next([=](int width) {
+				if (width > 0) {
+					const auto target = heightFor(width);
+					if (raw->height() != target) {
+						raw->resize(width, target);
+					}
 				}
-			},
-			.keywords = { u"typing"_q, u"animation"_q, u"анимация"_q, u"ввод"_q, u"курсор"_q },
-		});
-		builder.addButton({
-			.id = u"extera/maw_video_bg"_q,
-			.title = rpl::single(u"Видео на фон чатов"_q),
-			.icon = { &st::menuIconPalette },
-			.onClick = [=] {
-				if (controller) {
-					Maw::VideoBg::ShowSettingsBox(controller);
+			}, raw->lifetime());
+
+			raw->paintRequest() | rpl::on_next([=] {
+				auto p = QPainter(raw);
+				auto hq = PainterHighQualityEnabler(p);
+				if (style::Md3Grouped()) {
+					Ui::PaintGroupedRow(p, raw, st::windowBg->c, false);
 				}
-			},
-			.keywords = { u"video"_q, u"wallpaper"_q, u"background"_q, u"видео"_q, u"фон"_q },
-		});
-		builder.addButton({
-			.id = u"extera/maw_quick_chats_bar"_q,
-			.title = rpl::single(u"Нижняя панель быстрых чатов"_q),
-			.icon = { &st::menuIconPin },
-			.onClick = [=] {
-				if (controller) {
-					Maw::QuickChatsBar::ShowSettingsBox(controller);
+				const auto accent = Maw::Glass::AccentColor();
+				const auto bg = st::windowBg->c;
+				const auto bgOver = st::windowBgOver->c;
+				const auto fg = st::windowFg->c;
+				const auto subFg = st::windowSubTextFg->c;
+				const auto dark = (bg.lightnessF() < 0.5);
+
+				for (auto i = 0; i < count; ++i) {
+					const auto &card = (*cards)[i];
+					const auto rect = cardRectAt(i, raw->width());
+					const auto isHover = (*hoveredIndex == i);
+					const auto isActive = card.active();
+
+					// Card container
+					auto cardBg = Maw::Glass::BlendColors(
+						bgOver,
+						accent,
+						isHover ? 0.16 : (isActive ? 0.08 : 0.0));
+					if (dark) {
+						cardBg = cardBg.lighter(isHover ? 114 : 106);
+					}
+					p.setPen(isHover
+						? QPen(QColor(accent.red(), accent.green(), accent.blue(), 140), 1.2)
+						: QPen(QColor(fg.red(), fg.green(), fg.blue(), dark ? 22 : 18), 1.0));
+					p.setBrush(cardBg);
+					p.drawRoundedRect(rect, 15., 15.);
+
+					// Visual preview canvas (top 64px)
+					const auto prev = QRectF(
+						rect.x() + 8.,
+						rect.y() + 8.,
+						rect.width() - 16.,
+						62.);
+					QPainterPath prevClip;
+					prevClip.addRoundedRect(prev, 10., 10.);
+					p.save();
+					p.setClipPath(prevClip);
+					auto canvasBg = dark
+						? QColor(18, 18, 24, 210)
+						: QColor(232, 234, 242, 220);
+					p.setPen(Qt::NoPen);
+					p.setBrush(canvasBg);
+					p.drawRect(prev);
+
+					const auto mutedBar = QColor(fg.red(), fg.green(), fg.blue(), 46);
+					const auto softAccent = QColor(accent.red(), accent.green(), accent.blue(), 90);
+					const auto brightAccent = Maw::Glass::BlendColors(
+						accent,
+						QColor(255, 255, 255),
+						dark ? 0.28 : 0.0);
+
+					if (i == 0) {
+						// Side Rail mini-preview
+						const auto rail = QRectF(prev.x() + 6., prev.y() + 5., 18., prev.height() - 10.);
+						p.setBrush(QColor(fg.red(), fg.green(), fg.blue(), 22));
+						p.drawRoundedRect(rail, 6., 6.);
+						p.setBrush(softAccent);
+						p.drawRoundedRect(QRectF(rail.x() + 3., rail.y() + 4., 12., 12.), 4., 4.);
+						p.setBrush(brightAccent);
+						p.drawRoundedRect(QRectF(rail.x() + 6., rail.y() + 7., 6., 6.), 2., 2.);
+						p.setBrush(mutedBar);
+						p.drawRoundedRect(QRectF(rail.x() + 4., rail.y() + 20., 10., 10.), 3.5, 3.5);
+						p.drawRoundedRect(QRectF(rail.x() + 4., rail.y() + 34., 10., 10.), 3.5, 3.5);
+						// Chat rows on the right
+						const auto listX = rail.right() + 7.;
+						const auto listW = prev.right() - listX - 8.;
+						for (auto r = 0; r < 2; ++r) {
+							const auto ry = prev.y() + 11. + r * 23.;
+							p.setBrush(r == 0 ? softAccent : mutedBar);
+							p.drawEllipse(QRectF(listX, ry, 14., 14.));
+							p.setBrush(mutedBar);
+							p.drawRoundedRect(QRectF(listX + 19., ry + 2., listW * (r == 0 ? 0.65 : 0.5), 4.5), 2., 2.);
+							p.drawRoundedRect(QRectF(listX + 19., ry + 9., listW * 0.4, 3.5), 1.8, 1.8);
+						}
+					} else if (i == 1) {
+						// Quick Chats Bottom Bar mini-preview
+						p.setBrush(mutedBar);
+						p.drawRoundedRect(QRectF(prev.x() + 10., prev.y() + 8., prev.width() * 0.42, 10.), 5., 5.);
+						p.setBrush(softAccent);
+						p.drawRoundedRect(QRectF(prev.right() - prev.width() * 0.38 - 10., prev.y() + 19., prev.width() * 0.38, 10.), 5., 5.);
+						// Bottom floating pill with 4 avatars
+						const auto barW = std::min(prev.width() - 24., 108.);
+						const auto bar = QRectF(
+							prev.center().x() - barW / 2.,
+							prev.bottom() - 23.,
+							barW,
+							18.);
+						p.setBrush(QColor(fg.red(), fg.green(), fg.blue(), 28));
+						p.drawRoundedRect(bar, 9., 9.);
+						for (auto a = 0; a < 4; ++a) {
+							const auto ax = bar.x() + 11. + a * ((barW - 22.) / 3.);
+							p.setBrush(a == 1 ? brightAccent : mutedBar);
+							p.drawEllipse(QPointF(ax, bar.center().y()), 5.5, 5.5);
+						}
+					} else if (i == 2) {
+						// Video Background mini-preview
+						QLinearGradient g(prev.topLeft(), prev.bottomRight());
+						g.setColorAt(0., Maw::Glass::BlendColors(QColor(36, 30, 56), accent, 0.45));
+						g.setColorAt(1., Maw::Glass::BlendColors(QColor(24, 36, 52), accent, 0.25));
+						p.setBrush(g);
+						p.drawRect(prev);
+						// Play circle
+						const auto c = prev.center();
+						p.setBrush(QColor(255, 255, 255, 55));
+						p.drawEllipse(c, 15., 15.);
+						QPainterPath tri;
+						tri.moveTo(c.x() - 4., c.y() - 6.);
+						tri.lineTo(c.x() + 7., c.y());
+						tri.lineTo(c.x() - 4., c.y() + 6.);
+						tri.closeSubpath();
+						p.setBrush(QColor(255, 255, 255, 235));
+						p.drawPath(tri);
+						// Mini chat bubbles on edges
+						p.setBrush(QColor(255, 255, 255, 45));
+						p.drawRoundedRect(QRectF(prev.x() + 8., prev.y() + 8., 34., 9.), 4.5, 4.5);
+						p.drawRoundedRect(QRectF(prev.right() - 42., prev.bottom() - 17., 34., 9.), 4.5, 4.5);
+					} else if (i == 3) {
+						// Typing Animation mini-preview
+						const auto field = QRectF(
+							prev.x() + 12.,
+							prev.center().y() - 12.,
+							prev.width() - 24.,
+							24.);
+						p.setBrush(QColor(fg.red(), fg.green(), fg.blue(), 24));
+						p.drawRoundedRect(field, 12., 12.);
+						p.setBrush(mutedBar);
+						p.drawRoundedRect(QRectF(field.x() + 10., field.center().y() - 2.5, field.width() * 0.45, 5.), 2.5, 2.5);
+						const auto cx = field.x() + 10. + field.width() * 0.45 + 5.;
+						p.setBrush(brightAccent);
+						p.drawRoundedRect(QRectF(cx, field.y() + 5., 2.5, 14.), 1.2, 1.2);
+						// Sparkle particles around caret
+						const std::array<QPointF, 5> sparks = {
+							QPointF(cx + 8., field.y() + 3.),
+							QPointF(cx + 15., field.y() + 10.),
+							QPointF(cx + 10., field.bottom() - 3.),
+							QPointF(cx - 5., field.y() - 4.),
+							QPointF(cx + 21., field.y() + 5.),
+						};
+						for (auto s = 0; s < 5; ++s) {
+							auto sc = brightAccent;
+							sc.setAlpha(220 - s * 32);
+							p.setBrush(sc);
+							const auto sr = (s % 2 == 0) ? 2.4 : 1.7;
+							p.drawEllipse(sparks[s], sr, sr);
+						}
+					} else if (i == 4) {
+						// LiteGram (clean UI) mini-preview
+						const auto cy = prev.center().y();
+						const auto cx = prev.center().x();
+						for (auto k = -1; k <= 1; ++k) {
+							const auto bx = cx + k * 28.;
+							const auto kept = (k == 1);
+							p.setPen(Qt::NoPen);
+							p.setBrush(kept ? softAccent : QColor(fg.red(), fg.green(), fg.blue(), 26));
+							p.drawEllipse(QPointF(bx, cy), 11., 11.);
+							if (kept) {
+								p.setPen(QPen(brightAccent, 2., Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+								p.drawLine(QPointF(bx - 4., cy), QPointF(bx - 1., cy + 3.5));
+								p.drawLine(QPointF(bx - 1., cy + 3.5), QPointF(bx + 5., cy - 3.5));
+							} else {
+								p.setPen(QPen(QColor(subFg.red(), subFg.green(), subFg.blue(), 160), 1.8, Qt::SolidLine, Qt::RoundCap));
+								p.drawLine(QPointF(bx - 6., cy - 6.), QPointF(bx + 6., cy + 6.));
+							}
+						}
+					} else {
+						// Material Design 3 mini-preview
+						const auto sw = QRectF(prev.x() + 12., prev.center().y() - 10., 36., 20.);
+						p.setBrush(brightAccent);
+						p.drawRoundedRect(sw, 10., 10.);
+						p.setBrush(QColor(255, 255, 255));
+						p.drawEllipse(QPointF(sw.right() - 10., sw.center().y()), 7., 7.);
+						// Stacked MD3 cards on right
+						const auto rx = sw.right() + 10.;
+						const auto rw = prev.right() - rx - 10.;
+						p.setBrush(QColor(fg.red(), fg.green(), fg.blue(), 28));
+						p.drawRoundedRect(QRectF(rx, prev.y() + 11., rw, 17.), 7., 7.);
+						p.setBrush(softAccent);
+						p.drawRoundedRect(QRectF(rx, prev.y() + 33., rw, 17.), 7., 7.);
+					}
+					p.restore();
+
+					// Title + Status badge row
+					const auto textY = prev.bottom() + 6.;
+					const auto statusText = card.status();
+					QFont statusFont = p.font();
+					statusFont.setPixelSize(10);
+					statusFont.setBold(true);
+					p.setFont(statusFont);
+					const auto statusW = std::min(
+						int(rect.width() * 0.45),
+						QFontMetrics(statusFont).horizontalAdvance(statusText) + 12);
+					const auto badgeRect = QRectF(
+						rect.right() - 10. - statusW,
+						textY + 1.,
+						statusW,
+						17.);
+					p.setPen(Qt::NoPen);
+					p.setBrush(isActive
+						? QColor(accent.red(), accent.green(), accent.blue(), dark ? 75 : 50)
+						: QColor(fg.red(), fg.green(), fg.blue(), 22));
+					p.drawRoundedRect(badgeRect, 8.5, 8.5);
+					p.setPen(isActive ? brightAccent : subFg);
+					p.drawText(badgeRect, Qt::AlignCenter, statusText);
+
+					QFont titleFont = p.font();
+					titleFont.setPixelSize(13);
+					titleFont.setBold(true);
+					p.setFont(titleFont);
+					p.setPen(fg);
+					const auto titleMaxW = std::max(20., badgeRect.left() - (rect.x() + 10.) - 6.);
+					p.drawText(
+						QRectF(rect.x() + 10., textY, titleMaxW, 19.),
+						Qt::AlignLeft | Qt::AlignVCenter,
+						QFontMetrics(titleFont).elidedText(card.title, Qt::ElideRight, int(titleMaxW)));
+
+					QFont subFont = p.font();
+					subFont.setPixelSize(11);
+					subFont.setBold(false);
+					p.setFont(subFont);
+					p.setPen(subFg);
+					const auto subW = rect.width() - 20.;
+					p.drawText(
+						QRectF(rect.x() + 10., textY + 20., subW, 16.),
+						Qt::AlignLeft | Qt::AlignVCenter,
+						QFontMetrics(subFont).elidedText(card.subtitle, Qt::ElideRight, int(subW)));
 				}
-			},
-			.keywords = { u"bottom"_q, u"bar"_q, u"quick"_q, u"панель"_q, u"быстрый"_q, u"чаты"_q },
-		});
-		builder.addButton({
-			.id = u"extera/maw_litegram"_q,
-			.title = rpl::single(u"LiteGram — убрать лишние кнопки"_q),
-			.icon = { &st::menuIconClear },
-			.onClick = [=] {
-				if (controller) {
-					Maw::LiteGram::ShowSettingsBox(controller);
+			}, raw->lifetime());
+
+			base::install_event_filter(raw, [=](not_null<QEvent*> e) {
+				if (e->type() == QEvent::MouseMove) {
+					const auto pos = static_cast<QMouseEvent*>(e.get())->pos();
+					auto next = -1;
+					for (auto i = 0; i < count; ++i) {
+						if (cardRectAt(i, raw->width()).contains(pos)) {
+							next = i;
+							break;
+						}
+					}
+					if (*hoveredIndex != next) {
+						*hoveredIndex = next;
+						raw->update();
+					}
+				} else if (e->type() == QEvent::Leave) {
+					if (*hoveredIndex != -1) {
+						*hoveredIndex = -1;
+						raw->update();
+					}
+				} else if (e->type() == QEvent::MouseButtonRelease) {
+					const auto pos = static_cast<QMouseEvent*>(e.get())->pos();
+					for (auto i = 0; i < count; ++i) {
+						if (cardRectAt(i, raw->width()).contains(pos)) {
+							(*cards)[i].onClick();
+							return base::EventFilterResult::Cancel;
+						}
+					}
 				}
-			},
-			.keywords = { u"litegram"_q, u"hide"_q, u"money"_q, u"wallet"_q, u"деньги"_q, u"кнопки"_q, u"скрыть"_q },
-		});
-		builder.addButton({
-			.id = u"extera/maw_side_rail"_q,
-			.title = rpl::single(u"Боковая панель (элементы и расположение)"_q),
-			.icon = { &st::menuIconChats },
-			.onClick = [=] {
-				if (controller) {
-					Maw::SideRail::ShowSettingsBox(controller);
-				}
-			},
-			.keywords = { u"sidebar"_q, u"rail"_q, u"panel"_q, u"боковая"_q, u"панель"_q, u"папки"_q },
-		});
-	});
-	builder.addSkip();
-	builder.card([&] {
-		builder.addButton({
-			.id = u"extera/md3"_q,
-			.title = tr::lng_exd_md3_title(),
-			.icon = { &st::exteraIconAppearance },
-			.onClick = [=] { Extera::Md3::ShowSettingsBox(controller); },
-			.keywords = { u"material"_q, u"md3"_q, u"design"_q },
+				return base::EventFilterResult::Continue;
+			});
+
+			Config().changes() | rpl::on_next([=] {
+				raw->update();
+			}, raw->lifetime());
+
+			return SectionBuilder::WidgetToAdd{
+				.widget = std::move(result),
+			};
+		}, [] {
+			return SearchEntry{
+				.id = u"extera/maw_visual_modules"_q,
+				.title = u"Модули оформления (боковая панель, видео-фон, быстрые чаты, анимация ввода, LiteGram, MD3)"_q,
+				.keywords = {
+					u"sidebar"_q, u"rail"_q, u"боковая"_q, u"панель"_q,
+					u"video"_q, u"видео"_q, u"фон"_q,
+					u"typing"_q, u"анимация"_q, u"ввод"_q,
+					u"quick"_q, u"быстрые"_q,
+					u"litegram"_q, u"скрыть"_q,
+					u"material"_q, u"md3"_q,
+				},
+			};
 		});
 	});
 	if (controller
@@ -1973,9 +2371,9 @@ void PartAppearance0(SectionBuilder &builder) {
 			Extera::Md3::ShowSettingsBox(controller);
 		});
 	}
-	AddAbout(builder, tr::lng_exd_md3_about());
 
 	builder.addSkip();
+	builder.addSubsectionTitle(rpl::single(u"Прокрутка"_q));
 	builder.card([&] {
 		AddToggle(
 			builder,
@@ -1996,6 +2394,7 @@ void PartAppearance0(SectionBuilder &builder) {
 	});
 
 	builder.addSkip();
+	builder.addSubsectionTitle(rpl::single(u"Скругление аватаров"_q));
 	builder.card([&] {
 		auto corners = std::vector<int>();
 		for (auto i = 0; i <= 28; ++i) {

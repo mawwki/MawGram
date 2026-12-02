@@ -1207,6 +1207,16 @@ void BuildSettingsContent(
 		});
 
 		// Visual Accent Color Swatches
+		Ui::AddSubsectionTitle(
+			content,
+			rpl::combine(
+				tr::lng_maw_glass_accent(),
+				rpl::single(Extera::String(u"maw_accent_color"_q))
+					| rpl::then(Extera::Config::Instance().stringChanges(u"maw_accent_color"_q))
+			) | rpl::map([](QString t, QString hex) {
+				const auto shown = hex.isEmpty() ? u"#9B72CF"_q : hex.toUpper();
+				return t + u" · "_q + shown;
+			}));
 		const auto swatchStrip = content->add(
 			object_ptr<Ui::RpWidget>(content),
 			st::boxRowPadding);
@@ -1293,50 +1303,11 @@ void BuildSettingsContent(
 			return base::EventFilterResult::Continue;
 		});
 
-		addToggle(tr::lng_maw_glass_enable(), u"maw_glass"_q);
 		addToggle(tr::lng_maw_glass_frameless(), u"maw_frameless"_q);
 		addToggle(tr::lng_maw_glass_unified_bg(), u"maw_glass_unified_bg"_q);
 		addToggle(tr::lng_maw_glass_border(), u"maw_glass_border"_q);
 
 		Ui::AddDividerText(content, tr::lng_maw_glass_about());
-
-		// Accent color presets
-		Ui::AddSubsectionTitle(content, tr::lng_maw_glass_accent());
-		const auto accentButton = content->add(object_ptr<Ui::SettingsButton>(
-			content,
-			tr::lng_maw_glass_accent(),
-			st::settingsButtonNoIcon));
-		accentButton->setClickedCallback([=] {
-			const auto &presets = AccentPresets();
-			auto options = std::vector<QString>();
-			auto current = 0;
-			const auto currentHex = Extera::String(u"maw_accent_color"_q).toUpper();
-			for (auto i = 0; i < int(presets.size()); ++i) {
-				options.push_back(presets[i].name + u" ("_q + presets[i].hex + u")"_q);
-				if (presets[i].hex.toUpper() == currentHex) {
-					current = i;
-				}
-			}
-			if (!controller) return;
-			controller->show(Box([=](not_null<Ui::GenericBox*> choice) {
-				SingleChoiceBox(choice, {
-					.title = tr::lng_maw_glass_accent(),
-					.options = options,
-					.initialSelection = current,
-					.callback = [=](int chosen) {
-						if (chosen >= 0 && chosen < int(presets.size())) {
-							Extera::Config::Instance().setString(
-								u"maw_accent_color"_q,
-								presets[chosen].hex);
-							SyncMd3Palette();
-							InvalidateCache();
-							preview->update();
-							RepaintAllWindows();
-						}
-					},
-				});
-			}));
-		});
 
 		const auto addSlider = [&](
 				rpl::producer<QString> title,
@@ -1436,71 +1407,6 @@ void BuildSettingsContent(
 			shapeStrip->update();
 			RepaintAllWindows();
 		}, shapeStrip->lifetime());
-
-		Ui::AddSubsectionTitle(content, tr::lng_maw_sounds_title());
-		const auto addSoundPicker = [&](rpl::producer<QString> title, const QString &key) {
-			const auto labelText = [=] {
-				const auto path = Extera::String(key);
-				return path.isEmpty()
-					? tr::lng_maw_sound_default(tr::now)
-					: QFileInfo(path).fileName();
-			};
-			const auto status = std::make_shared<rpl::event_stream<QString>>();
-			const auto btn = content->add(object_ptr<Ui::SettingsButton>(
-				content,
-				std::move(title),
-				st::settingsButtonNoIcon));
-			const auto rightLabel = Ui::CreateChild<Ui::FlatLabel>(
-				btn,
-				status->events_starting_with(labelText()),
-				st::defaultFlatLabel);
-			rightLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
-			btn->sizeValue() | rpl::on_next([=](QSize sz) {
-				rightLabel->resizeToWidth(std::max(80, sz.width() / 2));
-				rightLabel->moveToRight(
-					st::settingsButtonNoIcon.padding.right(),
-					(sz.height() - rightLabel->height()) / 2,
-					sz.width());
-			}, rightLabel->lifetime());
-
-			const auto resetBtn = content->add(object_ptr<Ui::SettingsButton>(
-				content,
-				tr::lng_maw_sound_reset(),
-				st::settingsButtonNoIcon));
-			const auto syncReset = [=] {
-				resetBtn->setVisible(!Extera::String(key).isEmpty());
-			};
-			syncReset();
-
-			btn->setClickedCallback([=] {
-				FileDialog::GetOpenPath(
-					content.get(),
-					tr::lng_maw_sounds_title(tr::now),
-					u"Audio (*.mp3 *.wav *.ogg *.flac *.m4a);;All files (*.*)"_q,
-					[=](FileDialog::OpenResult &&result) {
-						if (!result.paths.isEmpty()) {
-							Extera::Config::Instance().setString(key, result.paths.front());
-							status->fire(labelText());
-							syncReset();
-						}
-					});
-			});
-			resetBtn->setClickedCallback([=] {
-				Extera::Config::Instance().setString(key, QString());
-				status->fire(labelText());
-				syncReset();
-			});
-		};
-		addSoundPicker(tr::lng_maw_notify_sound(), u"notify_sound"_q);
-		addSoundPicker(tr::lng_maw_ringtone_sound(), u"ringtone_sound"_q);
-
-		const auto md3Btn = content->add(object_ptr<Ui::SettingsButton>(
-			content,
-			tr::lng_exd_md3_title(),
-			st::settingsButtonNoIcon));
-		md3Btn->setClickedCallback([=] {
-			if (controller) Extera::Md3::ShowSettingsBox(controller);
-		});
 
 	}
 

@@ -1081,6 +1081,45 @@ void BuildGlobalNotificationsSection(SectionBuilder &builder) {
 			return !path.isEmpty();
 		}),
 	});
+	const auto customRingtone = rpl::merge(
+		rpl::single(Extera::String(u"ringtone_sound"_q)),
+		Extera::Config::Instance().stringChanges(u"ringtone_sound"_q));
+	builder.addButton({
+		.id = u"notifications/maw_ringtone"_q,
+		.title = tr::lng_maw_ringtone_sound(),
+		.icon = { &st::menuIconFile },
+		.label = rpl::duplicate(customRingtone) | rpl::map([](QString path) {
+			return path.isEmpty()
+				? tr::lng_maw_sound_default(tr::now)
+				: QFileInfo(path).fileName();
+		}),
+		.onClick = [] {
+			FileDialog::GetOpenPath(
+				QPointer<QWidget>(),
+				tr::lng_maw_ringtone_sound(tr::now),
+				u"Audio (*.mp3 *.ogg *.wav *.m4a *.flac *.opus)"_q,
+				[](FileDialog::OpenResult &&result) {
+					if (result.paths.isEmpty()) {
+						return;
+					}
+					Extera::Config::Instance().setString(
+						u"ringtone_sound"_q,
+						result.paths.front());
+				});
+		},
+		.keywords = { u"ringtone"_q, u"call"_q, u"sound"_q, u"рингтон"_q },
+	});
+	builder.addButton({
+		.id = u"notifications/maw_ringtone_reset"_q,
+		.title = tr::lng_maw_sound_reset(),
+		.icon = { &st::menuIconRestore },
+		.onClick = [] {
+			Extera::Config::Instance().setString(u"ringtone_sound"_q, QString());
+		},
+		.shown = rpl::duplicate(customRingtone) | rpl::map([](QString path) {
+			return !path.isEmpty();
+		}),
+	});
 	const auto noDelay = builder.addButton({
 		.id = u"notifications/exd_no_delay"_q,
 		.title = tr::lng_extera_disable_notify_delay(),
