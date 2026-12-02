@@ -5,6 +5,7 @@
 #include "data/data_folder.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "extera/extera_ai_chat.h"
 #include "extera/extera_config.h"
 #include "extera/extera_plugins_ui.h"
 #include "extera/maw_glass.h"
@@ -81,6 +82,7 @@ const std::vector<ItemDef> &AllItems() {
 		{ u"search"_q, u"Поиск"_q, &st::menuIconSearch },
 		{ u"archive"_q, u"Архив"_q, &st::menuIconArchive },
 		{ u"plugins"_q, u"Плагины"_q, &st::exteraIconPlugins },
+		{ u"ai"_q, u"Чат с ИИ"_q, &st::exdMenuIconAi },
 		{ u"night"_q, u"Ночной режим"_q, &st::menuIconNightMode },
 	};
 	return items;
@@ -153,6 +155,8 @@ void TriggerItem(
 		}
 	} else if (id == u"plugins"_q) {
 		Extera::Plugins::ShowPluginsWindow(controller);
+	} else if (id == u"ai"_q) {
+		Extera::ShowAiChat(controller);
 	} else if (id == u"night"_q) {
 		Window::Theme::ToggleNightMode();
 	}

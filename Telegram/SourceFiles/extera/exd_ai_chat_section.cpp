@@ -1,7 +1,9 @@
 #include "extera/exd_ai_chat_section.h"
 
 #include "extera/extera_ai_chat.h"
+#include "extera/maw_glass.h"
 #include <QtCore/QLocale>
+#include <QtCore/QRegularExpression>
 #include "base/unixtime.h"
 #include "lang/lang_keys.h"
 #include "settings/sections/settings_extera.h"
@@ -92,6 +94,172 @@ private:
 
 };
 
+[[nodiscard]] TextWithEntities ParseAiMarkdown(const QString &raw) {
+	auto src = raw;
+	// Hide internal tool blocks from visible chat bubble
+	static const auto kHiddenBlock = QRegularExpression(
+		u"```(?:mawconfig|mawaction)\\s*[\\s\\S]*?```\\s*"_q,
+		QRegularExpression::CaseInsensitiveOption);
+	src.remove(kHiddenBlock);
+	src = src.trimmed();
+	if (src.isEmpty()) {
+		src = raw.trimmed();
+	}
+
+	auto result = TextWithEntities();
+	const auto appendInline = [&](const QString &line) {
+		auto i = 0;
+		const auto len = int(line.size());
+		while (i < len) {
+			// Inline code `...`
+			if (line[i] == '`') {
+				const auto end = line.indexOf('`', i + 1);
+				if (end > i + 1) {
+					const auto offset = int(result.text.size());
+					const auto inner = line.mid(i + 1, end - i - 1);
+					result.text += inner;
+					result.entities.push_back(EntityInText(
+						EntityType::Code,
+						offset,
+						int(inner.size())));
+					i = end + 1;
+					continue;
+				}
+			}
+			// Bold **...**
+			if (i + 1 < len && line[i] == '*' && line[i + 1] == '*') {
+				const auto end = line.indexOf(u"**"_q, i + 2);
+				if (end > i + 2) {
+					const auto offset = int(result.text.size());
+					const auto inner = line.mid(i + 2, end - i - 2);
+					result.text += inner;
+					result.entities.push_back(EntityInText(
+						EntityType::Bold,
+						offset,
+						int(inner.size())));
+					i = end + 2;
+					continue;
+				}
+			}
+			// Markdown link [label](https://...)
+			if (line[i] == '[') {
+				const auto closeBracket = line.indexOf(']', i + 1);
+				if (closeBracket > i + 1
+					&& closeBracket + 1 < len
+					&& line[closeBracket + 1] == '(') {
+					const auto closeParen = line.indexOf(')', closeBracket + 2);
+					if (closeParen > closeBracket + 2) {
+						const auto url = line.mid(closeBracket + 2, closeParen - closeBracket - 2).trimmed();
+						if (url.startsWith(u"http://"_q) || url.startsWith(u"https://"_q)) {
+							const auto offset = int(result.text.size());
+							const auto label = line.mid(i + 1, closeBracket - i - 1);
+							result.text += label;
+							result.entities.push_back(EntityInText(
+								EntityType::CustomUrl,
+								offset,
+								int(label.size()),
+								url));
+							i = closeParen + 1;
+							continue;
+						}
+					}
+				}
+			}
+			// Italic *...* (not followed by space)
+			if (line[i] == '*' && i + 1 < len && !line[i + 1].isSpace()) {
+				const auto end = line.indexOf('*', i + 1);
+				if (end > i + 1 && !line[end - 1].isSpace()) {
+					const auto offset = int(result.text.size());
+					const auto inner = line.mid(i + 1, end - i - 1);
+					result.text += inner;
+					result.entities.push_back(EntityInText(
+						EntityType::Italic,
+						offset,
+						int(inner.size())));
+					i = end + 1;
+					continue;
+				}
+			}
+			result.text += line[i++];
+		}
+	};
+
+	const auto lines = src.split('\n');
+	auto inCodeBlock = false;
+	auto codeLang = QString();
+	auto codeBuf = QString();
+	for (auto idx = 0; idx < int(lines.size()); ++idx) {
+		const auto &rawLine = lines[idx];
+		const auto trimmed = rawLine.trimmed();
+		if (trimmed.startsWith(u"```"_q)) {
+			if (!inCodeBlock) {
+				inCodeBlock = true;
+				codeLang = trimmed.mid(3).trimmed();
+				codeBuf.clear();
+			} else {
+				inCodeBlock = false;
+				if (!result.text.isEmpty() && !result.text.endsWith('\n')) {
+					result.text += '\n';
+				}
+				const auto offset = int(result.text.size());
+				const auto body = codeBuf.endsWith('\n')
+					? codeBuf.left(codeBuf.size() - 1)
+					: codeBuf;
+				result.text += body;
+				result.entities.push_back(EntityInText(
+					EntityType::Pre,
+					offset,
+					int(body.size()),
+					codeLang));
+				if (idx + 1 < int(lines.size())) {
+					result.text += '\n';
+				}
+			}
+			continue;
+		}
+		if (inCodeBlock) {
+			codeBuf += rawLine + '\n';
+			continue;
+		}
+		if (idx > 0 && !result.text.isEmpty() && !result.text.endsWith('\n')) {
+			result.text += '\n';
+		}
+		// Headings (#, ##, ###)
+		static const auto kHeading = QRegularExpression(u"^#{1,4}\\s+(.+)$"_q);
+		if (const auto hm = kHeading.match(trimmed); hm.hasMatch()) {
+			const auto offset = int(result.text.size());
+			appendInline(hm.captured(1));
+			result.entities.push_back(EntityInText(
+				EntityType::Bold,
+				offset,
+				int(result.text.size()) - offset));
+			continue;
+		}
+		// Unordered list (- item or * item)
+		if ((trimmed.startsWith(u"- "_q) || trimmed.startsWith(u"* "_q))
+			&& trimmed.size() > 2) {
+			result.text += QString::fromUtf8("• ");
+			appendInline(trimmed.mid(2));
+			continue;
+		}
+		appendInline(rawLine);
+	}
+	if (inCodeBlock && !codeBuf.isEmpty()) {
+		if (!result.text.isEmpty() && !result.text.endsWith('\n')) {
+			result.text += '\n';
+		}
+		const auto offset = int(result.text.size());
+		result.text += codeBuf.trimmed();
+		result.entities.push_back(EntityInText(
+			EntityType::Pre,
+			offset,
+			int(result.text.size()) - offset,
+			codeLang));
+	}
+	TextUtilities::ParseEntities(result, TextParseLinks);
+	return result;
+}
+
 Bubble::Bubble(
 	QWidget *parent,
 	Extera::AiChatMessage message,
@@ -100,9 +268,9 @@ Bubble::Bubble(
 , _message(std::move(message))
 , _typing(typing) {
 	setMouseTracking(true);
-	auto text = TextUtilities::ParseEntities(
-		_message.text,
-		TextParseLinks | TextParseMarkdown);
+	auto text = _message.user
+		? TextUtilities::ParseEntities(_message.text, TextParseLinks)
+		: ParseAiMarkdown(_message.text);
 	_text.setMarkedText(
 		st::messageTextStyle,
 		text,
@@ -415,6 +583,7 @@ private:
 	Ui::IconButton *_exdClear = nullptr;
 	Ui::IconButton *_exdBack = nullptr;
 	Ui::IconButton *_exdSettings = nullptr;
+	Ui::RippleButton *_modelButton = nullptr;
 	base::unique_qptr<Ui::PopupMenu> _menu;
 	Ui::Text::String _title;
 	Ui::Text::String _beta;
@@ -454,13 +623,18 @@ AiChatWidget::AiChatWidget(
 	});
 	_title.setText(st::semiboldTextStyle, tr::lng_extera_ai_chat(tr::now));
 	_list = _scroll->setOwnedWidget(object_ptr<Ui::VerticalLayout>(this));
+	Extera::RefreshOpenCodeModels();
 	setupTopBar();
 	setupComposer();
 	refresh();
 	Extera::AiChatUpdates(
 	) | rpl::on_next([=] {
 		refresh();
+		updateControlsGeometry();
 		_topBar->update();
+		if (_modelButton) {
+			_modelButton->update();
+		}
 	}, lifetime());
 }
 
@@ -475,7 +649,16 @@ void AiChatWidget::setupTopBar() {
 			const auto radius = float64(st::exdTopBarPlaqueRadius);
 			auto path = QPainterPath();
 			path.addRoundedRect(plaque, radius, radius);
-			p.fillPath(path, st::topBarBg);
+			p.save();
+			p.setClipPath(path);
+			if (Maw::Glass::Enabled()) {
+				auto glassBg = st::topBarBg->c;
+				glassBg.setAlpha(180);
+				p.fillPath(path, glassBg);
+			} else {
+				p.fillPath(path, st::topBarBg);
+			}
+			p.restore();
 			const auto textLeft = (_exdBack && !_exdBack->isHidden())
 				? (_exdBack->x() + _exdBack->width())
 				: (int(plaque.x()) + st::exdAiTitleLeft);
@@ -484,23 +667,8 @@ void AiChatWidget::setupTopBar() {
 				+ (int(plaque.height()) - font->height) / 2;
 			p.setPen(st::windowBoldFg);
 			p.setFont(font);
-			const auto title = tr::lng_extera_ai_chat(tr::now);
+			const auto title = u"MawGram AI"_q;
 			p.drawText(textLeft, nameTop + font->ascent, title);
-			const auto &chipFont = st::exdAiChipFont;
-			const auto chipPadding = style::ConvertScale(6);
-			const auto chipText = tr::lng_exd_beta(tr::now);
-			const auto chip = QRect(
-				textLeft + font->width(title) + style::ConvertScale(8),
-				nameTop + (font->height - chipFont->height - 4) / 2,
-				chipFont->width(chipText) + chipPadding * 2,
-				chipFont->height + 4);
-			p.setPen(Qt::NoPen);
-			p.setBrush(st::windowBgActive);
-			const auto r = style::ConvertScale(6);
-			p.drawRoundedRect(chip, r, r);
-			p.setPen(st::windowBg);
-			p.setFont(chipFont);
-			p.drawText(chip, Qt::AlignCenter, chipText);
 			return;
 		} else {
 			p.fillRect(clip, st::topBarBg);
@@ -600,9 +768,34 @@ void AiChatWidget::setupTopBar() {
 		_exdSettings->setClickedCallback([=] {
 			controller()->showSettings(Settings::ExteraAiChatId());
 		});
+		_modelButton = Ui::CreateChild<Ui::RippleButton>(
+			_topBar.data(),
+			st::defaultRippleAnimation);
+		_modelButton->setClickedCallback([=] {
+			Extera::ShowModelPicker(controller());
+		});
+		_modelButton->paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(_modelButton);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto r = QRectF(_modelButton->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+			const auto accent = Maw::Glass::AccentColor();
+			auto bg = accent;
+			bg.setAlpha(_modelButton->isOver() ? 82 : 52);
+			p.setPen(Qt::NoPen);
+			p.setBrush(bg);
+			p.drawRoundedRect(r, r.height() / 2., r.height() / 2.);
+			p.setFont(st::semiboldFont);
+			p.setPen(st::windowFg->c);
+			const auto label = Extera::AiChatModel() + u"  ▾"_q;
+			p.drawText(_modelButton->rect(), Qt::AlignCenter, label);
+		}, _modelButton->lifetime());
 	}
 	_topBar->show();
-	_topBarShadow->show();
+	if (style::Md3Enabled() || Maw::Glass::Enabled()) {
+		_topBarShadow->hide();
+	} else {
+		_topBarShadow->show();
+	}
 }
 
 void AiChatWidget::setupComposer() {
@@ -619,9 +812,21 @@ void AiChatWidget::setupComposer() {
 				_send->x() - st::exdAiComposerSkip - side,
 				_composer->height() - st::exdAiComposerBottom);
 			const auto radius = pill.height() / 2.;
+			auto pillPath = QPainterPath();
+			pillPath.addRoundedRect(QRectF(pill), radius, radius);
+			p.save();
+			p.setClipPath(pillPath);
 			p.setPen(Qt::NoPen);
-			p.setBrush(CardColor());
-			p.drawRoundedRect(pill, radius, radius);
+			if (Maw::Glass::Enabled()) {
+				auto bg = st::windowBg->c;
+				bg.setAlpha(175);
+				p.setBrush(bg);
+				p.drawPath(pillPath);
+			} else {
+				p.setBrush(CardColor());
+				p.drawPath(pillPath);
+			}
+			p.restore();
 			return;
 		}
 		p.fillRect(clip, st::historyComposeAreaBg);
@@ -640,10 +845,17 @@ void AiChatWidget::setupComposer() {
 	) | rpl::on_next([=] { send(); }, _field->lifetime());
 	_field->heightChanges(
 	) | rpl::on_next([=] { updateControlsGeometry(); }, _field->lifetime());
+	_scroll->setAttribute(Qt::WA_TranslucentBackground, true);
+	if (const auto vp = _scroll->viewport()) {
+		vp->setAutoFillBackground(false);
+	}
+	_composer->setAttribute(Qt::WA_TranslucentBackground, true);
+	_composer->setAutoFillBackground(false);
 	_composer->show();
-	_composerShadow->show();
-	if (style::Md3Enabled()) {
+	if (style::Md3Enabled() || Maw::Glass::Enabled()) {
 		_composerShadow->hide();
+	} else {
+		_composerShadow->show();
 	}
 }
 
@@ -678,27 +890,109 @@ void AiChatWidget::refresh() {
 	_list->clear();
 	const auto history = Extera::AiChatHistory();
 	if (history.empty()) {
-		const auto empty = _list->add(object_ptr<Ui::RpWidget>(_list));
-		empty->resize(empty->width(), style::ConvertScale(48));
-		empty->paintRequest() | rpl::on_next([=] {
-			auto p = QPainter(empty);
+		const auto welcome = _list->add(object_ptr<Ui::RpWidget>(_list));
+		welcome->resize(welcome->width(), style::ConvertScale(290));
+		welcome->paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(welcome);
 			auto hq = PainterHighQualityEnabler(p);
-			const auto text = tr::lng_extera_ai_empty(tr::now);
-			const auto &font = st::msgServiceFont;
-			const auto w = font->width(text) + style::ConvertScale(24);
-			const auto h = font->height + style::ConvertScale(10);
-			const auto rect = QRect(
-				(empty->width() - w) / 2,
-				(empty->height() - h) / 2,
-				w,
-				h);
+			const auto cx = welcome->width() / 2;
+			const auto accent = Maw::Glass::AccentColor();
+
+			// Glowing accent emblem
+			const auto badgeSz = 56;
+			const auto badgeRect = QRectF(cx - badgeSz / 2., 34, badgeSz, badgeSz);
+			auto badgeBg = accent;
+			badgeBg.setAlpha(65);
 			p.setPen(Qt::NoPen);
-			p.setBrush(st::msgServiceBg);
-			p.drawRoundedRect(rect, h / 2., h / 2.);
-			p.setPen(st::msgServiceFg);
-			p.setFont(font);
-			p.drawText(rect, Qt::AlignCenter, text);
-		}, empty->lifetime());
+			p.setBrush(badgeBg);
+			p.drawRoundedRect(badgeRect, 18, 18);
+			auto starFont = st::semiboldFont->f;
+			starFont.setPixelSize(24);
+			p.setFont(starFont);
+			p.setPen(accent.lighter(135));
+			p.drawText(badgeRect, Qt::AlignCenter, QString::fromUtf8("✦"));
+
+			// Title
+			auto titleFont = st::semiboldFont->f;
+			titleFont.setPixelSize(20);
+			p.setFont(titleFont);
+			p.setPen(st::windowFg->c);
+			p.drawText(
+				QRect(24, 102, welcome->width() - 48, 28),
+				Qt::AlignCenter,
+				u"MawGram AI"_q);
+
+			// Active model + subtitle
+			p.setFont(st::normalFont);
+			p.setPen(st::windowSubTextFg->c);
+			const auto sub = Extera::AiChatModel()
+				+ u"\nОтвечает на вопросы и умеет менять темы/настройки MawGram прямо из чата"_q;
+			p.drawText(
+				QRect(36, 134, welcome->width() - 72, 46),
+				Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
+				sub);
+		}, welcome->lifetime());
+
+		// 4 quick prompt suggestion pills
+		const auto prompts = std::vector<std::pair<QString, QString>>{
+			{ u"Фиолетовая тема Glass"_q, u"Сделай мягкую фиолетовую тему с Glass + MD3E и скруглёнными углами"_q },
+			{ u"Минимализм и 240 FPS"_q, u"Включи минимализм, скрой сторис и кошелёк, поставь 240 FPS"_q },
+			{ u"Настрой приватность"_q, u"Включи сохранение удалённых, историю правок и скрой номер телефона"_q },
+			{ u"Что ты умеешь?"_q, u"Расскажи кратко, чем ты можешь помочь в MawGram"_q },
+		};
+		auto chips = std::make_shared<std::vector<Ui::RippleButton*>>();
+		for (const auto &[label, prompt] : prompts) {
+			const auto chip = Ui::CreateChild<Ui::RippleButton>(
+				welcome,
+				st::defaultRippleAnimation);
+			const auto w = st::normalFont->width(label) + 28;
+			chip->resize(w, 34);
+			chip->setClickedCallback([=, prompt = prompt] {
+				Extera::AiChatSend(controller(), prompt);
+			});
+			chip->paintRequest() | rpl::on_next([=, label = label] {
+				auto p = QPainter(chip);
+				auto hq = PainterHighQualityEnabler(p);
+				const auto r = QRectF(chip->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+				auto bg = st::windowBgOver->c;
+				bg.setAlpha(chip->isOver() ? 225 : 155);
+				p.setPen(Qt::NoPen);
+				p.setBrush(bg);
+				p.drawRoundedRect(r, 17, 17);
+				p.setFont(st::normalFont);
+				p.setPen(st::windowFg->c);
+				p.drawText(chip->rect(), Qt::AlignCenter, label);
+			}, chip->lifetime());
+			chip->show();
+			chips->push_back(chip);
+		}
+		welcome->widthValue() | rpl::on_next([=](int w) {
+			const auto maxW = std::max(240, std::min(540, w - 48));
+			auto rowW = 0;
+			auto y = 194;
+			auto rowItems = std::vector<Ui::RippleButton*>();
+			const auto flushRow = [&] {
+				auto x = (w - rowW) / 2;
+				for (const auto b : rowItems) {
+					b->move(x, y);
+					x += b->width() + 8;
+				}
+				rowItems.clear();
+				rowW = 0;
+				y += 42;
+			};
+			for (const auto b : *chips) {
+				const auto add = rowItems.empty() ? b->width() : (8 + b->width());
+				if (!rowItems.empty() && rowW + add > maxW) {
+					flushRow();
+				}
+				rowItems.push_back(b);
+				rowW += (rowItems.size() == 1) ? b->width() : (8 + b->width());
+			}
+			if (!rowItems.empty()) {
+				flushRow();
+			}
+		}, welcome->lifetime());
 	}
 	_list->add(object_ptr<Ui::FixedHeightWidget>(
 		_list,
@@ -735,6 +1029,11 @@ void AiChatWidget::refresh() {
 					: partial,
 			},
 			partial.isEmpty()));
+	}
+	if (style::Md3Enabled()) {
+		_list->add(object_ptr<Ui::FixedHeightWidget>(
+			_list,
+			st::exdAiComposerHeight + st::exdAiComposerBottom + 24));
 	}
 	_list->resizeToWidth(_scroll->width());
 	_list->showChildren();
@@ -794,6 +1093,18 @@ void AiChatWidget::updateControlsGeometry() {
 			0,
 			w);
 	}
+	if (_modelButton) {
+		const auto label = Extera::AiChatModel() + u"  ▾"_q;
+		const auto bw = std::min(
+			std::max(120, st::semiboldFont->width(label) + 28),
+			std::max(140, w - 280));
+		const auto bh = 30;
+		const auto titleLeft = (_exdBack && !_exdBack->isHidden())
+			? (_exdBack->x() + _exdBack->width())
+			: (st::exdTopBarPlaqueMargins.left() + st::exdAiTitleLeft);
+		const auto x = titleLeft + st::exdAiTitleFont->width(u"MawGram AI"_q) + 12;
+		_modelButton->setGeometry(x, (st::topBarHeight - bh) / 2, bw, bh);
+	}
 	_topBarShadow->setGeometry(
 		0,
 		st::topBarHeight,
@@ -833,13 +1144,20 @@ void AiChatWidget::updateControlsGeometry() {
 			? (fieldArea - (st::exdAiComposerHeight + _send->height()) / 2)
 			: (fieldTop + fieldArea - _send->height()),
 		w);
-	_composerShadow->setGeometry(
-		0,
-		height() - composerHeight - st::lineWidth,
-		w,
-		st::lineWidth);
+	if (md3 || Maw::Glass::Enabled()) {
+		_composerShadow->setGeometry(0, 0, 0, 0);
+		_composerShadow->hide();
+	} else {
+		_composerShadow->setGeometry(
+			0,
+			height() - composerHeight - st::lineWidth,
+			w,
+			st::lineWidth);
+	}
 	const auto top = st::topBarHeight;
-	const auto scrollHeight = height() - top - composerHeight;
+	const auto scrollHeight = md3
+		? (height() - top)
+		: (height() - top - composerHeight);
 	const auto atBottom = (_scroll->scrollTop() >= _scroll->scrollTopMax());
 	_scroll->setGeometry(0, top, w, scrollHeight);
 	if (_list) {
@@ -848,9 +1166,11 @@ void AiChatWidget::updateControlsGeometry() {
 	_topBar->raise();
 	_topBarShadow->raise();
 	_composer->raise();
-	_composerShadow->raise();
-	if (md3) {
+	if (md3 || Maw::Glass::Enabled()) {
+		_topBarShadow->hide();
 		_composerShadow->hide();
+	} else {
+		_composerShadow->raise();
 	}
 	if (atBottom) {
 		scrollToBottom();
@@ -862,6 +1182,14 @@ void AiChatWidget::paintEvent(QPaintEvent *e) {
 		SectionWidget::paintEvent(e);
 		return;
 	} else if (controller()->contentOverlapped(this, e)) {
+		return;
+	}
+	if (Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode()) {
+		auto p = QPainter(this);
+		Maw::Glass::PaintWallpaperSlice(p, this, e->rect(), false);
+		auto veil = st::windowBg->c;
+		veil.setAlpha(Maw::Glass::Enabled() ? 145 : 205);
+		p.fillRect(e->rect(), veil);
 		return;
 	}
 	if (style::Md3Enabled()) {

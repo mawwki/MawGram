@@ -163,7 +163,12 @@ bool ContentWidget::isStackBottom() const {
 void ContentWidget::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	const auto fillRect = [&](const QRect &r) {
-		if (Maw::Glass::Md3ExpressiveMode()) {
+		if (Maw::Glass::Enabled()) {
+			p.save();
+			p.setClipRect(r);
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(rect()), 0., -1., QColor(), false);
+			p.restore();
+		} else if (Maw::Glass::Md3ExpressiveMode()) {
 			const auto pal = style::CurrentMd3Palette(
 				Window::Theme::IsNightMode());
 			p.fillRect(r, pal.surface);

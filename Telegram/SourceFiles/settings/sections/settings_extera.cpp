@@ -4723,32 +4723,115 @@ void BuildAiChat(SectionBuilder &builder) {
 			},
 			.keywords = { u"ai"_q, u"gemini"_q },
 		});
-		AddChoice(
-			builder,
-			u"ai_chat_llm_provider"_q,
-			tr::lng_extera_ai_service,
-			{
-				&tr::lng_exd_ai_provider_builtin,
-				&tr::lng_exd_port_provider_openai,
-				&tr::lng_exd_port_provider_anthropic,
-				&tr::lng_exd_port_provider_openrouter,
-				&tr::lng_exd_port_provider_groq,
-				&tr::lng_exd_port_provider_deepseek,
-				&tr::lng_exd_port_provider_ollama,
-				&tr::lng_exd_port_provider_lmstudio,
-				&tr::lng_exd_port_provider_custom,
-				&tr::lng_exd_port_provider_gemini,
-			},
-			{ u"ai"_q, u"provider"_q, u"openai"_q, u"ollama"_q },
-			nullptr,
-			&st::exteraIconWebsite);
-		const auto aiCustom = [] {
+		{
+			const auto aiProviders = [] {
+				const auto isRu = tr::lng_menu_settings(tr::now).contains(QChar(0x041D))
+					|| tr::lng_menu_settings(tr::now).contains(QChar(0x043D));
+				return std::vector<QString>{
+					tr::lng_exd_ai_provider_builtin(tr::now),
+					tr::lng_exd_port_provider_openai(tr::now),
+					tr::lng_exd_port_provider_anthropic(tr::now),
+					tr::lng_exd_port_provider_openrouter(tr::now),
+					tr::lng_exd_port_provider_groq(tr::now),
+					tr::lng_exd_port_provider_deepseek(tr::now),
+					tr::lng_exd_port_provider_ollama(tr::now),
+					tr::lng_exd_port_provider_lmstudio(tr::now),
+					tr::lng_exd_port_provider_custom(tr::now),
+					tr::lng_exd_port_provider_gemini(tr::now),
+					u"Kimi (Moonshot AI)"_q,
+					u"OpenRouter Free (DeepSeek V3)"_q,
+					isRu
+						? u"OpenCode CLI (Агент MawGram)"_q
+						: u"OpenCode CLI (MawGram Agent)"_q,
+				};
+			};
+			const auto optionText = [=](int index) {
+				const auto list = aiProviders();
+				return (index >= 0 && index < int(list.size()))
+					? list[index]
+					: QString();
+			};
+			builder.addButton({
+				.id = u"extera/ai_chat_llm_provider"_q,
+				.title = tr::lng_extera_ai_service(),
+				.icon = { &st::exteraIconWebsite },
+				.label = Config().intChanges(u"ai_chat_llm_provider"_q) | rpl::map(optionText),
+				.onClick = [=] {
+					if (!controller) {
+						return;
+					}
+					const auto texts = aiProviders();
+					Extera::Plugins::ShowBoxInPluginsWindow(controller, Box([=](not_null<Ui::GenericBox*> box) {
+						SingleChoiceBox(box, {
+							.title = tr::lng_extera_ai_service(),
+							.options = texts,
+							.initialSelection = Extera::Int(u"ai_chat_llm_provider"_q),
+							.callback = [=](int index) {
+								Config().setInt(u"ai_chat_llm_provider"_q, index);
+							},
+						});
+					}));
+				},
+				.keywords = { u"ai"_q, u"provider"_q, u"openai"_q, u"ollama"_q, u"deepseek"_q, u"kimi"_q, u"opencode"_q },
+			});
+		}
+		const auto aiProviderValue = [] {
 			return rpl::single(
 				Extera::Int(u"ai_chat_llm_provider"_q)
 			) | rpl::then(
 				Config().intChanges(u"ai_chat_llm_provider"_q)
-			) | rpl::map([](int value) { return value > 0; });
+			);
 		};
+		const auto aiOpenCode = [=] {
+			return aiProviderValue() | rpl::map([](int v) { return v == 12; });
+		};
+		const auto aiCustomApi = [=] {
+			return aiProviderValue() | rpl::map([](int v) { return v > 0 && v != 12; });
+		};
+		const auto aiGeminiBuiltin = [=] {
+			return aiProviderValue() | rpl::map([](int v) { return v == 0; });
+		};
+		builder.addButton({
+			.id = u"extera/ai_opencode_model"_q,
+			.title = rpl::single(u"Модель OpenCode"_q),
+			.icon = { &st::menuIconCustomize },
+			.label = Config().stringChanges(
+				u"ai_chat_llm_model"_q
+			) | rpl::map([](const QString &value) {
+				const auto m = value.trimmed();
+				return (m.isEmpty() || m == u"opencode"_q)
+					? u"deepseek-v4.1-flash-free"_q
+					: (m.startsWith(u"opencode/"_q) ? m.mid(9) : m);
+			}),
+			.onClick = [=] {
+				if (controller) {
+					Extera::ShowModelPicker(controller);
+				}
+			},
+			.shown = aiOpenCode(),
+		});
+		builder.addButton({
+			.id = u"extera/ai_opencode_key"_q,
+			.title = rpl::single(u"Ключ OpenCode Zen (необязательно)"_q),
+			.icon = { &st::menuIcon2SV },
+			.label = Config().stringChanges(
+				u"ai_chat_llm_key"_q
+			) | rpl::map([](const QString &value) {
+				return value.trimmed().isEmpty()
+					? u"Публичный (FREE)"_q
+					: tr::lng_exd_premium_gemini_set(tr::now);
+			}),
+			.onClick = [=] {
+				if (controller) {
+					ShowStringBox(
+						controller,
+						u"ai_chat_llm_key"_q,
+						rpl::single(u"Ключ OpenCode Zen (opencode.ai/auth)"_q),
+						tr::lng_exd_port_key_placeholder());
+				}
+			},
+			.shown = aiOpenCode(),
+		});
 		const auto addLlmField = [&](
 				const QString &key,
 				const Phrase *title,
@@ -4777,7 +4860,7 @@ void BuildAiChat(SectionBuilder &builder) {
 							(*placeholder)());
 					}
 				},
-				.shown = aiCustom(),
+				.shown = aiCustomApi(),
 			});
 		};
 		addLlmField(
@@ -4814,17 +4897,45 @@ void BuildAiChat(SectionBuilder &builder) {
 					Extera::ShowKeyBox(controller);
 				}
 			},
-			.shown = aiCustom() | rpl::map([](bool custom) { return !custom; }),
+			.shown = aiGeminiBuiltin(),
 		});
-		AddChoice(
-			builder,
-			u"ai_chat_model"_q,
-			tr::lng_extera_ai_model,
-			{
+		{
+			const auto geminiModels = std::vector<const Phrase*>{
 				&tr::lng_extera_ai_model_flash,
 				&tr::lng_extera_ai_model_pro,
 				&tr::lng_extera_ai_model_lite,
+			};
+			builder.addButton({
+				.id = u"extera/ai_chat_model"_q,
+				.title = tr::lng_extera_ai_model(),
+				.st = &st::settingsButtonNoIcon,
+				.label = Config().intChanges(u"ai_chat_model"_q) | rpl::map([=](int idx) {
+					return (idx >= 0 && idx < int(geminiModels.size()))
+						? (*geminiModels[idx])(tr::now)
+						: QString();
+				}),
+				.onClick = [=] {
+					if (!controller) {
+						return;
+					}
+					auto texts = std::vector<QString>();
+					for (const auto phrase : geminiModels) {
+						texts.push_back((*phrase)(tr::now));
+					}
+					Extera::Plugins::ShowBoxInPluginsWindow(controller, Box([=](not_null<Ui::GenericBox*> box) {
+						SingleChoiceBox(box, {
+							.title = tr::lng_extera_ai_model(),
+							.options = texts,
+							.initialSelection = Extera::Int(u"ai_chat_model"_q),
+							.callback = [=](int index) {
+								Config().setInt(u"ai_chat_model"_q, index);
+							},
+						});
+					}));
+				},
+				.shown = aiGeminiBuiltin(),
 			});
+		}
 		AddChoice(
 			builder,
 			u"ai_chat_role"_q,

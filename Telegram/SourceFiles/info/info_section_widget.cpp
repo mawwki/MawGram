@@ -107,7 +107,9 @@ void SectionWidget::paintEvent(QPaintEvent *e) {
 	Window::SectionWidget::paintEvent(e);
 	if (!animatingShow()) {
 		QPainter p(this);
-		if (Maw::Glass::Md3ExpressiveMode()) {
+		if (Maw::Glass::Enabled()) {
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(rect()), 0., -1., QColor(), false);
+		} else if (Maw::Glass::Md3ExpressiveMode()) {
 			const auto pal = style::CurrentMd3Palette(
 				Window::Theme::IsNightMode());
 			p.fillRect(e->rect(), pal.surface);

@@ -725,6 +725,9 @@ public:
 	[[nodiscard]] bool maybeSendBotStart() const {
 		return _maybeSendBotStart;
 	}
+	void setAllowThirdColumn(bool allow) {
+		_allowThirdColumn = allow;
+	}
 
 private:
 	void setupTopicViewer();
@@ -739,6 +742,7 @@ private:
 	bool _activateChooseForReport = false;
 	bool _sendBotStart = false;
 	bool _maybeSendBotStart = false;
+	bool _allowThirdColumn = false;
 
 	rpl::lifetime _lifetime;
 

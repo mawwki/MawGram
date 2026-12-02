@@ -2008,6 +2008,8 @@ PRIVATE
     extera/maw_live_wallpapers.h
     extera/maw_onboarding.cpp
     extera/maw_onboarding.h
+    extera/maw_presets_store.cpp
+    extera/maw_presets_store.h
     extera/exd_cats_on_composer.cpp
     extera/exd_cats_on_composer.h
     extera/exd_crash_log.cpp

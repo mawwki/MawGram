@@ -10,7 +10,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/exd_md3.h"
 #include "extera/maw_glass.h"
 #include "extera/maw_litegram.h"
+#include "data/data_histories.h"
+#include "dialogs/dialogs_main_list.h"
+#include "history/history.h"
 
+#include "extera/extera_ai_chat.h"
 #include "extera/extera_changelog.h"
 #include "extera/extera_config.h"
 #include "extera/extera_feed.h"
@@ -863,6 +867,61 @@ void MainMenu::setupMenu() {
 			Extera::Plugins::ShowPluginsWindow(controller);
 		});
 		tag("plugins");
+		{
+			const auto isRu = tr::lng_menu_settings(tr::now).contains(QChar(0x041D))
+				|| tr::lng_menu_settings(tr::now).contains(QChar(0x043D));
+			addAction(
+				tr::lng_extera_ai_chat(),
+				{ &st::exdMenuIconAi }
+			)->setClickedCallback([=] {
+				controller->window().hideSettingsAndLayer();
+				Extera::ShowAiChat(controller);
+			});
+			tag("ai_chat");
+
+			addAction(
+				rpl::single(isRu ? u"Прочитать все"_q : u"Read all chats"_q),
+				{ &st::menuIconMarkRead }
+			)->setClickedCallback([=] {
+				controller->show(Ui::MakeConfirmBox({
+					.text = rpl::single(isRu
+						? u"Пометить все непрочитанные чаты, группы и каналы прочитанными на сервере?"_q
+						: u"Mark all unread chats, groups and channels as read on the server?"_q),
+					.confirmed = [=](Fn<void()> close) {
+						const auto owner = &controller->session().data();
+						auto histories = std::vector<not_null<History*>>();
+						const auto collect = [&](not_null<Dialogs::MainList*> list) {
+							for (const auto &row : list->indexed()->all()) {
+								if (const auto history = row->history()) {
+									if (history->unreadCount() > 0 || history->unreadMark()) {
+										histories.push_back(history);
+									}
+								}
+							}
+						};
+						collect(owner->chatsList());
+						if (const auto archive = owner->folderLoaded(Data::Folder::kId)) {
+							collect(owner->chatsList(archive));
+						}
+						for (const auto history : histories) {
+							if (history->unreadCount() > 0) {
+								Extera::AllowGhostRead(history->peer->id.value);
+								owner->histories().readInbox(history);
+							}
+							if (history->unreadMark()) {
+								owner->histories().changeDialogUnreadMark(history, false);
+							}
+						}
+						close();
+						controller->showToast(isRu
+							? u"Прочитано на сервере: %1"_q.arg(histories.size())
+							: u"Marked as read on server: %1"_q.arg(histories.size()));
+					},
+					.confirmText = rpl::single(isRu ? u"Прочитать все"_q : u"Read all"_q),
+				}));
+			});
+			tag("read_all");
+		}
 		const auto session = &controller->session();
 		const auto wallet = _menu->add(
 			object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(

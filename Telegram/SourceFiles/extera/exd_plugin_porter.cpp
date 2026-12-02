@@ -91,6 +91,21 @@ const auto kProviders = std::array{
 		u"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"_q,
 		u"gemini-2.5-flash"_q,
 		false },
+	Provider{
+		false,
+		u"https://api.moonshot.ai/v1/chat/completions"_q,
+		u"kimi-k2-0711-preview"_q,
+		false },
+	Provider{
+		false,
+		u"https://openrouter.ai/api/v1/chat/completions"_q,
+		u"deepseek/deepseek-chat-v3-0324:free"_q,
+		false },
+	Provider{
+		false,
+		QString(),
+		u"opencode"_q,
+		true },
 };
 
 struct Settings {

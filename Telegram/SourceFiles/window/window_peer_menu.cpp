@@ -90,6 +90,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_panel.h"
 #include "window/window_columns.h"
 #include "window/window_separate_id.h"
+#include "history/view/history_view_chat_section.h"
+#include "window/window_adaptive.h"
 #include "window/window_session_controller.h"
 #include "window/window_controller.h"
 #include "settings/sections/settings_advanced.h"
@@ -811,6 +813,30 @@ void Filler::addNewWindow(bool addSeparator) {
 			controller->showInNewWindow(SeparateId(
 				forum ? SeparateType::Forum : SeparateType::Chat,
 				strong));
+		}
+	}, &st::menuIconNewWindow);
+	_addAction(u"Разделить экран"_q, [=] {
+		Ui::PreventDelayedActivation();
+		if (const auto strong = weak.get()) {
+			const auto history = strong->owningHistory();
+			controller->columns().setThirdSectionInfoEnabled(true);
+			if (!controller->adaptive().isThreeColumn()) {
+				controller->resizeForThirdSection();
+			}
+			controller->updateColumnLayout();
+			if (!controller->adaptive().isThreeColumn()) {
+				controller->showToast(u"Разверните окно шире для разделения экрана"_q);
+				return;
+			}
+			auto memento = std::make_shared<HistoryView::ChatMemento>(
+				HistoryView::ChatViewId{ .history = history });
+			memento->setAllowThirdColumn(true);
+			auto params = Window::SectionShow(
+				Window::SectionShow::Way::ClearStack,
+				anim::type::normal,
+				anim::activation::normal);
+			controller->showSection(std::move(memento), params.withThirdColumn());
+			controller->updateColumnLayout();
 		}
 	}, &st::menuIconNewWindow);
 	if (addSeparator) {

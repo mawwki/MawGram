@@ -310,7 +310,7 @@ object_ptr<Window::SectionWidget> ChatMemento::createWidget(
 		not_null<Window::SessionController*> controller,
 		Window::Column column,
 		const QRect &geometry) {
-	if (column == Window::Column::Third) {
+	if (column == Window::Column::Third && !_allowThirdColumn) {
 		return nullptr;
 	}
 	if (!_list.aroundPosition().fullId
@@ -330,6 +330,20 @@ object_ptr<Window::SectionWidget> ChatMemento::createWidget(
 	}
 	auto result = object_ptr<ChatWidget>(parent, controller, _id);
 	result->setInternalState(geometry, this);
+	if (column == Window::Column::Third) {
+		const auto raw = result.data();
+		const auto closeBtn = Ui::CreateChild<Ui::IconButton>(
+			raw,
+			st::infoTopBarClose);
+		closeBtn->setClickedCallback([=] {
+			controller->closeThirdSection();
+		});
+		closeBtn->show();
+		raw->widthValue() | rpl::on_next([=](int w) {
+			closeBtn->moveToRight(4, (st::topBarHeight - closeBtn->height()) / 2, w);
+			closeBtn->raise();
+		}, closeBtn->lifetime());
+	}
 	return result;
 }
 

@@ -24,6 +24,9 @@ bool AiChatSend(
 	not_null<Window::SessionController*> controller,
 	const QString &text);
 void ShowKeyBox(not_null<Window::SessionController*> controller);
+[[nodiscard]] QStringList OpenCodeModels();
+void RefreshOpenCodeModels(Fn<void()> done = nullptr);
+void ShowModelPicker(not_null<Window::SessionController*> controller);
 
 [[nodiscard]] bool CanTranscribe();
 void Transcribe(

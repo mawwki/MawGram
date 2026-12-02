@@ -1,5 +1,6 @@
 #include "extera/maw_quick_chats_bar.h"
 
+#include "base/timer.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "dialogs/dialogs_indexed_list.h"
@@ -7,7 +8,10 @@
 #include "extera/extera_config.h"
 #include "extera/maw_glass.h"
 #include "history/history.h"
+#include "history/view/history_view_chat_section.h"
 #include "main/main_session.h"
+#include "window/window_adaptive.h"
+#include "window/window_columns.h"
 #include "ui/layers/generic_box.h"
 #include "ui/painter.h"
 #include "ui/userpic_view.h"
@@ -50,6 +54,7 @@ void SavePeerIds(const std::vector<PeerId> &ids) {
 	Extera::Config::Instance().setString(
 		QString::fromLatin1(kKeyPeers),
 		parts.join(','));
+	Extera::Config::Instance().saveNow();
 }
 
 } // namespace
@@ -148,10 +153,35 @@ Widget::Widget(
 
 	_controller->session().data().unreadBadgeChanges(
 	) | rpl::on_next([=] {
+		if (_entries.size() < PeerIds().size()) {
+			rebuildEntries();
+		}
 		if (!isHidden()) {
 			update();
 		}
 	}, lifetime());
+
+	// Retry resolving saved peer IDs while initial dialogs load from server.
+	const auto retryCount = lifetime().make_state<int>(0);
+	const auto retryTimer = lifetime().make_state<base::Timer>();
+	retryTimer->setCallback([=] {
+		const auto expected = PeerIds().size();
+		if (_entries.size() >= expected || ++(*retryCount) > 40) {
+			retryTimer->cancel();
+			return;
+		}
+		const auto prev = _entries.size();
+		rebuildEntries();
+		if (_entries.size() != prev) {
+			update();
+		}
+		if (_entries.size() >= expected) {
+			retryTimer->cancel();
+		}
+	});
+	if (_entries.size() < PeerIds().size()) {
+		retryTimer->callEach(400);
+	}
 
 	Extera::Config::Instance().changes(
 	) | rpl::on_next([=](const QString &key) {
@@ -160,6 +190,10 @@ Widget::Widget(
 			|| key == QLatin1String(kKeyPeers)) {
 			setVisible(Enabled());
 			rebuildEntries();
+			*retryCount = 0;
+			if (_entries.size() < PeerIds().size()) {
+				retryTimer->callEach(400);
+			}
 			_layoutChanged.fire({});
 			update();
 		}
@@ -447,6 +481,29 @@ void Widget::contextMenuEvent(QContextMenuEvent *e) {
 		_menu->addAction(u"Открыть чат"_q, [=] {
 			_controller->showPeerHistory(peerId);
 		}, &st::menuIconPin);
+		_menu->addAction(u"Разделить экран"_q, [=] {
+			if (const auto peer = _controller->session().data().peerLoaded(peerId)) {
+				const auto history = _controller->session().data().history(peer);
+				_controller->columns().setThirdSectionInfoEnabled(true);
+				if (!_controller->adaptive().isThreeColumn()) {
+					_controller->resizeForThirdSection();
+				}
+				_controller->updateColumnLayout();
+				if (!_controller->adaptive().isThreeColumn()) {
+					_controller->showToast(u"Разверните окно шире для разделения экрана"_q);
+					return;
+				}
+				auto memento = std::make_shared<HistoryView::ChatMemento>(
+					HistoryView::ChatViewId{ .history = history });
+				memento->setAllowThirdColumn(true);
+				auto params = Window::SectionShow(
+					Window::SectionShow::Way::ClearStack,
+					anim::type::normal,
+					anim::activation::normal);
+				_controller->showSection(std::move(memento), params.withThirdColumn());
+				_controller->updateColumnLayout();
+			}
+		}, &st::menuIconNewWindow);
 		if (idx > 0) {
 			_menu->addAction(u"Сдвинуть влево"_q, [=] {
 				MovePeer(peerId, -1);

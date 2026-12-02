@@ -35,6 +35,7 @@
 #include <QtGui/QMouseEvent>
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
+#include <QtGui/QPixmap>
 #include <QtGui/QPolygonF>
 #include <QtGui/QRadialGradient>
 #include <QtGui/QTransform>
@@ -46,6 +47,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <vector>
 
 namespace Maw::Onboarding {
@@ -89,11 +91,6 @@ void RepaintAllWindows() {
 	for (const auto top : QApplication::topLevelWidgets()) {
 		if (top && top->isVisible()) {
 			top->update();
-			for (const auto child : top->findChildren<QWidget*>()) {
-				if (child && child->isVisible()) {
-					child->update();
-				}
-			}
 		}
 	}
 }
@@ -108,13 +105,11 @@ public:
 	, _tickTimer([=] { onTick(); })
 	, _skipTimer([=] { onSkipTick(); })
 	, _resumeTimer([=] { onResumeCheck(); }) {
-		setAttribute(Qt::WA_NoSystemBackground, false);
+		setAttribute(Qt::WA_OpaquePaintEvent, true);
 		setFocusPolicy(Qt::StrongFocus);
 		setMouseTracking(true);
 		_startTime = crl::now();
 		_initialScale = cConfigScale();
-
-		rebuildAppIcons();
 
 		if (parent) {
 			setGeometry(parent->rect());
@@ -292,42 +287,17 @@ private:
 		const auto w = base.width() * scale;
 		const auto h = base.height() * scale;
 		const auto cx = base.center().x() + shiftX;
-		const auto cy = base.center().y() + absOff * 10.;
+		const auto cy = base.center().y() + absOff * 12.;
 		const auto cardR = QRectF(cx - w / 2., cy - h / 2., w, h);
 
-		const auto pinch = std::min(26., absOff * 16.);
-		QPolygonF srcPoly;
-		srcPoly << QPointF(0, 0) << QPointF(w, 0) << QPointF(w, h) << QPointF(0, h);
-		QPolygonF dstPoly;
-		if (relOffset < 0) {
-			dstPoly << QPointF(cardR.left(), cardR.top() + pinch)
-				<< QPointF(cardR.right(), cardR.top())
-				<< QPointF(cardR.right(), cardR.bottom())
-				<< QPointF(cardR.left(), cardR.bottom() - pinch);
-		} else {
-			dstPoly << QPointF(cardR.left(), cardR.top())
-				<< QPointF(cardR.right(), cardR.top() + pinch)
-				<< QPointF(cardR.right(), cardR.bottom() - pinch)
-				<< QPointF(cardR.left(), cardR.bottom());
-		}
-
-		QTransform xform;
-		const auto ok = QTransform::quadToQuad(srcPoly, dstPoly, xform);
-
+		// Pure affine rendering (no projective quadToQuad software rasterizer bottleneck!)
 		p.save();
 		p.setOpacity(alpha * _opacity);
-		if (ok) {
-			p.setTransform(xform, true);
-		} else {
-			p.translate(cardR.topLeft());
-		}
+		p.translate(cardR.topLeft());
 
 		const auto local = QRectF(0, 0, w, h);
-		QLinearGradient bgG(local.topLeft(), local.bottomRight());
-		bgG.setColorAt(0., QColor(34, 32, 42, 232));
-		bgG.setColorAt(1., QColor(22, 21, 28, 240));
-		p.setPen(QPen(QColor(255, 255, 255, 32), 1.1));
-		p.setBrush(bgG);
+		p.setPen(QPen(QColor(255, 255, 255, 28), 1.0));
+		p.setBrush(QColor(28, 26, 35, 238));
 		p.drawRoundedRect(local, 22., 22.);
 
 		const auto &info = kSteps[stepIdx];
@@ -725,13 +695,33 @@ private:
 					p.drawText(cr, Qt::AlignCenter, u"Выключить\nвидео-обои"_q);
 				} else {
 					const auto guard = QPointer<OnboardingOverlay>(this);
-					const auto thumb = Maw::LiveWallpapers::Thumbnail(idx, [=] {
-						if (guard) {
-							guard->update();
+					const auto targetSize = QSize(int(std::ceil(cellW)), int(std::ceil(cellH)));
+					if (_thumbCacheSize != targetSize) {
+						_thumbCache.clear();
+						_thumbCacheSize = targetSize;
+					}
+					auto it = _thumbCache.find(idx);
+					if (it == _thumbCache.end()) {
+						const auto thumb = Maw::LiveWallpapers::Thumbnail(idx, [=] {
+							if (guard) {
+								guard->update();
+							}
+						});
+						if (!thumb.isNull()) {
+							const auto ratio = style::DevicePixelRatio();
+							auto scaled = thumb.scaled(
+								targetSize * ratio,
+								Qt::KeepAspectRatioByExpanding,
+								Qt::SmoothTransformation);
+							const auto cropX = std::max(0, (scaled.width() - targetSize.width() * ratio) / 2);
+							const auto cropY = std::max(0, (scaled.height() - targetSize.height() * ratio) / 2);
+							scaled = scaled.copy(cropX, cropY, targetSize.width() * ratio, targetSize.height() * ratio);
+							scaled.setDevicePixelRatio(ratio);
+							it = _thumbCache.emplace(idx, QPixmap::fromImage(std::move(scaled))).first;
 						}
-					});
-					if (!thumb.isNull()) {
-						p.drawImage(cr, thumb);
+					}
+					if (it != _thumbCache.end() && !it->second.isNull()) {
+						p.drawPixmap(cr.topLeft(), it->second);
 					} else {
 						p.fillRect(cr, QColor(32, 30, 42));
 						p.setPen(QColor(180, 180, 200, 140));
@@ -1048,7 +1038,7 @@ private:
 		case 6: { // App Icon Picker
 			const auto &variants = Extera::AppIcon::Variants();
 			const auto square = Extera::Bool(u"app_icon_square"_q);
-			if (square != _appIconSquareCache) {
+			if (_appIcons.empty() || square != _appIconSquareCache) {
 				rebuildAppIcons();
 			}
 			const auto curId = Extera::String(u"app_icon"_q);
@@ -1489,20 +1479,25 @@ private:
 		const auto accent = Maw::Glass::AccentColor();
 		const auto brightAccent = Maw::Glass::BlendColors(accent, QColor(255, 255, 255), 0.32);
 
-		p.save();
-		p.setOpacity(_opacity);
-		p.fillRect(rect(), QColor(12, 11, 16, 224));
-
 		const auto centerR = centerCardRect();
-		QRadialGradient bgGlow(centerR.center(), centerR.width() * 0.85);
-		auto g0 = accent; g0.setAlpha(58);
-		auto g1 = accent; g1.setAlpha(0);
-		bgGlow.setColorAt(0., g0);
-		bgGlow.setColorAt(1., g1);
-		p.setPen(Qt::NoPen);
-		p.setBrush(bgGlow);
-		p.drawRect(rect());
-		p.restore();
+		if (_bgCache.size() != size() * style::DevicePixelRatio()
+			|| _bgCacheAccent != accent) {
+			const auto ratio = style::DevicePixelRatio();
+			_bgCache = QPixmap(size() * ratio);
+			_bgCache.setDevicePixelRatio(ratio);
+			_bgCacheAccent = accent;
+			QPainter bp(&_bgCache);
+			bp.fillRect(rect(), QColor(14, 13, 19));
+			QRadialGradient bgGlow(centerR.center(), centerR.width() * 0.85);
+			auto g0 = accent; g0.setAlpha(62);
+			auto g1 = accent; g1.setAlpha(0);
+			bgGlow.setColorAt(0., g0);
+			bgGlow.setColorAt(1., g1);
+			bp.setPen(Qt::NoPen);
+			bp.setBrush(bgGlow);
+			bp.drawRect(rect());
+		}
+		p.drawPixmap(0, 0, _bgCache);
 
 		const auto nearest = std::clamp(int(std::round(_pos)), 0, kTotalSteps - 1);
 		const std::array<int, 4> sideOffsets = { -2, 2, -1, 1 };
@@ -1726,6 +1721,11 @@ private:
 
 	bool _appIconSquareCache = false;
 	std::vector<QImage> _appIcons;
+
+	QPixmap _bgCache;
+	QColor _bgCacheAccent;
+	QSize _thumbCacheSize;
+	std::map<int, QPixmap> _thumbCache;
 
 	QPointF _mousePos;
 	int _hoveredHit = -1;

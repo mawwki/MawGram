@@ -256,9 +256,9 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"exd_save_ttl"_q, true },
 		{ u"exd_radar_name"_q, true },
 		{ u"exd_radar_words"_q, QString() },
-		{ u"ai_chat_llm_provider"_q, 0 },
+		{ u"ai_chat_llm_provider"_q, 12 },
 		{ u"ai_chat_llm_key"_q, QString() },
-		{ u"ai_chat_llm_model"_q, QString() },
+		{ u"ai_chat_llm_model"_q, u"opencode/big-pickle"_q },
 		{ u"ai_chat_llm_endpoint"_q, QString() },
 		{ u"plugins_unknown_sources"_q, true },
 		{ u"plugins_safe_mode"_q, false },
@@ -320,7 +320,7 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"maw_lite_hide_emoji_btn"_q, false },
 		{ u"maw_lite_hide_attach_btn"_q, false },
 
-		{ u"maw_rail_items"_q, u"chats,contacts,calls,saved,settings"_q },
+		{ u"maw_rail_items"_q, u"chats,contacts,calls,saved,ai,settings"_q },
 		{ u"maw_rail_nav_pos"_q, 0 },
 		{ u"maw_rail_show_menu"_q, true },
 		{ u"maw_rail_show_theme"_q, true },
@@ -380,6 +380,29 @@ void Config::load() {
 	if (!_values.contains(u"maw_migrated_ws_proxy_06"_q)) {
 		_values.insert(u"ws_proxy"_q, false);
 		_values.insert(u"maw_migrated_ws_proxy_06"_q, true);
+	}
+	if (!_values.contains(u"maw_migrated_ai_opencode_068"_q)) {
+		const auto hasGeminiKey = !_values.value(u"ai_chat_key"_q).toString().trimmed().isEmpty();
+		const auto hasProv = _values.contains(u"ai_chat_llm_provider"_q);
+		if (!hasGeminiKey && (!hasProv || _values.value(u"ai_chat_llm_provider"_q).toInt() == 0)) {
+			_values.insert(u"ai_chat_llm_provider"_q, 12);
+			if (_values.value(u"ai_chat_llm_model"_q).toString().trimmed().isEmpty()) {
+				_values.insert(u"ai_chat_llm_model"_q, u"opencode/big-pickle"_q);
+			}
+		}
+		_values.insert(u"maw_migrated_ai_opencode_068"_q, true);
+	}
+	if (!_values.contains(u"maw_migrated_rail_ai_068"_q)) {
+		auto items = _values.contains(u"maw_rail_items"_q) ? _values.value(u"maw_rail_items"_q).toString() : u"chats,contacts,calls,saved,settings"_q;
+		if (!items.split(',').contains(u"ai"_q)) {
+			if (items.contains(u"settings"_q)) {
+				items.replace(u"settings"_q, u"ai,settings"_q);
+			} else {
+				items += items.isEmpty() ? u"ai"_q : u",ai"_q;
+			}
+			_values.insert(u"maw_rail_items"_q, items);
+		}
+		_values.insert(u"maw_migrated_rail_ai_068"_q, true);
 	}
 	const auto features = old(u"ayu_features"_q, false);
 	if (!_values.contains(u"migrated_ayu_keep_deleted"_q)) {
