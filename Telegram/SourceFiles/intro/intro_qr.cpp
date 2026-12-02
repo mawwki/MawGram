@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "intro/intro_qr.h"
 
 #include "boxes/abstract_box.h"
+#include "extera/maw_api_credentials.h"
 #include "data/components/passkeys.h"
 #include "data/data_passkey_deserialize.h"
 #include "intro/intro_phone.h"
@@ -456,8 +457,8 @@ void QrWidget::refreshCode() {
 	}
 	_timeoutTimer.callOnce(crl::time(12000));
 	_requestId = api().request(MTPauth_ExportLoginToken(
-		MTP_int(ApiId),
-		MTP_string(ApiHash),
+		MTP_int(Maw::EffectiveApiId),
+		MTP_string(Maw::EffectiveApiHash),
 		MTP_vector<MTPlong>(0)
 	)).done([=](const MTPauth_LoginToken &result) {
 		_timeoutTimer.cancel();

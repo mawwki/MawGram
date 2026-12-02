@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/components/passkeys.h"
 
 #include "apiwrap.h"
+#include "extera/maw_api_credentials.h"
 #include "data/data_passkey_deserialize.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
@@ -148,8 +149,8 @@ void InitPasskeyLogin(
 		MTP::Sender &api,
 		Fn<void(const Data::Passkey::LoginData&)> done) {
 	api.request(MTPauth_InitPasskeyLogin(
-		MTP_int(ApiId),
-		MTP_string(ApiHash)
+		MTP_int(Maw::EffectiveApiId),
+		MTP_string(Maw::EffectiveApiHash)
 	)).done([=](const MTPauth_PasskeyLoginOptions &result) {
 		const auto &data = result.data();
 		if (const auto p = Passkey::DeserializeLoginData(
