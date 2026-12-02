@@ -1086,7 +1086,15 @@ void CatsOnComposer::updateParts(float dt) {
 }
 
 void CatsOnComposer::onTick() {
-	if (!isVisible() || width() <= 0 || height() <= 0) {
+	const auto win = window();
+	if (!isVisible()
+		|| width() <= 0
+		|| height() <= 0
+		|| !win
+		|| !win->isVisible()
+		|| win->isMinimized()
+		|| QApplication::applicationState() != Qt::ApplicationActive) {
+		_lastNs = 0;
 		return;
 	}
 	const auto now = _elapsed.nsecsElapsed();

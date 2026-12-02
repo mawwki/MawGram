@@ -470,6 +470,16 @@ private:
 	}
 
 	[[nodiscard]] bool isPaused() const {
+		auto hasVisibleWindow = false;
+		for (const auto top : QApplication::topLevelWidgets()) {
+			if (top && top->isVisible() && !top->isMinimized()) {
+				hasVisibleWindow = true;
+				break;
+			}
+		}
+		if (!hasVisibleWindow) {
+			return true;
+		}
 		if (PauseWhenInactive()
 			&& QApplication::applicationState() != Qt::ApplicationActive) {
 			return true;

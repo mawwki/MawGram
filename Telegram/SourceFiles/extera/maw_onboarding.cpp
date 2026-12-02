@@ -26,6 +26,7 @@
 #include "ui/style/style_core.h"
 #include "ui/style/style_core_scale.h"
 #include "window/themes/window_theme.h"
+#include "window/window_controller.h"
 #include "window/window_session_controller.h"
 
 #include <QtCore/QFile>
@@ -113,11 +114,19 @@ public:
 
 		if (parent) {
 			setGeometry(parent->rect());
-			base::install_event_filter(parent, [=](not_null<QEvent*> e) {
+			const auto guard = QPointer<OnboardingOverlay>(this);
+			base::install_event_filter(this, parent, [=](not_null<QEvent*> e) {
+				if (!guard) {
+					return base::EventFilterResult::Continue;
+				}
 				if (e->type() == QEvent::Resize) {
-					setGeometry(parent->rect());
-					if (isVisible()) {
-						update();
+					guard->setGeometry(parent->rect());
+					if (guard->isVisible()) {
+						guard->update();
+					}
+				} else if (e->type() == QEvent::ChildAdded || e->type() == QEvent::ChildPolished) {
+					if (guard->isVisible()) {
+						guard->raise();
 					}
 				}
 				return base::EventFilterResult::Continue;
@@ -1737,6 +1746,7 @@ QPointer<OnboardingOverlay> gActiveOverlay;
 } // namespace
 
 void Show(not_null<Window::SessionController*> controller) {
+	controller->window().hideSettingsAndLayer(anim::type::instant);
 	if (gActiveOverlay) {
 		gActiveOverlay->show();
 		gActiveOverlay->raise();

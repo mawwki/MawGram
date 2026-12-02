@@ -164,6 +164,9 @@ void SyncMd3eWallpaperTimer() {
 		if (!Md3ExpressiveMode() || !Extera::Md3::Expressive()) {
 			return;
 		}
+		if (QApplication::applicationState() != Qt::ApplicationActive) {
+			return;
+		}
 		for (const auto top : QApplication::topLevelWidgets()) {
 			if (!top || !top->isVisible() || top->isMinimized()) {
 				continue;
