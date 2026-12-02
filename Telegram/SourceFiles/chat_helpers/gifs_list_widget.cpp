@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/gifs_list_widget.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_md3.h"
 #include "extera/extera_config.h"
 
 #include "api/api_toggling_media.h" // Api::ToggleSavedGif
@@ -347,7 +349,11 @@ void GifsListWidget::inlineResultsDone(const MTPmessages_BotResults &result) {
 void GifsListWidget::paintEvent(QPaintEvent *e) {
 	Painter p(this);
 	auto clip = e->rect();
-	p.fillRect(clip, st().bg);
+	if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+		Maw::Glass::PaintGlassPanel(p, this, QRectF(clip), 0., -1., QColor(), false);
+	} else {
+		p.fillRect(clip, st().bg);
+	}
 
 	paintInlineItems(p, clip);
 }

@@ -2004,6 +2004,10 @@ PRIVATE
     extera/maw_litegram.h
     extera/maw_side_rail.cpp
     extera/maw_side_rail.h
+    extera/maw_live_wallpapers.cpp
+    extera/maw_live_wallpapers.h
+    extera/maw_onboarding.cpp
+    extera/maw_onboarding.h
     extera/exd_cats_on_composer.cpp
     extera/exd_cats_on_composer.h
     extera/exd_crash_log.cpp

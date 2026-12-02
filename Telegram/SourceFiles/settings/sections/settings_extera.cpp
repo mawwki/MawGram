@@ -16,6 +16,7 @@
 #include "extera/maw_quick_chats_bar.h"
 #include "extera/maw_litegram.h"
 #include "extera/maw_side_rail.h"
+#include "extera/maw_onboarding.h"
 #include "extera/exd_cats_on_composer.h"
 #include "ui/new_badges.h"
 #include "ui/widgets/popup_menu.h"
@@ -3577,6 +3578,23 @@ void PartOther0(SectionBuilder &builder) {
 	[[maybe_unused]] const auto controller = builder.controller();
 
 	builder.addSkip();
+	builder.addSubsectionTitle(rpl::single(u"Первичная настройка"_q));
+	builder.card([&] {
+		builder.addButton({
+			.id = u"extera/maw_onboarding_restart"_q,
+			.title = rpl::single(u"Пройти мастер настройки заново"_q),
+			.icon = { &st::menuIconPalette },
+			.onClick = [=] {
+				if (controller) {
+					Maw::Onboarding::Show(controller);
+				}
+			},
+			.keywords = { u"onboarding"_q, u"wizard"_q, u"komaru"_q, u"мастер"_q, u"настройка"_q, u"комару"_q },
+		});
+	});
+	AddAbout(builder, rpl::single(u"Откроет 3D-карусель первичной настройки MawGram: стиль, 25 HD-обоев, акцент, масштаб, аватарки, иконку, анимации и панели."_q));
+
+	builder.addSkip();
 	builder.addSubsectionTitle(tr::lng_exd_badge_title());
 	builder.card([&] {
 		builder.addButton({
@@ -5352,7 +5370,7 @@ void ShowPresetsBox(not_null<Window::SessionController*> controller) {
 			list->resizeToWidth(list->width());
 		};
 		(*rebuild)();
-		box->addLeftButton(tr::lng_exd_presets_save(), [=] {
+		box->addLeftButton(rpl::single(u"Сохранить пресет"_q), [=] {
 			ShowPresetSaveBox(controller, [=] { (*rebuild)(); });
 		});
 		box->addButton(tr::lng_close(), [=] { box->closeBox(); });

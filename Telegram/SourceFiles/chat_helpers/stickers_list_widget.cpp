@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/stickers_list_widget.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_md3.h"
 
 #include "base/options.h"
 #include "base/timer_rpl.h"
@@ -1494,7 +1496,9 @@ QRect StickersListWidget::stickerRect(int section, int sel) {
 void StickersListWidget::paintEvent(QPaintEvent *e) {
 	Painter p(this);
 	auto clip = e->rect();
-	if (st().bg->c.alpha() > 0) {
+	if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+		Maw::Glass::PaintGlassPanel(p, this, QRectF(clip), 0., -1., QColor(), false);
+	} else if (st().bg->c.alpha() > 0) {
 		p.fillRect(clip, st().bg);
 	}
 

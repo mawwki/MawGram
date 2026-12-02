@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/tabbed_selector.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_md3.h"
 
 #include "chat_helpers/emoji_list_widget.h"
 #include "chat_helpers/stickers_list_widget.h"
@@ -939,6 +941,10 @@ void TabbedSelector::paintBgRoundedPart(QPainter &p) {
 }
 
 void TabbedSelector::paintContent(QPainter &p) {
+	if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+		Maw::Glass::PaintGlassPanel(p, this, QRectF(rect()), qreal(_roundRadius), -1., QColor(), false);
+		return;
+	}
 	const auto &footerBg = hasSectionIcons() ? _st.categoriesBg : _st.bg;
 	if (_roundRadius > 0) {
 		paintBgRoundedPart(p);

@@ -10,6 +10,7 @@
 #include "extera/extera_ws_proxy.h"
 #include "extera/extera_app_icon.h"
 #include "extera/extera_ai_chat.h"
+#include "extera/maw_onboarding.h"
 #include "ui/boxes/single_choice_box.h"
 #include "lang/lang_keys.h"
 #include "main/main_domain.h"
@@ -510,6 +511,15 @@ void StartWelcome() {
 	) | rpl::filter([](Main::Session *session) {
 		return session != nullptr;
 	}) | rpl::take(1) | rpl::on_next([](Main::Session *session) {
+		if (!Bool(u"maw_onboarding_done"_q)) {
+			base::call_delayed(900, [=] {
+				const auto window = Core::App().activePrimaryWindow();
+				const auto controller = window ? window->sessionController() : nullptr;
+				if (controller && !Core::App().passcodeLocked() && controller->session().userId()) {
+					Maw::Onboarding::Show(controller);
+				}
+			});
+		}
 		return;
 		const auto premiumOnly = Bool(u"wizard_shown"_q);
 		if (premiumOnly && Bool(u"premium_wizard_shown"_q)) {

@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/emoji_list_widget.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_md3.h"
 #include "data/stickers/data_stickers_set.h"
 #include "extera/extera_config.h"
 
@@ -2285,6 +2287,8 @@ void EmojiListWidget::paintEvent(QPaintEvent *e) {
 		p.setCompositionMode(QPainter::CompositionMode_Source);
 		p.fillRect(clip, Qt::transparent);
 		p.setCompositionMode(QPainter::CompositionMode_SourceOver);
+	} else if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+		Maw::Glass::PaintGlassPanel(p, this, QRectF(clip), 0., -1., QColor(), false);
 	} else if (st().bg->c.alpha() > 0) {
 		p.fillRect(clip, st().bg);
 	}

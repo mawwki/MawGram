@@ -482,6 +482,10 @@ void SyncMd3Palette() {
 	style::SetMd3Accent(AccentColor());
 	style::SetMd3ExpressiveSurface(Md3ExpressiveMode());
 	SyncMd3eWallpaperTimer();
+	if (const auto app = QCoreApplication::instance()) {
+		const auto fps = std::clamp(Extera::Int(u"maw_anim_fps"_q), 30, 240);
+		app->setProperty("maw_anim_tick_ms", std::max(4, 1000 / fps));
+	}
 }
 
 bool Frameless() {
@@ -509,14 +513,10 @@ bool UnifiedBackground() {
 }
 
 bool ShouldUseAtmosphericWallpaper() {
-	if (Md3ExpressiveMode()) {
+	if (Md3ExpressiveMode() || UnifiedBackground()) {
 		return true;
 	}
-	if (!UnifiedBackground()) {
-		return false;
-	}
-	const auto bg = Window::Theme::Background();
-	return !IsPhotoWallpaper(bg->prepared());
+	return false;
 }
 
 int CornerRadius() {

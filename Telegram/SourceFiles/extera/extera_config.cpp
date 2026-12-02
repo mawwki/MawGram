@@ -276,8 +276,12 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"maw_accent_color"_q, u"#A6979C"_q },
 		{ u"maw_installed_tag"_q, QString() },
 		{ u"maw_anim_intensity"_q, 1 },
-		{ u"maw_avatar_shape"_q, 3 },
-		{ u"maw_avatar_rotate"_q, true },
+		{ u"maw_avatar_shape"_q, 1 },
+		{ u"maw_onboarding_done"_q, false },
+		{ u"maw_live_wallpaper"_q, 0 },
+		{ u"maw_anim_fps"_q, 60 },
+		{ u"maw_motion_blur"_q, true },
+		{ u"maw_avatar_rotate"_q, false },
 
 		{ u"maw_typing_anim"_q, true },
 		{ u"maw_typing_erase_anim"_q, true },
@@ -378,10 +382,13 @@ void Config::load() {
 		_values.insert(u"maw_migrated_ws_proxy_06"_q, true);
 	}
 	const auto features = old(u"ayu_features"_q, false);
-	if (!_values.contains(u"ayu_keep_deleted"_q)) {
-		_values.insert(
-			u"ayu_keep_deleted"_q,
-			features && old(u"ayu_save_deleted"_q, true));
+	if (!_values.contains(u"migrated_ayu_keep_deleted"_q)) {
+		if (!_values.contains(u"ayu_keep_deleted"_q) && _values.contains(u"ayu_features"_q)) {
+			_values.insert(
+				u"ayu_keep_deleted"_q,
+				features && old(u"ayu_save_deleted"_q, true));
+		}
+		_values.insert(u"migrated_ayu_keep_deleted"_q, true);
 	}
 	if (!_values.contains(u"ghost_read"_q)) {
 		const auto ghost = features && old(u"ayu_ghost"_q, false);

@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/stickers_list_footer.h"
+#include "extera/maw_glass.h"
+#include "extera/exd_md3.h"
 #include "styles/style_menu_icons.h"
 #include "apiwrap.h"
 
@@ -731,6 +733,9 @@ void StickersListFooter::paintSelectionBg(
 void StickersListFooter::paintLeftRightFading(
 		QPainter &p,
 		const ExpandingContext &context) const {
+	if (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled()) {
+		return;
+	}
 	const auto o_left_normal = std::clamp(
 		_iconState.x.current() / st().fadeLeft.width(),
 		0.,

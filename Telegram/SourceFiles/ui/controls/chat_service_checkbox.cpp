@@ -186,8 +186,7 @@ void ServiceCheck::Generator::paintFrame(
 	const auto frames = framesForStyle(st);
 	auto &image = frames->image;
 	const auto count = int(frames->ready.size());
-	const auto index = int(base::SafeRound(toggled * (count - 1)));
-	Assert(index >= 0 && index < count);
+	const auto index = std::clamp(int(base::SafeRound(toggled * (count - 1))), 0, count - 1);
 	if (!frames->ready[index]) {
 		frames->ready[index] = true;
 		FillFrame(image, st, index, count);
