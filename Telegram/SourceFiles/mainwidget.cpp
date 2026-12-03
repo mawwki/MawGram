@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "extera/exd_md3.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_bass_sounds.h"
 #include "extera/maw_quick_chats_bar.h"
 #include "base/call_delayed.h"
 
@@ -1513,6 +1514,10 @@ void MainWidget::showHistory(
 	}
 
 	if (peerId && params.activation != anim::activation::background) {
+		const auto currentPeer = _controller->activeChatCurrent().peer();
+		if (!currentPeer || peerId != currentPeer->id) {
+			Maw::Bass::Play(Maw::Bass::Sound::Switch);
+		}
 		Core::App().hideMediaView();
 		_controller->window().activate();
 	}

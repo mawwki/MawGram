@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_controller.h"
 
+#include "extera/maw_bass_sounds.h"
+
 #include "api/api_updates.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
@@ -430,6 +432,7 @@ void Controller::setupMain(
 }
 
 void Controller::showSettings() {
+	Maw::Bass::Play(Maw::Bass::Sound::Open);
 	_widget.showSettings();
 }
 
@@ -457,6 +460,9 @@ void Controller::showLayer(
 		std::unique_ptr<Ui::LayerWidget> &&layer,
 		Ui::LayerOptions options,
 		anim::type animated) {
+	if (layer && animated == anim::type::normal) {
+		Maw::Bass::Play(Maw::Bass::Sound::Open);
+	}
 	_widget.showOrHideBoxOrLayer(std::move(layer), options, animated);
 }
 
@@ -464,6 +470,9 @@ void Controller::showBox(
 		object_ptr<Ui::BoxContent> content,
 		Ui::LayerOptions options,
 		anim::type animated) {
+	if (content && animated == anim::type::normal) {
+		Maw::Bass::Play(Maw::Bass::Sound::Open);
+	}
 	_widget.showOrHideBoxOrLayer(std::move(content), options, animated);
 }
 
@@ -480,7 +489,11 @@ void Controller::hideSettingsAndLayer(anim::type animated) {
 }
 
 bool Controller::closeLayerByBackButton() {
-	return _widget.closeLayerByBackButton();
+	if (_widget.closeLayerByBackButton()) {
+		Maw::Bass::Play(Maw::Bass::Sound::Back);
+		return true;
+	}
+	return false;
 }
 
 bool Controller::isLayerShown() const {

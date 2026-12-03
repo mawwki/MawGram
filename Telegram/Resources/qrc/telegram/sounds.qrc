@@ -11,5 +11,11 @@
     <file alias="group_call_end.mp3">../../sounds/group_call_end.mp3</file>
     <file alias="group_call_allowed.mp3">../../sounds/group_call_allowed.mp3</file>
     <file alias="group_call_recording_start.mp3">../../sounds/group_call_recording_start.mp3</file>
+    <file alias="maw_bass_switch.mp3">../../sounds/maw_bass_switch.mp3</file>
+    <file alias="maw_bass_scroll.mp3">../../sounds/maw_bass_scroll.mp3</file>
+    <file alias="maw_bass_click.mp3">../../sounds/maw_bass_click.mp3</file>
+    <file alias="maw_bass_send.mp3">../../sounds/maw_bass_send.mp3</file>
+    <file alias="maw_bass_open.mp3">../../sounds/maw_bass_open.mp3</file>
+    <file alias="maw_bass_back.mp3">../../sounds/maw_bass_back.mp3</file>
   </qresource>
 </RCC>

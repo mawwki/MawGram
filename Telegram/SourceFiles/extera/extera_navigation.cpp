@@ -189,6 +189,13 @@ void ApplyMenuLayout(
 		}
 		tagged.erase(i);
 	}
+	if (const auto it = tagged.find(u"read_all"_q); it != end(tagged)) {
+		const auto index = indexOf(it->second);
+		if (index >= 0) {
+			menu->reorderRows(index, position++);
+		}
+		tagged.erase(it);
+	}
 	for (auto i = position; i < menu->count(); ++i) {
 		if (menu->widgetAt(i)->property("exd_plugin_item").toBool()) {
 			menu->reorderRows(i, position++);

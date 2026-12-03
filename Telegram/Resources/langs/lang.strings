@@ -9314,6 +9314,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_maw_glass_frameless" = "Frameless window";
 "lng_maw_glass_unified_bg" = "Unified blurred wallpaper";
 "lng_maw_glass_border" = "Glass edge highlights";
+"lng_maw_bass_sounds" = "Bass UI sounds";
+"lng_maw_bass_volume" = "Bass volume";
 "lng_maw_glass_about" = "Frosted glass panels, translucent message bubbles, and Material Design 3 Expressive animations.";
 "lng_maw_glass_accent" = "Accent color";
 "lng_maw_glass_blur" = "Blur strength";

@@ -3624,6 +3624,30 @@ void PartOther0(SectionBuilder &builder) {
 		});
 	});
 	AddAbout(builder, tr::lng_exd_default_client_about());
+
+	builder.addSkip();
+	builder.addSubsectionTitle(tr::lng_maw_sounds_title());
+	builder.card([&] {
+		AddToggle(
+			builder,
+			u"maw_bass_sounds"_q,
+			tr::lng_maw_bass_sounds(),
+			{});
+		auto bassVolumes = std::vector<int>();
+		for (auto v = 0; v <= 100; v += 5) {
+			bassVolumes.push_back(v);
+		}
+		AddSlider(
+			builder,
+			u"maw_bass_volume"_q,
+			tr::lng_maw_bass_volume,
+			std::move(bassVolumes),
+			{},
+			[](int value) {
+				return QString::number(value) + u"%"_q;
+			},
+			false);
+	});
 }
 
 void PartOther1(SectionBuilder &builder) {

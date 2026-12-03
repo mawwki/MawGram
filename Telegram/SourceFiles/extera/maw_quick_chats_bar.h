@@ -3,6 +3,7 @@
 #include "base/unique_qptr.h"
 #include "data/data_peer_id.h"
 #include "ui/rp_widget.h"
+#include "ui/effects/animations.h"
 #include "ui/userpic_view.h"
 
 #include <vector>
@@ -43,6 +44,7 @@ protected:
 	void paintEvent(QPaintEvent *e) override;
 	void mouseMoveEvent(QMouseEvent *e) override;
 	void mousePressEvent(QMouseEvent *e) override;
+	void mouseReleaseEvent(QMouseEvent *e) override;
 	void leaveEventHook(QEvent *e) override;
 	void wheelEvent(QWheelEvent *e) override;
 	void contextMenuEvent(QContextMenuEvent *e) override;
@@ -53,6 +55,8 @@ private:
 		PeerData *peer = nullptr;
 		Ui::PeerUserpicView userpic;
 		QRect rect;
+		float64 currentX = 0.;
+		bool hasCurrentX = false;
 	};
 
 	void rebuildEntries();
@@ -66,6 +70,11 @@ private:
 	PeerId _activePeerId;
 	int _hovered = -1;
 	bool _hoveredAdd = false;
+	int _pressIndex = -1;
+	QPoint _pressPos;
+	int _dragOffsetX = 0;
+	bool _dragging = false;
+	Ui::Animations::Basic _slideAnim;
 	int _scrollX = 0;
 	int _contentWidth = 0;
 	rpl::event_stream<> _layoutChanged;

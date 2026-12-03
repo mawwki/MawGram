@@ -4773,7 +4773,10 @@ void Widget::updateControlsGeometry() {
 		_connecting->setBottomSkip(bottomSkip);
 	}
 	if (_layout != Layout::Child) {
-		controller()->setConnectingBottomSkip(bottomSkip);
+		const auto extraBottom = parentWidget()
+			? std::max(0, parentWidget()->height() - height())
+			: 0;
+		controller()->setConnectingBottomSkip(bottomSkip + extraBottom);
 	}
 
 	const auto wasScrollTop = _scroll->scrollTop();

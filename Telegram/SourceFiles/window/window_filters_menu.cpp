@@ -113,6 +113,7 @@ FiltersMenu::FiltersMenu(
 , _menu(&_outer, TextWithEntities(), st::windowFiltersMainMenu)
 , _scroll(&_outer)
 , _navRail(&_outer)
+, _bottomRail(&_outer)
 , _themeToggle(&_outer)
 , _container(
 	_scroll.setOwnedWidget(
@@ -231,21 +232,35 @@ void FiltersMenu::setup() {
 		}
 		const auto cx = r.width() / 2.;
 		const auto cy = r.height() / 2.;
-		const auto moonR = 9.5;
-		QPainterPath outer;
-		outer.addEllipse(QPointF(cx, cy), moonR, moonR);
-		QPainterPath cutout;
-		cutout.addEllipse(QPointF(cx + 4.5, cy - 3.5), moonR * 0.82, moonR * 0.82);
-		const auto crescent = outer.subtracted(cutout);
-		p.setPen(Qt::NoPen);
-		p.setBrush(st::windowSubTextFg->c);
-		p.drawPath(crescent);
+		if (Maw::SideRail::ShowThemeToggle()) {
+			const auto moonR = 9.5;
+			QPainterPath outer;
+			outer.addEllipse(QPointF(cx, cy), moonR, moonR);
+			QPainterPath cutout;
+			cutout.addEllipse(QPointF(cx + 4.5, cy - 3.5), moonR * 0.82, moonR * 0.82);
+			const auto crescent = outer.subtracted(cutout);
+			p.setPen(Qt::NoPen);
+			p.setBrush(st::windowSubTextFg->c);
+			p.drawPath(crescent);
+		} else {
+			auto fg = st::windowSubTextFg->c;
+			if (!r.contains(_themeToggle.mapFromGlobal(QCursor::pos()))) {
+				fg.setAlphaF(0.55);
+			}
+			p.setPen(QPen(fg, 2.0, Qt::SolidLine, Qt::RoundCap));
+			p.drawLine(QPointF(cx - 5.5, cy), QPointF(cx + 5.5, cy));
+			p.drawLine(QPointF(cx, cy - 5.5), QPointF(cx, cy + 5.5));
+		}
 	}, _themeToggle.lifetime());
 	base::install_event_filter(&_themeToggle, [=](not_null<QEvent*> e) {
-		if (e->type() == QEvent::MouseButtonRelease) {
+		if (e->type() == QEvent::MouseButtonPress) {
+			return base::EventFilterResult::Cancel;
+		} else if (e->type() == QEvent::MouseButtonRelease) {
 			const auto me = static_cast<QMouseEvent*>(e.get());
 			if (me->button() == Qt::RightButton) {
 				Maw::SideRail::ShowSettingsBox(_session);
+			} else if (!Maw::SideRail::ShowThemeToggle()) {
+				Maw::SideRail::ShowQuickAddMenu(_session, &_themeToggle);
 			} else {
 				Window::Theme::ToggleNightMode();
 			}
@@ -256,105 +271,217 @@ void FiltersMenu::setup() {
 		return base::EventFilterResult::Continue;
 	});
 
-	_navRail.setCursor(style::cur_pointer);
-	_navRail.setMouseTracking(true);
-	_navRail.paintRequest(
-	) | rpl::on_next([=](QRect clip) {
-		const auto custom = (Maw::Glass::Enabled() || Extera::Md3::Enabled());
-		QPainter p(&_navRail);
-		if (custom && (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled())) {
-			const auto railAlpha = std::min(
-				0.85,
-				(Maw::Glass::PanelOpacity() + 14) / 100.);
-			Maw::Glass::PaintGlassPanel(
-				p,
-				&_navRail,
-				QRectF(clip),
-				0.,
-				railAlpha,
-				QColor(),
-				false);
-		} else if (!custom) {
-			p.fillRect(clip, st::windowFiltersButton.textBg);
-		}
-		const auto ids = Maw::SideRail::ActiveIds();
-		const auto itemH = Maw::SideRail::ItemHeight();
-		const auto cursor = _navRail.mapFromGlobal(QCursor::pos());
-		const auto accent = Maw::Glass::AccentColor();
-		const auto idleFg = st::windowSubTextFg->c;
-		const auto md3e = Maw::Glass::Md3ExpressiveMode();
-		const auto pal = style::CurrentMd3Palette(Window::Theme::IsNightMode());
-		const auto activeFg = md3e
-			? pal.primary
-			: Maw::Glass::BlendColors(
-				accent,
-				QColor(255, 255, 255),
-				0.35);
-
-		for (auto i = 0; i < int(ids.size()); ++i) {
-			const auto def = Maw::SideRail::FindItem(ids[i]);
-			if (!def || !def->icon) {
-				continue;
+	const auto setupRail = [&](Ui::RpWidget &rail, bool isBottom) {
+		struct NavDragState {
+			int pressIdx = -1;
+			int pressY = 0;
+			int dragOffsetY = 0;
+			bool dragging = false;
+			std::array<float64, 16> animOffsetY = {};
+			Ui::Animations::Basic anim;
+		};
+		const auto getIds = [isBottom] {
+			return isBottom
+				? Maw::SideRail::BottomIds()
+				: Maw::SideRail::ActiveIds();
+		};
+		const auto navDrag = rail.lifetime().make_state<NavDragState>();
+		navDrag->anim.init([&rail, navDrag] {
+			auto moving = false;
+			for (auto &off : navDrag->animOffsetY) {
+				if (std::abs(off) > 0.4) {
+					off *= 0.72;
+					moving = true;
+				} else {
+					off = 0.;
+				}
 			}
-			const auto itemRect = QRect(0, i * itemH, _navRail.width(), itemH);
-			if (!itemRect.intersects(clip)) {
-				continue;
+			rail.update();
+			if (!moving) {
+				navDrag->anim.stop();
 			}
-			const auto active = (ids[i] == u"chats"_q && _activeFilterId == 0);
-			const auto hovered = itemRect.contains(cursor);
-			const auto pillH = std::min(42., double(itemH - 6));
-			const auto pill = QRectF(
-				(_navRail.width() - 44.) / 2.,
-				itemRect.y() + (itemH - pillH) / 2.,
-				44.,
-				pillH);
-			if (md3e && active) {
-				auto hq = PainterHighQualityEnabler(p);
-				p.setPen(Qt::NoPen);
-				p.setBrush(pal.primaryContainer);
-				const auto badge = QRectF(
-					pill.center().x() - 21.,
-					pill.center().y() - 21.,
-					42.,
-					42.);
-				p.drawPath(Maw::Glass::ScallopedCookiePath(badge, 10, 0.095, 12.));
-			} else if (active || hovered) {
-				Maw::Glass::PaintGlassPill(
+		});
+		rail.setCursor(style::cur_pointer);
+		rail.setMouseTracking(true);
+		rail.paintRequest(
+		) | rpl::on_next([=, &rail](QRect clip) {
+			const auto custom = (Maw::Glass::Enabled() || Extera::Md3::Enabled());
+			QPainter p(&rail);
+			if (custom && (Maw::Glass::UnifiedBackground() || Extera::Md3::Enabled())) {
+				const auto railAlpha = std::min(
+					0.85,
+					(Maw::Glass::PanelOpacity() + 14) / 100.);
+				Maw::Glass::PaintGlassPanel(
 					p,
-					pill,
-					14.,
-					accent,
-					active ? 1. : 0.6,
-					active,
-					true);
+					&rail,
+					QRectF(clip),
+					0.,
+					railAlpha,
+					QColor(),
+					false);
+			} else if (!custom) {
+				p.fillRect(clip, st::windowFiltersButton.textBg);
 			}
-			def->icon->paintInCenter(
-				p,
-				pill.toAlignedRect(),
-				active ? activeFg : idleFg);
-		}
-	}, _navRail.lifetime());
-	base::install_event_filter(&_navRail, [=](not_null<QEvent*> e) {
-		if (e->type() == QEvent::MouseMove
-			|| e->type() == QEvent::Enter
-			|| e->type() == QEvent::Leave) {
-			_navRail.update();
-		} else if (e->type() == QEvent::MouseButtonRelease) {
-			const auto me = static_cast<QMouseEvent*>(e.get());
-			if (me->button() == Qt::RightButton) {
-				Maw::SideRail::ShowSettingsBox(_session);
+			const auto ids = getIds();
+			const auto itemH = Maw::SideRail::ItemHeight();
+			const auto cursor = rail.mapFromGlobal(QCursor::pos());
+			const auto accent = Maw::Glass::AccentColor();
+			const auto idleFg = st::windowSubTextFg->c;
+			const auto md3e = Maw::Glass::Md3ExpressiveMode();
+			const auto pal = style::CurrentMd3Palette(Window::Theme::IsNightMode());
+			const auto activeFg = md3e
+				? pal.primary
+				: Maw::Glass::BlendColors(
+					accent,
+					QColor(255, 255, 255),
+					0.35);
+
+			const auto drawNavItem = [&](int i, bool isDragged) {
+				const auto def = Maw::SideRail::FindItem(ids[i]);
+				if (!def || !def->icon) {
+					return;
+				}
+				const auto extraY = isDragged
+					? navDrag->dragOffsetY
+					: ((i < int(navDrag->animOffsetY.size())) ? int(std::round(navDrag->animOffsetY[i])) : 0);
+				const auto itemRect = QRect(0, i * itemH + extraY, rail.width(), itemH);
+				if (!isDragged && !itemRect.intersects(clip)) {
+					return;
+				}
+				const auto active = (ids[i] == u"chats"_q && _activeFilterId == 0);
+				const auto hovered = (!navDrag->dragging && itemRect.contains(cursor)) || isDragged;
+				const auto pillH = std::min(42., double(itemH - 6));
+				const auto pill = QRectF(
+					(rail.width() - 44.) / 2.,
+					itemRect.y() + (itemH - pillH) / 2.,
+					44.,
+					pillH);
+				if (md3e && active) {
+					auto hq = PainterHighQualityEnabler(p);
+					p.setPen(Qt::NoPen);
+					p.setBrush(pal.primaryContainer);
+					const auto badge = QRectF(
+						pill.center().x() - 21.,
+						pill.center().y() - 21.,
+						42.,
+						42.);
+					p.drawPath(Maw::Glass::ScallopedCookiePath(badge, 10, 0.095, 12.));
+				} else if (active || hovered) {
+					Maw::Glass::PaintGlassPill(
+						p,
+						pill,
+						14.,
+						accent,
+						isDragged ? 0.95 : (active ? 1. : 0.6),
+						active || isDragged,
+						true);
+				}
+				def->icon->paintInCenter(
+					p,
+					pill.toAlignedRect(),
+					(active || isDragged) ? activeFg : idleFg);
+			};
+
+			for (auto i = 0; i < int(ids.size()); ++i) {
+				if (navDrag->dragging && i == navDrag->pressIdx) {
+					continue;
+				}
+				drawNavItem(i, false);
+			}
+			if (navDrag->dragging && navDrag->pressIdx >= 0 && navDrag->pressIdx < int(ids.size())) {
+				drawNavItem(navDrag->pressIdx, true);
+			}
+		}, rail.lifetime());
+		base::install_event_filter(&rail, [=, &rail](not_null<QEvent*> e) {
+			if (e->type() == QEvent::MouseButtonPress) {
+				const auto me = static_cast<QMouseEvent*>(e.get());
+				if (me->button() == Qt::LeftButton) {
+					const auto itemH = Maw::SideRail::ItemHeight();
+					navDrag->pressIdx = me->pos().y() / itemH;
+					navDrag->pressY = me->pos().y();
+					navDrag->dragOffsetY = 0;
+					navDrag->dragging = false;
+				}
+			} else if (e->type() == QEvent::MouseMove) {
+				const auto me = static_cast<QMouseEvent*>(e.get());
+				if ((me->buttons() & Qt::LeftButton) && navDrag->pressIdx >= 0) {
+					if (!navDrag->dragging && std::abs(me->pos().y() - navDrag->pressY) >= 6) {
+						navDrag->dragging = true;
+						rail.setCursor(style::cur_sizever);
+					}
+					if (navDrag->dragging) {
+						const auto ids = getIds();
+						const auto itemH = Maw::SideRail::ItemHeight();
+						navDrag->dragOffsetY = me->pos().y() - navDrag->pressY;
+						const auto dragCenterY = navDrag->pressIdx * itemH + navDrag->dragOffsetY + itemH / 2;
+						const auto target = std::clamp(dragCenterY / itemH, 0, std::max(0, int(ids.size()) - 1));
+						if (navDrag->pressIdx < int(ids.size()) && target != navDrag->pressIdx) {
+							const auto delta = (target > navDrag->pressIdx) ? 1 : -1;
+							const auto oldIdx = navDrag->pressIdx;
+							if (isBottom) {
+								Maw::SideRail::MoveBottomItem(ids[oldIdx], delta);
+							} else {
+								Maw::SideRail::MoveItem(ids[oldIdx], delta);
+							}
+							navDrag->pressIdx += delta;
+							navDrag->pressY += delta * itemH;
+							navDrag->dragOffsetY = me->pos().y() - navDrag->pressY;
+							if (oldIdx < int(navDrag->animOffsetY.size())) {
+								navDrag->animOffsetY[oldIdx] += delta * itemH;
+								navDrag->anim.start();
+							}
+						}
+					}
+				}
+				rail.update();
+			} else if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) {
+				rail.update();
+			} else if (e->type() == QEvent::MouseButtonRelease) {
+				const auto me = static_cast<QMouseEvent*>(e.get());
+				const auto wasDragging = navDrag->dragging;
+				const auto oldIdx = navDrag->pressIdx;
+				const auto releaseOff = navDrag->dragOffsetY;
+				navDrag->dragging = false;
+				navDrag->dragOffsetY = 0;
+				navDrag->pressIdx = -1;
+				rail.setCursor(style::cur_pointer);
+				if (wasDragging) {
+					const auto ids = getIds();
+					const auto itemH = Maw::SideRail::ItemHeight();
+					const auto outerY = _outer.mapFromGlobal(me->globalPosition().toPoint()).y();
+					const auto bottomThreshold = _outer.height() - _themeToggle.height() - _bottomRail.height() - itemH;
+					if (!isBottom && oldIdx >= 0 && oldIdx < int(ids.size()) && outerY >= bottomThreshold) {
+						Maw::SideRail::MoveToBottom(ids[oldIdx]);
+						return base::EventFilterResult::Cancel;
+					}
+					if (isBottom && oldIdx >= 0 && oldIdx < int(ids.size()) && me->pos().y() < -itemH) {
+						Maw::SideRail::MoveToTop(ids[oldIdx]);
+						return base::EventFilterResult::Cancel;
+					}
+					if (oldIdx >= 0 && oldIdx < int(navDrag->animOffsetY.size())) {
+						navDrag->animOffsetY[oldIdx] = releaseOff;
+						navDrag->anim.start();
+					}
+					rail.update();
+					return base::EventFilterResult::Cancel;
+				}
+				if (me->button() == Qt::RightButton) {
+					Maw::SideRail::ShowSettingsBox(_session);
+					return base::EventFilterResult::Cancel;
+				}
+				const auto ids = getIds();
+				const auto itemH = Maw::SideRail::ItemHeight();
+				const auto idx = me->pos().y() / itemH;
+				if (idx >= 0 && idx < int(ids.size())) {
+					Maw::SideRail::TriggerItem(_session, ids[idx]);
+				}
 				return base::EventFilterResult::Cancel;
 			}
-			const auto ids = Maw::SideRail::ActiveIds();
-			const auto itemH = Maw::SideRail::ItemHeight();
-			const auto idx = me->pos().y() / itemH;
-			if (idx >= 0 && idx < int(ids.size())) {
-				Maw::SideRail::TriggerItem(_session, ids[idx]);
-			}
-			return base::EventFilterResult::Cancel;
-		}
-		return base::EventFilterResult::Continue;
-	});
+			return base::EventFilterResult::Continue;
+		});
+	};
+	setupRail(_navRail, false);
+	setupRail(_bottomRail, true);
 
 	_outer.setAttribute(Qt::WA_OpaquePaintEvent);
 	_outer.show();
@@ -390,8 +517,7 @@ void FiltersMenu::setup() {
 		}
 		const auto menuH = showMenu ? _menu.height() : 0;
 
-		const auto showTheme = Maw::SideRail::ShowThemeToggle()
-			&& (Maw::Glass::Enabled() || Extera::Md3::Enabled());
+		const auto showTheme = (Maw::Glass::Enabled() || Extera::Md3::Enabled());
 		const auto toggleH = showTheme ? 52 : 0;
 		_themeToggle.setVisible(showTheme);
 		if (showTheme) {
@@ -405,7 +531,16 @@ void FiltersMenu::setup() {
 			: 0;
 		_navRail.setVisible(navH > 0);
 
-		const auto scrollH = std::max(0, height - menuH - navH - toggleH);
+		const auto bottomIds = Maw::SideRail::BottomIds();
+		const auto bottomH = (!bottomIds.isEmpty())
+			? int(bottomIds.size()) * Maw::SideRail::ItemHeight()
+			: 0;
+		_bottomRail.setVisible(bottomH > 0);
+		if (bottomH > 0) {
+			_bottomRail.setGeometry({ 0, height - toggleH - bottomH, width, bottomH });
+		}
+
+		const auto scrollH = std::max(0, height - menuH - navH - bottomH - toggleH);
 		if (navPos == 1 && navH > 0) {
 			_scroll.setGeometry({ 0, menuH, width, scrollH });
 			_navRail.setGeometry({ 0, menuH + scrollH, width, navH });
@@ -422,6 +557,7 @@ void FiltersMenu::setup() {
 		_container->resizeToWidth(width);
 		_container->move(0, 0);
 		_navRail.update();
+		_bottomRail.update();
 		_outer.update();
 	};
 

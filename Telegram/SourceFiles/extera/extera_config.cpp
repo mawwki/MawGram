@@ -283,6 +283,8 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"maw_anim_fps"_q, 60 },
 		{ u"maw_motion_blur"_q, true },
 		{ u"maw_avatar_rotate"_q, false },
+		{ u"maw_bass_sounds"_q, true },
+		{ u"maw_bass_volume"_q, 70 },
 
 		{ u"maw_typing_anim"_q, true },
 		{ u"maw_typing_erase_anim"_q, true },
@@ -321,10 +323,11 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"maw_lite_hide_emoji_btn"_q, false },
 		{ u"maw_lite_hide_attach_btn"_q, false },
 
-		{ u"maw_rail_items"_q, u"chats,contacts,calls,saved,ai,settings"_q },
+		{ u"maw_rail_items"_q, u"chats,contacts,calls,saved,plugins,settings"_q },
+		{ u"maw_rail_bottom_items"_q, QString() },
 		{ u"maw_rail_nav_pos"_q, 0 },
 		{ u"maw_rail_show_menu"_q, true },
-		{ u"maw_rail_show_theme"_q, true },
+		{ u"maw_rail_show_theme"_q, false },
 		{ u"maw_rail_show_edit"_q, true },
 		{ u"maw_rail_compact"_q, false },
 	};

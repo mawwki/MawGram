@@ -1709,7 +1709,7 @@ void PeerListContent::paintEvent(QPaintEvent *e) {
 	const auto count = shownRowsCount();
 	const auto exdGrouped = style::Md3Grouped()
 		&& property("exdGroupedList").toBool();
-	if (_mode != Mode::Custom && !exdGrouped) {
+	if (_mode != Mode::Custom && !exdGrouped && !property("mawTransparentBg").toBool()) {
 		auto fill = QRegion(clip);
 		if (count > 0 && !sectionsShown()) {
 			const auto [from, to] = Ui::RowsInRange(
@@ -2213,7 +2213,11 @@ void PeerListContent::paintRowContent(
 		}
 	});
 
-	if (!(style::Md3Grouped()
+	if (property("mawTransparentBg").toBool()) {
+		if (selected) {
+			p.fillRect(0, 0, outerWidth, _rowHeight, st::windowBgOver);
+		}
+	} else if (!(style::Md3Grouped()
 			&& property("exdGroupedList").toBool())) {
 		p.fillRect(0, 0, outerWidth, _rowHeight, bg);
 	} else if (selected) {

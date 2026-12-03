@@ -16,6 +16,7 @@
 #include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/wrap/vertical_layout.h"
 #include "window/themes/window_theme.h"
 #include "window/window_session_controller.h"
@@ -33,6 +34,7 @@ namespace Maw::SideRail {
 namespace {
 
 constexpr auto kKeyItems = "maw_rail_items";
+constexpr auto kKeyBottomItems = "maw_rail_bottom_items";
 constexpr auto kKeyNavPos = "maw_rail_nav_pos";
 constexpr auto kKeyShowMenu = "maw_rail_show_menu";
 constexpr auto kKeyShowTheme = "maw_rail_show_theme";
@@ -42,6 +44,12 @@ constexpr auto kKeyCompact = "maw_rail_compact";
 void SaveActiveIds(const QStringList &ids) {
 	Extera::Config::Instance().setString(
 		QString::fromLatin1(kKeyItems),
+		ids.join(','));
+}
+
+void SaveBottomIds(const QStringList &ids) {
+	Extera::Config::Instance().setString(
+		QString::fromLatin1(kKeyBottomItems),
 		ids.join(','));
 }
 
@@ -82,6 +90,7 @@ const std::vector<ItemDef> &AllItems() {
 		{ u"search"_q, u"Поиск"_q, &st::menuIconSearch },
 		{ u"archive"_q, u"Архив"_q, &st::menuIconArchive },
 		{ u"plugins"_q, u"Плагины"_q, &st::exteraIconPlugins },
+		{ u"ghost"_q, u"Режим призрака"_q, &st::menuIconStealth },
 		{ u"ai"_q, u"Чат с ИИ"_q, &st::exdMenuIconAi },
 		{ u"night"_q, u"Ночной режим"_q, &st::menuIconNightMode },
 	};
@@ -99,6 +108,19 @@ const ItemDef *FindItem(const QString &id) {
 
 QStringList ActiveIds() {
 	const auto raw = Extera::String(QString::fromLatin1(kKeyItems));
+	const auto parts = raw.split(',', Qt::SkipEmptyParts);
+	QStringList result;
+	for (const auto &part : parts) {
+		const auto id = part.trimmed();
+		if (FindItem(id) && !result.contains(id)) {
+			result.push_back(id);
+		}
+	}
+	return result;
+}
+
+QStringList BottomIds() {
+	const auto raw = Extera::String(QString::fromLatin1(kKeyBottomItems));
 	const auto parts = raw.split(',', Qt::SkipEmptyParts);
 	QStringList result;
 	for (const auto &part : parts) {
@@ -155,11 +177,106 @@ void TriggerItem(
 		}
 	} else if (id == u"plugins"_q) {
 		Extera::Plugins::ShowPluginsWindow(controller);
+	} else if (id == u"ghost"_q) {
+		Extera::Config::Instance().setBool(
+			u"ayu_ghost_mode"_q,
+			!Extera::Bool(u"ayu_ghost_mode"_q));
 	} else if (id == u"ai"_q) {
 		Extera::ShowAiChat(controller);
 	} else if (id == u"night"_q) {
 		Window::Theme::ToggleNightMode();
 	}
+}
+
+void MoveItem(const QString &id, int delta) {
+	MoveId(id, delta);
+}
+
+void MoveBottomItem(const QString &id, int delta) {
+	auto ids = BottomIds();
+	const auto idx = ids.indexOf(id);
+	if (idx < 0) {
+		return;
+	}
+	const auto target = std::clamp(int(idx) + delta, 0, int(ids.size()) - 1);
+	if (target != idx) {
+		ids.swapItemsAt(idx, target);
+		SaveBottomIds(ids);
+	}
+}
+
+void MoveToBottom(const QString &id, int targetIndex) {
+	if (!FindItem(id)) {
+		return;
+	}
+	auto top = ActiveIds();
+	if (top.removeAll(id) > 0) {
+		SaveActiveIds(top);
+	}
+	auto bottom = BottomIds();
+	bottom.removeAll(id);
+	const auto pos = (targetIndex < 0)
+		? int(bottom.size())
+		: std::clamp(targetIndex, 0, int(bottom.size()));
+	bottom.insert(pos, id);
+	SaveBottomIds(bottom);
+}
+
+void MoveToTop(const QString &id, int targetIndex) {
+	if (!FindItem(id)) {
+		return;
+	}
+	auto bottom = BottomIds();
+	if (bottom.removeAll(id) > 0) {
+		SaveBottomIds(bottom);
+	}
+	auto top = ActiveIds();
+	top.removeAll(id);
+	const auto pos = (targetIndex < 0)
+		? int(top.size())
+		: std::clamp(targetIndex, 0, int(top.size()));
+	top.insert(pos, id);
+	SaveActiveIds(top);
+}
+
+void ToggleBottomItem(const QString &id, bool enabled) {
+	if (enabled) {
+		MoveToBottom(id);
+	} else {
+		auto bottom = BottomIds();
+		if (bottom.removeAll(id) > 0) {
+			SaveBottomIds(bottom);
+		}
+	}
+}
+
+void ShowQuickAddMenu(
+		not_null<Window::SessionController*> controller,
+		not_null<QWidget*> anchor) {
+	static base::unique_qptr<Ui::PopupMenu> sQuickMenu;
+	sQuickMenu = base::make_unique_q<Ui::PopupMenu>(
+		anchor,
+		st::popupMenuWithIcons);
+	const auto menu = sQuickMenu.get();
+	const auto bottom = BottomIds();
+	for (const auto &def : AllItems()) {
+		if (def.id == u"ai"_q) {
+			continue;
+		}
+		const auto id = def.id;
+		const auto onBottom = bottom.contains(id);
+		menu->addAction(
+			def.title,
+			[=] { ToggleBottomItem(id, !onBottom); },
+			onBottom ? &st::menuIconSelect : def.icon);
+	}
+	menu->addSeparator();
+	menu->addAction(
+		u"Настроить всю панель..."_q,
+		[=] { ShowSettingsBox(controller); },
+		&st::menuIconSettings);
+	menu->setForcedOrigin(Ui::PanelAnimation::Origin::BottomLeft);
+	menu->popup(anchor->mapToGlobal(QPoint(anchor->width() + 4, anchor->height())));
 }
 
 void ShowSettingsBox(not_null<Window::SessionController*> controller) {

@@ -8,6 +8,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/style/style_core.h"
 #include "dialogs/ui/dialogs_suggestions.h"
 
+#include "extera/maw_glass.h"
+#include "window/themes/window_theme.h"
+
 #include "api/api_chat_participants.h"
 #include "api/api_peer_search.h"
 #include "apiwrap.h"
@@ -930,7 +933,7 @@ void Suggestions::ObjectListController::setupPlainDivider(
 		label->moveToLeft(x, y, size.width());
 	}, raw->lifetime());
 	raw->paintRequest() | rpl::on_next([=](QRect clip) {
-		QPainter(raw).fillRect(clip, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg));
+		if (!Maw::Glass::Enabled() && !Maw::Glass::Md3ExpressiveMode()) { QPainter(raw).fillRect(clip, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg)); }
 	}, raw->lifetime());
 
 	delegate()->peerListSetAboveWidget(std::move(result));
@@ -998,7 +1001,7 @@ void Suggestions::ObjectListController::setupExpandDivider(
 	}, raw->lifetime());
 
 	raw->paintRequest() | rpl::on_next([=](QRect clip) {
-		QPainter(raw).fillRect(clip, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg));
+		if (!Maw::Glass::Enabled() && !Maw::Glass::Md3ExpressiveMode()) { QPainter(raw).fillRect(clip, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg)); }
 	}, raw->lifetime());
 
 	delegate()->peerListSetAboveWidget(std::move(result));
@@ -1119,7 +1122,7 @@ void RecentsController::setupDivider() {
 		label->moveToLeft(x, y, size.width());
 	}, raw->lifetime());
 	raw->paintRequest() | rpl::on_next([=](QRect clip) {
-		QPainter(raw).fillRect(clip, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg));
+		if (!Maw::Glass::Enabled() && !Maw::Glass::Md3ExpressiveMode()) { QPainter(raw).fillRect(clip, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg)); }
 	}, raw->lifetime());
 
 	delegate()->peerListSetAboveWidget(std::move(result));
@@ -3198,11 +3201,21 @@ std::vector<Suggestions::Key> Suggestions::TabKeysFor(
 
 void Suggestions::paintEvent(QPaintEvent *e) {
 	const auto opacity = shownOpacity();
-	auto color = st::windowBg->c;
-	color.setAlphaF(color.alphaF() * opacity);
-
 	auto p = QPainter(this);
-	p.fillRect(e->rect(), color);
+	if (Maw::Glass::Enabled()) {
+		p.save();
+		p.setOpacity(opacity);
+		Maw::Glass::PaintGlassPanel(p, this, QRectF(e->rect()), 0., -1., QColor(), false);
+		p.restore();
+	} else if (Maw::Glass::Md3ExpressiveMode()) {
+		auto color = style::CurrentMd3Palette(Window::Theme::IsNightMode()).surface;
+		color.setAlphaF(color.alphaF() * opacity);
+		p.fillRect(e->rect(), color);
+	} else {
+		auto color = st::windowBg->c;
+		color.setAlphaF(color.alphaF() * opacity);
+		p.fillRect(e->rect(), color);
+	}
 	if (!_cache.isNull()) {
 		const auto slide = st::topPeers.height + st::searchedBarHeight;
 		p.setOpacity(opacity);
@@ -3540,6 +3553,7 @@ auto Suggestions::setupObjectList(
 
 	auto content = object_ptr<PeerListContent>(parent, controller);
 	const auto list = content.data();
+	list->setProperty("mawTransparentBg", true);
 
 	auto result = std::make_unique<ObjectList>(ObjectList{
 		.wrap = parent->add(object_ptr<Ui::SlideWrap<PeerListContent>>(

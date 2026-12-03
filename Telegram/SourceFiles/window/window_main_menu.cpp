@@ -871,15 +871,6 @@ void MainMenu::setupMenu() {
 			const auto isRu = tr::lng_menu_settings(tr::now).contains(QChar(0x041D))
 				|| tr::lng_menu_settings(tr::now).contains(QChar(0x043D));
 			addAction(
-				tr::lng_extera_ai_chat(),
-				{ &st::exdMenuIconAi }
-			)->setClickedCallback([=] {
-				controller->window().hideSettingsAndLayer();
-				Extera::ShowAiChat(controller);
-			});
-			tag("ai_chat");
-
-			addAction(
 				rpl::single(isRu ? u"Прочитать все"_q : u"Read all chats"_q),
 				{ &st::menuIconMarkRead }
 			)->setClickedCallback([=] {

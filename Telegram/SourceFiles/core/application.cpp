@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_ws_proxy.h"
 #include "extera/extera_streamer.h"
 #include "extera/extera_plugins.h"
+#include "extera/maw_bass_sounds.h"
 
 #include "ui/widgets/checkbox.h"
 
@@ -556,6 +557,7 @@ Application::~Application() {
 
 	_mediaControlsManager = nullptr;
 
+	Maw::Bass::Shutdown();
 	Media::Player::finish(_audio.get());
 	style::StopManager();
 
@@ -607,6 +609,7 @@ void Application::run() {
 	startEmojiImageLoader();
 	startSystemDarkModeViewer();
 	Media::Player::start(_audio.get());
+	Maw::Bass::Init();
 	Media::Encode::ClearStaleTempFiles();
 	Storage::ClearStaleArchiveFiles();
 	Webview::ClearStaleTemporaryStorage();

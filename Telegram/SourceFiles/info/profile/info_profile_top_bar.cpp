@@ -1987,7 +1987,24 @@ void TopBar::paintEdges(
 
 void TopBar::paintEdges(QPainter &p, const QRect &clip) const {
 	if (!_solidBg) {
-		if (Maw::Glass::Md3ExpressiveMode()) {
+		if (Maw::Glass::Enabled()) {
+			const auto r = rect();
+			p.save();
+			if (clipTouchesRoundedCorners(clip)) {
+				auto hq = PainterHighQualityEnabler(p);
+				const auto radius = st::boxRadius;
+				QPainterPath path;
+				path.addRoundedRect(
+					r + QMargins{ 0, 0, 0, radius + 1 },
+					radius,
+					radius);
+				p.setClipPath(path, Qt::IntersectClip);
+			} else {
+				p.setClipRect(r.intersected(clip), Qt::IntersectClip);
+			}
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(r), 0., -1., QColor(), false);
+			p.restore();
+		} else if (Maw::Glass::Md3ExpressiveMode()) {
 			const auto pal = style::CurrentMd3Palette(
 				Window::Theme::IsNightMode());
 			paintEdges(p, clip, pal.surface);

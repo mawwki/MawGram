@@ -78,6 +78,7 @@ private:
 	Ui::SideBarButton _menu;
 	Ui::ScrollArea _scroll;
 	Ui::RpWidget _navRail;
+	Ui::RpWidget _bottomRail;
 	Ui::RpWidget _themeToggle;
 	not_null<Ui::VerticalLayout*> _container;
 	Ui::VerticalLayout *_list = nullptr;

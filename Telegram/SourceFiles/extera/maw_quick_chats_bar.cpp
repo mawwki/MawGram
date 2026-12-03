@@ -143,6 +143,32 @@ Widget::Widget(
 	setMouseTracking(true);
 	setVisible(Enabled());
 
+	_slideAnim.init([=] {
+		auto moving = false;
+		for (auto i = 0; i < int(_entries.size()); ++i) {
+			if (_dragging && i == _pressIndex) {
+				continue;
+			}
+			auto &entry = _entries[i];
+			const auto target = float64(entry.rect.x());
+			if (!entry.hasCurrentX) {
+				entry.currentX = target;
+				entry.hasCurrentX = true;
+			}
+			const auto diff = target - entry.currentX;
+			if (std::abs(diff) > 0.4) {
+				entry.currentX += diff * 0.28;
+				moving = true;
+			} else {
+				entry.currentX = target;
+			}
+		}
+		update();
+		if (!moving) {
+			_slideAnim.stop();
+		}
+	});
+
 	rebuildEntries();
 
 	_controller->activeChatValue(
@@ -254,6 +280,10 @@ void Widget::layoutEntries() {
 			w = 6 + avatarSz + 8 + nameW + 12;
 		}
 		entry.rect = QRect(x, top, w, pillH);
+		if (!entry.hasCurrentX) {
+			entry.currentX = x;
+			entry.hasCurrentX = true;
+		}
 		x += w + gap;
 	}
 	_contentWidth = x + padX;
@@ -320,24 +350,27 @@ void Widget::paintEvent(QPaintEvent *e) {
 		const auto fm = QFontMetrics(st::semiboldFont);
 		auto &owner = _controller->session().data();
 
-		for (auto i = 0; i < int(_entries.size()); ++i) {
+		const auto drawEntry = [&](int i, bool isDragged) {
 			auto &entry = _entries[i];
 			if (!entry.peer) {
-				continue;
+				return;
 			}
-			const auto r = entry.rect;
+			const auto drawX = isDragged
+				? (entry.rect.x() + _dragOffsetX)
+				: int(std::round(entry.hasCurrentX ? entry.currentX : entry.rect.x()));
+			const auto r = QRect(drawX, entry.rect.y(), entry.rect.width(), entry.rect.height());
 			if (r.right() - _scrollX < 0 || r.left() - _scrollX > listClip.right()) {
-				continue;
+				return;
 			}
 
 			const auto active = (entry.peerId == _activePeerId);
-			const auto hovered = (i == _hovered);
+			const auto hovered = (i == _hovered) || isDragged;
 
 			// Pill background.
 			const auto radius = r.height() / 2.;
-			if (active) {
+			if (active || isDragged) {
 				auto bg = accent;
-				bg.setAlphaF(dark ? 0.28 : 0.20);
+				bg.setAlphaF(isDragged ? (dark ? 0.36 : 0.28) : (dark ? 0.28 : 0.20));
 				p.setPen(Qt::NoPen);
 				p.setBrush(bg);
 				p.drawRoundedRect(QRectF(r), radius, radius);
@@ -390,13 +423,23 @@ void Widget::paintEvent(QPaintEvent *e) {
 						Qt::ElideRight,
 						textW);
 					p.setFont(st::semiboldFont);
-					p.setPen(active ? accent : st::windowFg->c);
+					p.setPen((active || isDragged) ? accent : st::windowFg->c);
 					p.drawText(
 						QRect(textLeft, r.top(), textW, r.height()),
 						Qt::AlignVCenter | Qt::AlignLeft,
 						name);
 				}
 			}
+		};
+
+		for (auto i = 0; i < int(_entries.size()); ++i) {
+			if (_dragging && i == _pressIndex) {
+				continue;
+			}
+			drawEntry(i, false);
+		}
+		if (_dragging && _pressIndex >= 0 && _pressIndex < int(_entries.size())) {
+			drawEntry(_pressIndex, true);
 		}
 		p.restore();
 	}
@@ -421,6 +464,52 @@ void Widget::paintEvent(QPaintEvent *e) {
 
 void Widget::mouseMoveEvent(QMouseEvent *e) {
 	const auto pos = e->pos();
+	if ((e->buttons() & Qt::LeftButton)
+		&& _pressIndex >= 0
+		&& _pressIndex < int(_entries.size())) {
+		if (!_dragging && (pos - _pressPos).manhattanLength() >= 6) {
+			_dragging = true;
+			setCursor(style::cur_sizehor);
+		}
+		if (_dragging) {
+			_dragOffsetX = pos.x() - _pressPos.x();
+			const auto dragCenterX = _entries[_pressIndex].rect.x()
+				+ _dragOffsetX
+				+ _entries[_pressIndex].rect.width() / 2;
+			if (_pressIndex > 0) {
+				const auto &prev = _entries[_pressIndex - 1];
+				if (dragCenterX < prev.rect.center().x()) {
+					const auto oldX = _entries[_pressIndex].rect.x();
+					const auto peerId = _entries[_pressIndex].peerId;
+					std::swap(_entries[_pressIndex], _entries[_pressIndex - 1]);
+					--_pressIndex;
+					layoutEntries();
+					const auto newX = _entries[_pressIndex].rect.x();
+					_pressPos.rx() += (newX - oldX);
+					_dragOffsetX = pos.x() - _pressPos.x();
+					MovePeer(peerId, -1);
+					_slideAnim.start();
+				}
+			}
+			if (_pressIndex + 1 < int(_entries.size())) {
+				const auto &next = _entries[_pressIndex + 1];
+				if (dragCenterX > next.rect.center().x()) {
+					const auto oldX = _entries[_pressIndex].rect.x();
+					const auto peerId = _entries[_pressIndex].peerId;
+					std::swap(_entries[_pressIndex], _entries[_pressIndex + 1]);
+					++_pressIndex;
+					layoutEntries();
+					const auto newX = _entries[_pressIndex].rect.x();
+					_pressPos.rx() += (newX - oldX);
+					_dragOffsetX = pos.x() - _pressPos.x();
+					MovePeer(peerId, 1);
+					_slideAnim.start();
+				}
+			}
+			update();
+			return;
+		}
+	}
 	const auto addHit = addButtonRect().contains(pos);
 	const auto idx = hitTest(pos);
 	const auto emptyHit = _entries.empty() && !addHit;
@@ -439,12 +528,41 @@ void Widget::mousePressEvent(QMouseEvent *e) {
 		return;
 	}
 	const auto pos = e->pos();
+	_pressPos = pos;
+	_dragOffsetX = 0;
+	_dragging = false;
 	if (addButtonRect().contains(pos) || _entries.empty()) {
+		_pressIndex = -1;
 		ShowAddChatBox(_controller);
 		return;
 	}
-	const auto idx = hitTest(pos);
-	if (idx >= 0 && idx < int(_entries.size())) {
+	_pressIndex = hitTest(pos);
+}
+
+void Widget::mouseReleaseEvent(QMouseEvent *e) {
+	if (e->button() != Qt::LeftButton) {
+		return;
+	}
+	const auto wasDragging = _dragging;
+	const auto pressIdx = _pressIndex;
+	const auto releaseOffset = _dragOffsetX;
+	_dragging = false;
+	_dragOffsetX = 0;
+	_pressIndex = -1;
+	if (wasDragging) {
+		if (pressIdx >= 0 && pressIdx < int(_entries.size())) {
+			_entries[pressIdx].currentX = _entries[pressIdx].rect.x() + releaseOffset;
+			_entries[pressIdx].hasCurrentX = true;
+			_slideAnim.start();
+		}
+		setCursor(style::cur_pointer);
+		update();
+		return;
+	}
+	const auto idx = hitTest(e->pos());
+	if (pressIdx >= 0
+		&& pressIdx == idx
+		&& idx < int(_entries.size())) {
 		_controller->showPeerHistory(_entries[idx].peerId);
 	}
 }

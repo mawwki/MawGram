@@ -1743,7 +1743,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		}
 
 		if (!_peerSearchResults.empty()) {
-			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg));
+			if (!Maw::Glass::Enabled() && !Maw::Glass::Md3ExpressiveMode()) { p.fillRect(0, 0, fullWidth, st::searchedBarHeight, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg)); }
 			p.setFont(st::searchedBarFont);
 			p.setPen(st::searchedBarFg);
 			p.drawTextLeft(st::searchedBarPosition.x(), st::searchedBarPosition.y(), width(), tr::lng_search_global_results(tr::now));
@@ -1810,7 +1810,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		if (_previewResults.empty() && _searchResults.empty()) {
 			if (_loadingAnimation) {
 				const auto text = tr::lng_contacts_loading(tr::now);
-				p.fillRect(0, 0, fullWidth, st::searchedBarHeight, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg));
+				if (!Maw::Glass::Enabled() && !Maw::Glass::Md3ExpressiveMode()) { p.fillRect(0, 0, fullWidth, st::searchedBarHeight, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg)); }
 				p.setFont(st::searchedBarFont);
 				p.setPen(st::searchedBarFg);
 				p.drawTextLeft(st::searchedBarPosition.x(), st::searchedBarPosition.y(), width(), text);
@@ -1820,7 +1820,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		}
 		if (!_previewResults.empty()) {
 			const auto text = tr::lng_search_tab_public_posts(tr::now);
-			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg));
+			if (!Maw::Glass::Enabled() && !Maw::Glass::Md3ExpressiveMode()) { p.fillRect(0, 0, fullWidth, st::searchedBarHeight, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg)); }
 			p.setFont(st::searchedBarFont);
 			p.setPen(st::searchedBarFg);
 			p.drawTextLeft(st::searchedBarPosition.x(), st::searchedBarPosition.y(), width(), text);
@@ -1902,7 +1902,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			const auto searchLowerText = (_searchHashOrCashtag == HashOrCashtag::None)
 				? _searchState.query.toLower()
 				: QString();
-			p.fillRect(0, 0, fullWidth, st::searchedBarHeight, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg));
+			if (!Maw::Glass::Enabled() && !Maw::Glass::Md3ExpressiveMode()) { p.fillRect(0, 0, fullWidth, st::searchedBarHeight, (style::Md3Enabled() ? st::dialogsBg : st::searchedBarBg)); }
 			p.setFont(st::searchedBarFont);
 			p.setPen(st::searchedBarFg);
 			p.drawTextLeft(st::searchedBarPosition.x(), st::searchedBarPosition.y(), width(), text);

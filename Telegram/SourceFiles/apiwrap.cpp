@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_config.h"
 #include "extera/extera_emoji.h"
 #include "extera/extera_plugins.h"
+#include "extera/maw_bass_sounds.h"
 
 #include "api/api_authorizations.h"
 #include "api/api_attached_stickers.h"
@@ -4845,6 +4846,7 @@ void ApiWrap::sendMessage(
 		_session,
 		message.action.replyTo,
 		message.textWithTags);
+	Maw::Bass::Play(Maw::Bass::Sound::Send);
 	const auto history = message.action.history;
 	const auto peer = history->peer;
 	const auto &textWithTags = message.textWithTags;

@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_top_bar.h"
+
+#include "styles/style_layers.h"
 #include "extera/maw_glass.h"
 #include "window/themes/window_theme.h"
 
@@ -506,6 +508,25 @@ void TopBar::updateStoriesGeometry(int newWidth) {
 
 void TopBar::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
+
+	if (Maw::Glass::Enabled()) {
+		p.save();
+		if (_roundRect) {
+			p.setRenderHint(QPainter::Antialiasing);
+			const auto r = st::boxRadius;
+			QPainterPath path;
+			path.addRoundedRect(
+				rect() + QMargins{ 0, 0, 0, r + 1 },
+				r,
+				r);
+			p.setClipPath(path, Qt::IntersectClip);
+		} else {
+			p.setClipRect(e->rect(), Qt::IntersectClip);
+		}
+		Maw::Glass::PaintGlassPanel(p, this, QRectF(rect()), 0., -1., QColor(), false);
+		p.restore();
+		return;
+	}
 
 	if (Maw::Glass::Md3ExpressiveMode()) {
 		const auto pal = style::CurrentMd3Palette(

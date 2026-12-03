@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_top_bar_widget.h"
+
+#include "window/themes/window_theme.h"
 #include "extera/maw_glass.h"
 
 #include "history/history.h"
@@ -586,7 +588,17 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 		auto path = QPainterPath();
 		path.addRoundedRect(plaque, radius, radius);
 		if (useMaw) {
-			Maw::Glass::PaintGlassPanel(p, this, plaque, radius);
+			auto hq = PainterHighQualityEnabler(p);
+			if (Maw::Glass::Md3ExpressiveMode()) {
+				const auto pal = style::CurrentMd3Palette(
+					Window::Theme::IsNightMode());
+				p.fillPath(path, pal.surfaceContainerHigh);
+			} else {
+				const auto dark = Window::Theme::IsNightMode();
+				p.fillPath(
+					path,
+					dark ? QColor(255, 255, 255, 16) : QColor(0, 0, 0, 10));
+			}
 		} else {
 			auto hq = PainterHighQualityEnabler(p);
 			p.fillPath(path, _exdPlaqueBg ? *_exdPlaqueBg : st::topBarBg);

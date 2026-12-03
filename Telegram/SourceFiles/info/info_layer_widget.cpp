@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/info_layer_widget.h"
 
+#include "extera/maw_glass.h"
+#include "ui/painter.h"
+#include "window/themes/window_theme.h"
+
 #include "info/info_content_widget.h"
 #include "info/info_top_bar.h"
 #include "info/info_memento.h"
@@ -288,6 +292,19 @@ int LayerWidget::resizeGetHeight(int newWidth) {
 			if (newGeometry.topLeft() != oldGeometry.topLeft()) {
 				move(newGeometry.topLeft());
 			}
+			if (Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode()) {
+				QPainterPath path;
+				const auto r = qreal(st::boxRadius);
+				const auto full = QRectF(0, 0, newWidth, newGeometry.height());
+				if (_tillBottom) {
+					path.addRoundedRect(full.adjusted(0, 0, 0, r + 1), r, r);
+				} else {
+					path.addRoundedRect(full, r, r);
+				}
+				setMask(QRegion(path.toFillPolygon().toPolygon()));
+			} else if (!mask().isEmpty()) {
+				clearMask();
+			}
 			floatPlayerUpdatePositions();
 			return newGeometry.height();
 		}
@@ -362,12 +379,39 @@ void LayerWidget::paintEvent(QPaintEvent *e) {
 
 	const auto clip = e->rect();
 	const auto radius = st::boxRadius;
+	const auto useMawGlass = Maw::Glass::Enabled();
+	const auto useMawMd3e = Maw::Glass::Md3ExpressiveMode();
+	const auto paintMawSurface = [&](const QRect &target, bool roundTop, bool roundBottom) {
+		p.save();
+		p.setClipRect(target, Qt::IntersectClip);
+		if (roundTop || roundBottom) {
+			auto hq = PainterHighQualityEnabler(p);
+			QPainterPath path;
+			const auto margins = QMargins(
+				0,
+				roundTop ? 0 : -(radius + 1),
+				0,
+				roundBottom ? 0 : -(radius + 1));
+			path.addRoundedRect(rect() - margins, radius, radius);
+			p.setClipPath(path, Qt::IntersectClip);
+		}
+		if (useMawGlass) {
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(rect()), 0., -1., QColor(), false);
+		} else {
+			const auto pal = style::CurrentMd3Palette(
+				Window::Theme::IsNightMode());
+			p.fillRect(target, pal.surface);
+		}
+		p.restore();
+	};
 	const auto &corners = Ui::CachedCornerPixmaps(Ui::BoxCorners);
 	if (!_tillBottom) {
 		const auto bottom = QRect{ 0, height() - radius, width(), radius };
 		if (clip.intersects(bottom)) {
 			if (const auto rounding = _contentWrap->bottomSkipRounding()) {
 				rounding->paint(p, rect(), RectPart::FullBottom);
+			} else if (useMawGlass || useMawMd3e) {
+				paintMawSurface(bottom, false, true);
 			} else {
 				Ui::FillRoundRect(p, bottom, st::boxBg, {
 					.p = { QPixmap(), QPixmap(), corners.p[2], corners.p[3] }
@@ -375,18 +419,27 @@ void LayerWidget::paintEvent(QPaintEvent *e) {
 			}
 		}
 	} else if (!_contentTillBottom) {
-		const auto rounding = _contentWrap->bottomSkipRounding();
-		const auto &color = rounding ? rounding->color() : st::boxBg;
-		p.fillRect(0, height() - radius, width(), radius, color);
+		const auto bottom = QRect{ 0, height() - radius, width(), radius };
+		if (const auto rounding = _contentWrap->bottomSkipRounding()) {
+			p.fillRect(bottom, rounding->color());
+		} else if (useMawGlass || useMawMd3e) {
+			paintMawSurface(bottom, false, false);
+		} else {
+			p.fillRect(bottom, st::boxBg);
+		}
 	}
 	if (_contentWrap->animatingShow()) {
 		const auto top = QRect{ 0, 0, width(), radius };
-		if (clip.intersects(top)) {
-			Ui::FillRoundRect(p, top, st::boxBg, {
-				.p = { corners.p[0], corners.p[1], QPixmap(), QPixmap() }
-			});
+		if (useMawGlass || useMawMd3e) {
+			paintMawSurface(rect(), true, !_tillBottom);
+		} else {
+			if (clip.intersects(top)) {
+				Ui::FillRoundRect(p, top, st::boxBg, {
+					.p = { corners.p[0], corners.p[1], QPixmap(), QPixmap() }
+				});
+			}
+			p.fillRect(0, radius, width(), height() - 2 * radius, st::boxBg);
 		}
-		p.fillRect(0, radius, width(), height() - 2 * radius, st::boxBg);
 	}
 }
 
