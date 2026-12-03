@@ -782,10 +782,22 @@ void Apply(const QJsonObject &object, Fn<void(CheckResult)> done) {
 	}
 
 	const auto installedTag = Extera::String(u"maw_installed_tag"_q);
+	const auto current = Current();
 	const auto parsedTag = Parse(tag);
+	const auto parsedInstalled = installedTag.isEmpty()
+		? std::vector<int>()
+		: Parse(installedTag);
+	const auto ignoreLegacyInstalled = !parsedInstalled.empty()
+		&& (current[0] == 0)
+		&& (parsedInstalled[0] >= 7);
+	if (ignoreLegacyInstalled) {
+		Extera::Config::Instance().setString(u"maw_installed_tag"_q, QString());
+	}
 	state.newer = (installedTag != tag)
-		&& (parsedTag > Current())
-		&& (installedTag.isEmpty() || parsedTag > Parse(installedTag));
+		&& (parsedTag > current)
+		&& (installedTag.isEmpty()
+			|| ignoreLegacyInstalled
+			|| parsedTag > parsedInstalled);
 	state.available = state.newer
 		&& (Extera::String(u"exd_update_skip"_q) != tag);
 	if (state.available.current()
