@@ -12,6 +12,7 @@
 #include <QtCore/QStandardPaths>
 #include <QtCore/QRandomGenerator>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QTimer>
 #include <QtNetwork/QTcpServer>
 #include <QtNetwork/QTcpSocket>
 
@@ -147,6 +148,13 @@ void ProbeReady(QProcess *process, int port, quint64 gen) {
 	QObject::connect(sock, &QTcpSocket::errorOccurred, process, [=](QAbstractSocket::SocketError) {
 		Instance().probing = false;
 		sock->deleteLater();
+	});
+	QTimer::singleShot(1500, sock, [sock] {
+		if (sock->state() != QAbstractSocket::ConnectedState) {
+			Instance().probing = false;
+			sock->abort();
+			sock->deleteLater();
+		}
 	});
 	sock->connectToHost(QHostAddress::LocalHost, quint16(port));
 }

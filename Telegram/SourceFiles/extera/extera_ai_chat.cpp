@@ -28,6 +28,8 @@
 #include "ui/boxes/confirm_box.h"
 #include <set>
 #include <QtCore/QDir>
+#include <QtCore/QPointer>
+#include <QtCore/QSaveFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QProcess>
 #include <QtCore/QTimer>
@@ -77,7 +79,7 @@ struct Message {
 
 [[nodiscard]] QString ErrorFrom(const QByteArray &data) {
 	const auto document = QJsonDocument::fromJson(data);
-	const auto object = document.isArray()
+	const auto object = (document.isArray() && !document.array().isEmpty())
 		? document.array().first().toObject()
 		: document.object();
 	const auto message = object.value(u"error"_q).toObject()
@@ -458,13 +460,19 @@ constexpr auto kOpenCodeProvider = 12;
 						};
 						QObject::connect(
 							proc,
+							&QProcess::errorOccurred,
+							[=](QProcess::ProcessError) {
+								if (proc->state() == QProcess::NotRunning) {
+									proc->deleteLater();
+								}
+							});
+						QObject::connect(
+							proc,
 							QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
 							[=](int code, QProcess::ExitStatus status) {
 								proc->deleteLater();
 								if (status == QProcess::NormalExit && code == 0 && QFileInfo::exists(outPath)) {
 									applyDownloadedPath(outPath);
-								} else {
-									controller->showToast(u"Не удалось скачать видео с этой ссылки"_q);
 								}
 							});
 						proc->start(ytBin, args);
@@ -1108,9 +1116,15 @@ void SaveHistory() {
 			{ u"date"_q, qint64(message.date) },
 		});
 	}
-	auto file = QFile(HistoryPath());
-	if (file.open(QIODevice::WriteOnly)) {
-		file.write(QJsonDocument(list).toJson(QJsonDocument::Compact));
+	QDir().mkpath(QFileInfo(HistoryPath()).absolutePath());
+	auto file = QSaveFile(HistoryPath());
+	if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		const auto bytes = QJsonDocument(list).toJson(QJsonDocument::Compact);
+		if (file.write(bytes) == bytes.size()) {
+			file.commit();
+		} else {
+			file.cancelWriting();
+		}
 	}
 }
 
@@ -1319,6 +1333,7 @@ QStringList OpenCodeModels() {
 void RefreshOpenCodeModels(Fn<void()> done) {
 	auto &cache = OcCache();
 	cache.loadedOnce = true;
+	cache.loading = true;
 	const auto bin = FindOpenCodeBinary();
 
 	// 1) Fetch online free models from OpenCode Zen API
@@ -1346,8 +1361,11 @@ void RefreshOpenCodeModels(Fn<void()> done) {
 				Updates().fire({});
 			}
 		}
-		if (done && bin.isEmpty()) {
-			done();
+		if (bin.isEmpty()) {
+			OcCache().loading = false;
+			if (done) {
+				done();
+			}
 		}
 	});
 
@@ -1355,10 +1373,29 @@ void RefreshOpenCodeModels(Fn<void()> done) {
 	if (!bin.isEmpty()) {
 		const auto proc = new QProcess(qApp);
 		proc->setProcessChannelMode(QProcess::MergedChannels);
+		const auto completed = std::make_shared<bool>(false);
+		QObject::connect(
+			proc,
+			&QProcess::errorOccurred,
+			[=](QProcess::ProcessError) {
+				if (proc->state() == QProcess::NotRunning && !*completed) {
+					*completed = true;
+					OcCache().loading = false;
+					proc->deleteLater();
+					if (done) {
+						done();
+					}
+				}
+			});
 		QObject::connect(
 			proc,
 			QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
 			[=](int code, QProcess::ExitStatus status) {
+				if (*completed) {
+					return;
+				}
+				*completed = true;
+				OcCache().loading = false;
 				const auto out = StripAnsi(QString::fromUtf8(proc->readAllStandardOutput()));
 				proc->deleteLater();
 				if (status == QProcess::NormalExit && code == 0) {
@@ -1489,6 +1526,8 @@ bool AiChatSend(
 	SaveHistory();
 	Updates().fire({});
 
+	const auto ctrlAlive = std::make_shared<bool>(true);
+	controller->lifetime().add([ctrlAlive] { *ctrlAlive = false; });
 	auto runTurn = std::make_shared<Fn<void(int)>>();
 	*runTurn = [=](int depth) {
 		Request([=](QString answer, bool ok) {
@@ -1497,20 +1536,24 @@ bool AiChatSend(
 				auto notes = QStringList();
 				if (const auto applied = TryApplyConfigFromAi(answer); applied > 0) {
 					notes.push_back(u"✓ Применено настроек MawGram: %1 (можно откатить командой «откати настройки»)"_q.arg(applied));
-					controller->showToast(u"ИИ применил %1 настроек MawGram"_q.arg(applied));
+					if (*ctrlAlive) {
+						controller->showToast(u"ИИ применил %1 настроек MawGram"_q.arg(applied));
+					}
 				}
-				const auto actions = TryExecuteAiActions(
-					controller,
-					answer,
-					(depth == 0) ? &followUp : nullptr);
-				for (const auto &act : actions) {
-					notes.push_back(u"✓ "_q + act);
+				if (*ctrlAlive) {
+					const auto actions = TryExecuteAiActions(
+						controller,
+						answer,
+						(depth == 0) ? &followUp : nullptr);
+					for (const auto &act : actions) {
+						notes.push_back(u"✓ "_q + act);
+					}
 				}
 				if (!notes.isEmpty()) {
 					answer += u"\n\n"_q + notes.join(u"\n"_q);
 				}
 			}
-			if (ok && depth == 0 && !followUp.isEmpty()) {
+			if (ok && depth == 0 && !followUp.isEmpty() && *ctrlAlive) {
 				// Auto-feed read chat history back to AI for final answer!
 				Chat().liveContext = BuildDialogsContext(controller) + followUp;
 				Chat().partial = u"Анализирую сообщения чата..."_q;
@@ -1518,6 +1561,7 @@ bool AiChatSend(
 				(*runTurn)(1);
 				return;
 			}
+			*runTurn = nullptr;
 			Chat().waiting = false;
 			Chat().partial = QString();
 			Chat().history.push_back({

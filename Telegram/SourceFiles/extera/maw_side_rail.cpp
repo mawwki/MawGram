@@ -241,7 +241,7 @@ void ShowSettingsBox(not_null<Window::SessionController*> controller) {
 		Ui::AddSubsectionTitle(content, rpl::single(u"Элементы и порядок навигации"_q));
 
 		const auto listWrap = content->add(object_ptr<Ui::VerticalLayout>(content));
-		const auto rebuildList = std::make_shared<Fn<void()>>();
+		const auto rebuildList = box->lifetime().make_state<Fn<void()>>();
 		*rebuildList = [=] {
 			while (listWrap->count() > 0) {
 				delete listWrap->widgetAt(0);

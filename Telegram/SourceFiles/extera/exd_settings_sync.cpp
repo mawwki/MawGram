@@ -15,6 +15,7 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QSaveFile>
 
 namespace Exd::SettingsSync {
 namespace {
@@ -68,9 +69,14 @@ using Values = Fn<void(QJsonObject values, QString error)>;
 
 void WritePresets(const QJsonObject &presets) {
 	QDir().mkpath(QFileInfo(PresetsPath()).absolutePath());
-	auto file = QFile(PresetsPath());
-	if (file.open(QIODevice::WriteOnly)) {
-		file.write(QJsonDocument(presets).toJson(QJsonDocument::Compact));
+	auto file = QSaveFile(PresetsPath());
+	if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		const auto bytes = QJsonDocument(presets).toJson(QJsonDocument::Compact);
+		if (file.write(bytes) == bytes.size()) {
+			file.commit();
+		} else {
+			file.cancelWriting();
+		}
 	}
 }
 

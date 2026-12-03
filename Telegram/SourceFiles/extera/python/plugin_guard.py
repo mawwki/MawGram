@@ -316,7 +316,7 @@ _SESSION_TOKEN = re.compile(r"(?<![a-z0-9_])(key_datas|tdata|cache4\.db|tgnet\.d
 _NETWORK = re.compile(r"\b(requests|urllib|urllib3|http\.client|aiohttp|httpx|socket|okhttpclient|httpurlconnection|websocket)\b")
 _UPLOAD = re.compile(r"(\.post\(|\.put\(|senddocument|send_file|sendfile|\bfiles\s*=|upload|sendall\(|\.send\(|urlopen\()")
 _FILE_READ = re.compile(r"(\bopen\(|read_bytes|shutil\.copy|copyfile|copytree|make_archive|zipfile|glob\.glob|os\.walk|listdir|sqlite3|fileinputstream)")
-_REMOTE_SOURCE = re.compile(r"(requests\.|urlopen|urllib|httpx|aiohttp|\.recv\(|b64decode|b85decode|a85decode|decompress\(|marshal\.loads|fromhex|okhttp|httpurlconnection)")
+_REMOTE_SOURCE = re.compile(r"(requests\.|urlopen|urllib|httpx|aiohttp|\.recv\(|b64decode|b85decode|a85decode|a2b_base64|unhexlify|decompress\(|marshal\.loads|fromhex|codecs\.decode|rot_13|okhttp|httpurlconnection)")
 _CLIP_READ = re.compile(r"(getprimaryclip|getclipboardtext|clipboard\.paste|clipboard\(\)\.text|getclipboard\(\)|\.gettext\(\)\s*.*clip|pyperclip\.paste)")
 _CLIP_WRITE = re.compile(r"(setprimaryclip|addtoclipboard|clipboard\.copy|pyperclip\.copy|settext\()")
 _ADDR_PATTERN = re.compile(r"(T\[1-9A-HJ|0x\[a-fA-F0-9\]\{40\}|\[A-Za-z0-9_-\]\{4[68]\}|\(\?:EQ\|UQ\)|bc1\[)")
@@ -371,6 +371,29 @@ def _taint(lines, assigns):
     return tainted
 
 
+def _is_dynamic_exec_call(node):
+    if not isinstance(node, ast.Call) or not node.args:
+        return False
+    func = node.func
+    if isinstance(func, ast.Name) and func.id in ("exec", "eval"):
+        return True
+    if isinstance(func, ast.Attribute) and func.attr in ("exec", "eval"):
+        root = _escape_root(func.value)
+        if root in ("builtins", "__builtins__"):
+            return True
+    if isinstance(func, ast.Subscript):
+        root = _escape_root(func.value)
+        if root in ("builtins", "__builtins__") and isinstance(func.slice, ast.Constant) \
+                and func.slice.value in ("exec", "eval"):
+            return True
+    if isinstance(func, ast.Call) and isinstance(func.func, ast.Name) and func.func.id == "getattr" \
+            and len(func.args) >= 2:
+        root = _escape_root(func.args[0])
+        if root in ("builtins", "__builtins__"):
+            return True
+    return False
+
+
 def _exec_calls(tree, source):
     lines = source.splitlines()
     scopes = [tree] + [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
@@ -382,8 +405,7 @@ def _exec_calls(tree, source):
         for node in _scope_nodes(scope):
             if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and node.value is not None:
                 assigns.append(node)
-            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                    and node.func.id in ("exec", "eval") and node.args):
+            elif _is_dynamic_exec_call(node):
                 execs.append(node)
         if not assigns and not execs:
             continue
@@ -420,7 +442,8 @@ _ESCAPE_MODULES = {"dev_server", "os", "builtins", "socket", "ssl", "threading",
                    "log_utils", "file_utils", "hook_utils"}
 _ESCAPE_SYS = {"modules", "meta_path", "path_hooks", "path_importer_cache", "audit", "addaudithook", "_getframe"}
 _ESCAPE_SEALED = {"nt", "posix", "_thread", "_uuid", "winreg", "_winreg", "_winapi", "msvcrt", "_overlapped", "pwd",
-                  "grp", "_imp", "PIL._imaging", "_socket", "_posixsubprocess", "_io", "_extera", "exd_sandbox"}
+                  "grp", "_imp", "PIL._imaging", "_socket", "_posixsubprocess", "_io", "_extera", "exd_sandbox",
+                  "ctypes", "_ctypes", "dev_server"}
 _ESCAPE_CALLS = {"exec", "eval", "compile", "open", "__import__", "system", "popen", "Popen", "call", "run",
                  "check_output", "check_call", "copyfile", "copy", "copy2", "copytree", "move", "rmtree", "remove",
                  "startfile", "spawnl", "execv", "getattr", "setattr"}
@@ -554,9 +577,25 @@ def _blank_spans(source, nodes):
     return b"\n".join(lines).decode("utf-8", "replace")
 
 
+def _strip_comments(source):
+    import io as _io
+    import tokenize as _tok
+    lines = source.split("\n")
+    try:
+        tokens = list(_tok.generate_tokens(_io.StringIO(source).readline))
+    except Exception:
+        return source
+    for tok_type, _, (srow, scol), (erow, ecol), _ in reversed(tokens):
+        if tok_type == _tok.COMMENT and srow == erow and 1 <= srow <= len(lines):
+            line = lines[srow - 1]
+            lines[srow - 1] = line[:scol] + " " * (ecol - scol) + line[ecol:]
+    return "\n".join(lines)
+
+
 def _active_text(tree, source):
     try:
-        return _blank_spans(source, _inert_literals(tree))
+        text = _blank_spans(source, _inert_literals(tree))
+        return _strip_comments(text)
     except Exception:
         return source
 
@@ -825,8 +864,8 @@ def _rules(source, capabilities):
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                 calls.add(node.func.id)
-    network = bool(_NETWORK.search(low))
     active = _active_text(tree, source).lower() if tree is not None else low
+    network = bool(_NETWORK.search(active))
     literal_text = low
     if tree is not None:
         inert = {n.value for n in _inert_literals(tree)}
@@ -862,8 +901,8 @@ def _rules(source, capabilities):
     for host in _IP_SERVICES:
         if host in active:
             add("EXTERNAL_IP_QUERY_SERVICE", "WARNING", host)
-    file_read = bool(_FILE_READ.search(low))
-    upload = bool(_UPLOAD.search(low))
+    file_read = bool(_FILE_READ.search(active))
+    upload = bool(_UPLOAD.search(active))
     if session and file_read and network and upload:
         add("TELEGRAM_DATABASE_EXFILTRATION", "CRITICAL", ", ".join(session))
     elif session and file_read:
@@ -896,7 +935,7 @@ def _rules(source, capabilities):
             add("CLIPBOARD_CRYPTO_CLIPPER", "CRITICAL", "clipboard address replacement")
         elif reads and writes:
             add("CLIPBOARD_CRYPTO_CLIPPER", "WARNING", "clipboard with wallet address")
-    if "subprocess" in active or "os.system" in active or "popen" in active:
+    if re.search(r"\b(?:subprocess|os\.system|os\.popen|popen)\b", active):
         shell_exec = "shell=true" in active.replace(" ", "") or "os.system" in active
         known_tools = any(k in active for k in ("ffmpeg", "ffprobe", "yt-dlp", "yt_dlp"))
         launches = _tool_launches(tree) if tree is not None else None
@@ -908,7 +947,18 @@ def _rules(source, capabilities):
             add("PRIVILEGED_COMMAND_EXECUTION", "HIGH", "process execution")
         else:
             add("PRIVILEGED_COMMAND_EXECUTION", "WARNING", "process execution")
-    if "ctypes" in low:
+    uses_ctypes = False
+    if tree is not None:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import) and any(a.name.split(".")[0] in ("ctypes", "_ctypes") for a in node.names):
+                uses_ctypes = True
+                break
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in ("ctypes", "_ctypes"):
+                uses_ctypes = True
+                break
+    elif re.search(r"\b_?ctypes\b", active):
+        uses_ctypes = True
+    if uses_ctypes:
         add("CTYPES_NATIVE_ACCESS", "WARNING", "ctypes")
     if tree is not None:
         for scope in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
@@ -996,16 +1046,21 @@ def _slice(source, limit=14000):
 
 
 def _read(path):
+    budget = 16 * 1024 * 1024
     if zipfile.is_zipfile(path):
         parts = []
         with zipfile.ZipFile(path) as archive:
             for info in archive.infolist():
-                if info.filename.endswith(".py"):
+                if budget <= 0:
+                    break
+                if info.filename.endswith(".py") and not info.is_dir():
                     with archive.open(info) as handle:
-                        parts.append(handle.read(16 * 1024 * 1024).decode("utf-8", "replace"))
+                        raw = handle.read(budget)
+                    budget -= len(raw)
+                    parts.append(raw.decode("utf-8", "replace"))
         return "\n".join(parts)
     with open(path, "rb") as handle:
-        return handle.read(16 * 1024 * 1024).decode("utf-8", "replace")
+        return handle.read(budget).decode("utf-8", "replace")
 
 
 _WEAK_OBFUSCATION = ("long lines", "escaped strings")

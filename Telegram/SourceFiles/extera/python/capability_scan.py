@@ -119,10 +119,16 @@ _MAX_DEX_BYTES = 8 * 1024 * 1024
 _DEX_CLASS_LIMIT = 6
 
 
+_DEX_MAX_ITEMS = 200000
+
+
 def _uleb128(data: bytes, offset: int):
     result = 0
     shift = 0
+    size = len(data)
     while True:
+        if offset >= size or shift >= 35:
+            raise ValueError("malformed uleb128")
         byte = data[offset]
         offset += 1
         result |= (byte & 0x7F) << shift
@@ -133,6 +139,8 @@ def _uleb128(data: bytes, offset: int):
 
 def _dex_strings(data: bytes) -> List[str]:
     count, table = struct.unpack_from("<II", data, 0x38)
+    if count > _DEX_MAX_ITEMS or table + count * 4 > len(data):
+        raise ValueError("invalid DEX string table")
     strings = []
     for index in range(count):
         offset, = struct.unpack_from("<I", data, table + index * 4)
@@ -145,14 +153,20 @@ def _dex_strings(data: bytes) -> List[str]:
 def _dex_symbols(data: bytes):
     strings = _dex_strings(data)
     type_count, type_table = struct.unpack_from("<II", data, 0x40)
+    if type_count > _DEX_MAX_ITEMS or type_table + type_count * 4 > len(data):
+        raise ValueError("invalid DEX type table")
     types = [strings[struct.unpack_from("<I", data, type_table + i * 4)[0]]
              for i in range(type_count)]
     method_count, method_table = struct.unpack_from("<II", data, 0x58)
+    if method_count > _DEX_MAX_ITEMS or method_table + method_count * 8 > len(data):
+        raise ValueError("invalid DEX method table")
     methods = []
     for i in range(method_count):
         class_index, _, name_index = struct.unpack_from("<HHI", data, method_table + i * 8)
         methods.append((types[class_index], strings[name_index]))
     class_count, class_table = struct.unpack_from("<II", data, 0x60)
+    if class_count > _DEX_MAX_ITEMS or class_table + class_count * 32 > len(data):
+        raise ValueError("invalid DEX class table")
     defined = {types[struct.unpack_from("<I", data, class_table + i * 32)[0]]
                for i in range(class_count)}
     return defined, types, methods
@@ -296,6 +310,7 @@ _OBF_HEX_LIMIT = 50
 
 _DECODER_CALLS = {
     "b64decode": "base64", "b85decode": "base85", "a85decode": "base85",
+    "a2b_base64": "base64", "a2b_hex": "hex",
     "b32decode": "base32", "b16decode": "base16", "unhexlify": "unhexlify",
     "decompress": "zlib", "loads": "marshal", "fromhex": "hex",
     "decode": "codecs", "frombytes": "bytes",
@@ -367,12 +382,23 @@ def _exec_of_decoded(source: str) -> List[str]:
                     changed = True
     result: List[str] = []
 
+    def is_exec_func(func) -> bool:
+        if isinstance(func, ast.Name) and func.id in ("exec", "eval", "compile"):
+            return True
+        if isinstance(func, ast.Attribute) and func.attr in ("exec", "eval", "compile") \
+                and isinstance(func.value, ast.Name) and func.value.id in ("builtins", "__builtins__"):
+            return True
+        if isinstance(func, ast.Call) and isinstance(func.func, ast.Name) \
+                and func.func.id == "getattr" and len(func.args) >= 2 \
+                and isinstance(func.args[0], ast.Name) and func.args[0].id in ("builtins", "__builtins__"):
+            return True
+        return False
+
     def check(scope, names):
         for node in ast.walk(scope):
             if not isinstance(node, ast.Call):
                 continue
-            if not isinstance(node.func, ast.Name) \
-                    or node.func.id not in ("exec", "eval", "compile"):
+            if not is_exec_func(node.func):
                 continue
             for arg in node.args[:1]:
                 kind = _first_kind(arg, functions, names)

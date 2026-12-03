@@ -111,20 +111,40 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
     mutex = _thread.RLock()
     UNKNOWN = "<unknown>"
 
-    # Pathlib
+    # Pathlib (compatible with Python 3.11 and Python 3.12+)
     _pl_classes = (pathlib.PurePath, pathlib.PurePosixPath, pathlib.PureWindowsPath,
                    pathlib.Path, pathlib.PosixPath, pathlib.WindowsPath)
-    _pl_originals = (("__fspath__", pathlib.PurePath.__dict__["__fspath__"]),
-                     ("__str__", pathlib.PurePath.__dict__["__str__"]),
-                     ("_format_parsed_parts", pathlib.PurePath.__dict__["_format_parsed_parts"]))
-    _pl_slot_str = pathlib.PurePath.__dict__["_str"].__get__
-    _pl_slot_drv = pathlib.PurePath.__dict__["_drv"].__get__
-    _pl_slot_root = pathlib.PurePath.__dict__["_root"].__get__
-    _pl_slot_parts = pathlib.PurePath.__dict__["_parts"].__get__
-    _flavours = []
-    for flavour in (pathlib._windows_flavour, pathlib._posix_flavour):
-        fdict = dict_getter(_type(flavour))
-        _append(_flavours, (flavour, fdict, flavour.sep, fdict(flavour).get("join")))
+    _pl_fspath_orig = pathlib.PurePath.__dict__.get("__fspath__")
+    _pl_str_orig = pathlib.PurePath.__dict__.get("__str__")
+    _pl_fmt_orig = pathlib.PurePath.__dict__.get("_format_parsed_parts")
+    _pl_originals = tuple(
+        (name, orig) for name, orig in (
+            ("__fspath__", _pl_fspath_orig),
+            ("__str__", _pl_str_orig),
+            ("_format_parsed_parts", _pl_fmt_orig),
+        ) if orig is not None
+    )
+    _pl_legacy = all(k in pathlib.PurePath.__dict__ for k in ("_str", "_drv", "_root", "_parts")) \
+        and hasattr(pathlib, "_windows_flavour") and hasattr(pathlib, "_posix_flavour")
+    if _pl_legacy:
+        _pl_slot_str = pathlib.PurePath.__dict__["_str"].__get__
+        _pl_slot_drv = pathlib.PurePath.__dict__["_drv"].__get__
+        _pl_slot_root = pathlib.PurePath.__dict__["_root"].__get__
+        _pl_slot_parts = pathlib.PurePath.__dict__["_parts"].__get__
+        _flavours = []
+        for flavour in (pathlib._windows_flavour, pathlib._posix_flavour):
+            fdict = dict_getter(_type(flavour))
+            _append(_flavours, (flavour, fdict, flavour.sep, fdict(flavour).get("join")))
+    else:
+        _pl_slot_str = None
+        _pl_slot_drv = None
+        _pl_slot_root = None
+        _pl_slot_parts = None
+        _flavours = []
+        _pl_str_cached = pathlib.PurePath.__dict__.get("_str")
+        _pl_str_cached_get = _pl_str_cached.__get__ if hasattr(_pl_str_cached, "__get__") else None
+        _pl_raw_paths = pathlib.PurePath.__dict__.get("_raw_paths")
+        _pl_raw_paths_get = _pl_raw_paths.__get__ if hasattr(_pl_raw_paths, "__get__") else None
 
     def lookup(cls, name):
         for klass in _mro(cls):
@@ -147,6 +167,15 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         for name, original in _pl_originals:
             if lookup(cls, name) is not original:
                 return None
+        if not _pl_legacy:
+            if _pl_str_orig is not None:
+                try:
+                    text = _pl_str_orig(value)
+                    if _type(text) is _str:
+                        return text
+                except _Err:
+                    pass
+            return None
         flavour = lookup(cls, "_flavour")
         current = None
         for entry in _flavours:
@@ -378,7 +407,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
     source_exts = (".plugin", ".py", ".pyc", ".elyx", ".eaf", ".zip")
     sealed = {"nt", "posix", "_thread", "_uuid", "winreg", "_winreg", "_winapi", "msvcrt", "_overlapped",
               "pwd", "grp", "cffi", "_cffi_backend", "_imp", "PIL._imaging", "_socket",
-              "_posixsubprocess", "_tkinter", "_io"}
+              "_posixsubprocess", "_tkinter", "_io", "ctypes", "_ctypes", "dev_server", "exd_sandbox"}
 
     # State
     state_path = os.path.join(settings_dir, "_sandbox.json")
@@ -402,7 +431,7 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
     except Exception:
         guard_level = [0]
     process_modules = {"_winapi", "msvcrt", "_overlapped", "_posixsubprocess"}
-    native_modules = {"winreg", "_winreg", "cffi", "_cffi_backend"}
+    native_modules = {"winreg", "_winreg", "cffi", "_cffi_backend", "ctypes", "_ctypes"}
     extra_rules = {}
     for key, rules in (stored.get("extra") or {}).items():
         if _type(key) is _str and _type(rules) is _dict:
@@ -538,11 +567,17 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
             _append(extras, escape(plugin_id) + ":{" + _join(",", [escape(d) + ":" + escape(r) for d, r in _ditems(rules)]) + "}")
         data = ("{\"paths\":{" + _join(",", parts) + "},\"net\":{" + _join(",", nets)
                 + "},\"extra\":{" + _join(",", extras) + "}}")
+        tmp_path = state_path + ".tmp"
         try:
-            with _open(state_path, "w", encoding="utf-8") as handle:
+            with _open(tmp_path, "w", encoding="utf-8") as handle:
                 handle.write(data)
+                handle.flush()
+            osmod.replace(tmp_path, state_path)
         except _Err:
-            pass
+            try:
+                osmod.remove(tmp_path)
+            except _Err:
+                pass
 
     # Owner
     def plugin_of(original, normalized):
@@ -1080,12 +1115,13 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
     pair_events = {"os.rename", "shutil.move", "shutil.copyfile", "shutil.copytree", "shutil.copymode",
                    "shutil.copystat", "os.link"}
     process_events = {"subprocess.Popen", "os.system", "os.exec", "os.spawn", "os.posix_spawn", "os.startfile",
-                      "os.fork", "os.forkpty", "os.kill", "os.killpg", "pty.spawn"}
+                      "os.fork", "os.forkpty", "os.kill", "os.killpg", "pty.spawn", "webbrowser.open"}
     internals = {"code.__new__", "marshal.loads", "marshal.load", "sys.settrace", "sys.setprofile",
                  "gc.get_objects", "gc.get_referrers", "gc.get_referents", "sys._current_frames",
-                 "sys.addaudithook", "cpython.PyInterpreterState_Clear", "os.chdir", "os.chroot",
+                 "sys.addaudithook", "cpython.PyInterpreterState_Clear", "os.chdir", "os.fchdir", "os.chroot",
                  "os.add_dll_directory", "os.putenv", "os.unsetenv", "sqlite3.enable_load_extension",
-                 "sqlite3.load_extension", "socket.sethostname"}
+                 "sqlite3.load_extension", "socket.sethostname", "os.setuid", "os.setgid",
+                 "os.setreuid", "os.setregid", "os.setresuid", "os.setresgid", "os.setgroups"}
     net_name_events = {"socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyname_ex",
                        "socket.gethostbyaddr"}
     connect_events = {"ftplib.connect", "smtplib.connect", "poplib.connect", "imaplib.open", "nntplib.connect",
@@ -1101,10 +1137,28 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
         def deny_here(raw, write, importing, listing=False, base=None):
             return deny_path(owner, raw, write, importing, listing, base, chain)
 
+        def trusted_fd_caller(frm):
+            if frm is None:
+                return False
+            fname = frm.f_code.co_filename
+            if _type(fname) is not _str or not fname:
+                return False
+            npath = norm(fname)
+            for root in read_roots:
+                if inside(npath, root):
+                    return True
+            return False
+
         if _type(args) is not _tuple:
             return "MawGram sandbox: invalid audit arguments"
         if event == "open":
             raw = args[0] if args else None
+            if _type(raw) is _int:
+                if trusted_fd_caller(frame):
+                    return None
+                log("%s: direct fd open(%d) blocked" % (owner, raw))
+                journal_block(owner, "fd:open")
+                return "MawGram sandbox: direct file descriptor access is blocked"
             mode = args[1] if _len(args) > 1 else "r"
             flags = args[2] if _len(args) > 2 else 0
             mode_text = text_of(mode) if mode is not None else "r"
@@ -1117,9 +1171,23 @@ def install(host, plugins_dir, settings_dir, files_dir, deps_dir, interactive=Tr
                 write = True
             return deny_here(raw, write, importing)
         if event in read_events:
-            return deny_here(args[0] if args else None, False, importing, event != "glob.glob")
+            raw = args[0] if args else None
+            if _type(raw) is _int:
+                if trusted_fd_caller(frame):
+                    return None
+                log("%s: direct fd %s blocked" % (owner, event))
+                journal_block(owner, "fd:" + event)
+                return "MawGram sandbox: direct file descriptor access is blocked"
+            return deny_here(raw, False, importing, event != "glob.glob")
         if event in write_events:
-            return deny_here(args[0] if args else None, True, importing)
+            raw = args[0] if args else None
+            if _type(raw) is _int:
+                if trusted_fd_caller(frame):
+                    return None
+                log("%s: direct fd %s blocked" % (owner, event))
+                journal_block(owner, "fd:" + event)
+                return "MawGram sandbox: direct file descriptor access is blocked"
+            return deny_here(raw, True, importing)
         if event == "os.symlink":
             target = args[1] if _len(args) > 1 else None
             verdict = deny_here(target, True, importing)

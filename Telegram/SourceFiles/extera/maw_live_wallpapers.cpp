@@ -2,6 +2,7 @@
 
 #include <QtCore/QDir>
 #include <QtCore/QFile>
+#include <QtCore/QSaveFile>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
 #include <QtNetwork/QNetworkAccessManager>
@@ -147,26 +148,40 @@ void DownloadVideo(int index, Fn<void(QString)> onDone) {
 		if (onDone) onDone(cachePath);
 		return;
 	}
+	static auto inFlight = std::map<int, std::vector<Fn<void(QString)>>>();
+	auto &waiters = inFlight[index];
+	const auto alreadyRunning = !waiters.empty();
+	waiters.push_back(std::move(onDone));
+	if (alreadyRunning) {
+		return;
+	}
 	QNetworkRequest req(QUrl(VideoUrl(index)));
 	req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-	req.setHeader(QNetworkRequest::UserAgentHeader, u"Mozilla/5.0 MawGram/0.6.6"_q);
+	req.setTransferTimeout(60000);
+	req.setHeader(QNetworkRequest::UserAgentHeader, u"Mozilla/5.0 MawGram/0.6.9"_q);
 	const auto reply = Net().get(req);
 	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
 		QString savedPath;
 		if (reply->error() == QNetworkReply::NoError) {
 			const auto data = reply->readAll();
 			if (data.size() > 50000) {
-				QFile f(cachePath);
-				if (f.open(QIODevice::WriteOnly)) {
-					f.write(data);
-					f.close();
-					savedPath = cachePath;
+				QSaveFile f(cachePath);
+				if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+					if (f.write(data) == data.size() && f.commit()) {
+						savedPath = cachePath;
+					} else {
+						f.cancelWriting();
+					}
 				}
 			}
 		}
 		reply->deleteLater();
-		if (onDone) {
-			onDone(savedPath);
+		auto callbacks = std::move(inFlight[index]);
+		inFlight.erase(index);
+		for (auto &cb : callbacks) {
+			if (cb) {
+				cb(savedPath);
+			}
 		}
 	});
 }

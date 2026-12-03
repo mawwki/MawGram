@@ -1378,7 +1378,8 @@ private:
 			break;
 		}
 		case 11: { // Updates
-			const auto autoUpd = (Extera::Int(u"auto_update"_q) != 0);
+			// auto_update: 0 = download & install, 1 = download only, 2 = off.
+			const auto autoUpd = (Extera::Int(u"auto_update"_q) != 2);
 			const auto beta = Extera::Bool(u"exd_update_beta"_q);
 
 			const auto pv = QRectF(body.x(), body.y() + 4., body.width(), 110.);
@@ -1404,12 +1405,12 @@ private:
 			drawToggleRow(
 				p,
 				QRectF(body.x(), pv.bottom() + 18., body.width(), 56.),
-				u"Автоматическая проверка обновлений"_q,
-				u"Сообщать о новых версиях MawGram"_q,
+				u"Автозагрузка обновлений"_q,
+				u"Скачивать новые версии в фоне, установка — по кнопке"_q,
 				autoUpd,
 				accent,
 				[=] {
-					Extera::Config::Instance().setInt(u"auto_update"_q, autoUpd ? 0 : 1);
+					Extera::Config::Instance().setInt(u"auto_update"_q, autoUpd ? 2 : 1);
 					update();
 				});
 

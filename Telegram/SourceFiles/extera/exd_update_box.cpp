@@ -255,6 +255,32 @@ void ShowUpdateBox(
 					st::exdUpdateCardTextPadding);
 			}
 
+			using UpdateStage = Extera::Update::Stage;
+			const auto stage = Extera::Update::CurrentStage();
+			const auto busy = (stage == UpdateStage::Verifying)
+				|| (stage == UpdateStage::Preparing)
+				|| (stage == UpdateStage::Closing);
+			const auto updateError = Extera::Update::LastError();
+			if (stage == UpdateStage::Failed && !updateError.isEmpty()) {
+				const auto errorCard = body->add(
+					object_ptr<Ui::VerticalLayout>(body),
+					st::exdUpdateCardMargin,
+					style::al_justify);
+				PaintCard(errorCard);
+				errorCard->add(
+					object_ptr<Ui::FlatLabel>(
+						errorCard,
+						rpl::single(Extera::Update::StageText(stage)),
+						st::exdUpdateCardTitle),
+					st::exdUpdateCardPadding);
+				errorCard->add(
+					object_ptr<Ui::FlatLabel>(
+						errorCard,
+						rpl::single(updateError),
+						st::exdUpdateCardText),
+					st::exdUpdateCardTextPadding);
+			}
+
 			const auto progress = body->add(
 				object_ptr<Ui::RpWidget>(body),
 				st::exdUpdateProgressMargin);
@@ -358,13 +384,14 @@ void ShowUpdateBox(
 				crl::on_main(box, [=] { state->render(); });
 				const auto weak = base::make_weak(box.get());
 				Exd::SettingsSync::Upload(session, [=](QString error) {
+					if (!weak) {
+						return;
+					}
 					controller->showToast(error.isEmpty()
 						? tr::lng_exd_sync_uploaded(tr::now)
 						: tr::lng_exd_sync_failed(tr::now, lt_error, error));
-					if (weak) {
-						state->syncing = false;
-						state->render();
-					}
+					state->syncing = false;
+					state->render();
 				});
 			});
 
@@ -425,10 +452,13 @@ void ShowUpdateBox(
 							lt_percent,
 							rpl::single(QString::number(
 								int(state->progress * 100))))
-						: tr::lng_exd_update_install(),
+						: busy
+							? rpl::producer<QString>(rpl::single(
+								Extera::Update::StageText(stage)))
+							: tr::lng_exd_update_install(),
 					st::exteraInstallButton,
 					[=] {
-						if (!downloading) {
+						if (!downloading && !busy) {
 							Extera::Update::Install();
 						}
 					});
@@ -492,6 +522,11 @@ void ShowUpdateBox(
 			if (changedPercent || (was < 0.) != (value < 0.)) {
 				crl::on_main(box, [=] { state->render(); });
 			}
+		}, box->lifetime());
+
+		Extera::Update::StageValue(
+		) | rpl::skip(1) | rpl::on_next([=](Extera::Update::Stage) {
+			crl::on_main(box, [=] { state->render(); });
 		}, box->lifetime());
 
 		(*check)();

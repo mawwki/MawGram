@@ -744,8 +744,8 @@ thread_local std::vector<SandboxEntry> SandboxOwners;
 		"shutil.make_archive", "shutil.unpack_archive", "tempfile.mkstemp",
 		"tempfile.mkdtemp", "subprocess.Popen", "os.system", "os.exec",
 		"os.spawn", "os.posix_spawn", "os.startfile", "os.fork",
-		"os.forkpty", "os.kill", "os.killpg", "pty.spawn", "import",
-		"compile", "sqlite3.connect", "sqlite3.enable_load_extension",
+		"os.forkpty", "os.kill", "os.killpg", "pty.spawn", "webbrowser.open",
+		"import", "compile", "sqlite3.connect", "sqlite3.enable_load_extension",
 		"sqlite3.load_extension", "socket.getaddrinfo",
 		"socket.gethostbyname", "socket.gethostbyname_ex",
 		"socket.gethostbyaddr", "socket.getnameinfo", "socket.gethostname",
@@ -757,7 +757,9 @@ thread_local std::vector<SandboxEntry> SandboxOwners;
 		"marshal.load", "sys.settrace", "sys.setprofile", "gc.get_objects",
 		"gc.get_referrers", "gc.get_referents", "sys._current_frames",
 		"sys.addaudithook", "cpython.PyInterpreterState_Clear", "os.chdir",
-		"os.chroot", "os.add_dll_directory", "os.putenv", "os.unsetenv",
+		"os.fchdir", "os.chroot", "os.add_dll_directory", "os.putenv",
+		"os.unsetenv", "os.setuid", "os.setgid", "os.setreuid", "os.setregid",
+		"os.setresuid", "os.setresgid", "os.setgroups",
 	};
 	if (exact.contains(event)) {
 		return true;

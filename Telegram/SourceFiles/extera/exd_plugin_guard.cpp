@@ -16,10 +16,13 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QSaveFile>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 
+#include <mutex>
+#include <openssl/evp.h>
 #include <zlib.h>
 
 namespace Exd::PluginGuard {
@@ -31,9 +34,89 @@ using Extera::Config;
 
 const auto kModelBase = u"https://raw.githubusercontent.com/"
 	"abova8382993/PluginGuard-model/main/"_q;
+const auto kManifestFile = u"manifest.json"_q;
 const auto kVectorsFile = u"norm_vectors_8bit.npz"_q;
 const auto kMetaFile = u"norm_metadata_8bit.json"_q;
 constexpr auto kCheckInterval = 24 * 60 * 60;
+constexpr auto kMaxVectorsBytes = 64 * 1024 * 1024;
+constexpr auto kMaxMetaBytes = 2 * 1024 * 1024;
+constexpr auto kMaxManifestBytes = 64 * 1024;
+
+// Optional pinned Ed25519 public key (32 bytes, hex-encoded) for verifying
+// signed model manifests. When non-empty, manifest.json MUST carry a valid
+// Ed25519 signature over "<version>\n<meta_sha256>\n<vectors_sha256>".
+const auto kManifestPubKeyHex = QByteArray();
+
+[[nodiscard]] bool IsValidSha256(const QString &value) {
+	if (value.size() != 64) {
+		return false;
+	}
+	for (const auto ch : value) {
+		const auto u = ch.unicode();
+		if (!((u >= '0' && u <= '9') || (u >= 'a' && u <= 'f'))) {
+			return false;
+		}
+	}
+	return true;
+}
+
+[[nodiscard]] QString BytesSha256(const QByteArray &data) {
+	return QString::fromLatin1(
+		QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex()
+	).toLower();
+}
+
+[[nodiscard]] bool VerifyManifestSignature(
+		const QString &version,
+		const QString &metaSha,
+		const QString &vectorsSha,
+		const QString &signatureB64) {
+	if (kManifestPubKeyHex.isEmpty()) {
+		// No pinned key configured yet; rely on HTTPS + manifest SHA-256.
+		return true;
+	}
+	const auto pubKey = QByteArray::fromHex(kManifestPubKeyHex);
+	const auto sig = QByteArray::fromBase64(signatureB64.toLatin1());
+	if (pubKey.size() != 32 || sig.size() != 64) {
+		return false;
+	}
+	const auto message = (version + '\n' + metaSha + '\n' + vectorsSha).toUtf8();
+	const auto pkey = EVP_PKEY_new_raw_public_key(
+		EVP_PKEY_ED25519,
+		nullptr,
+		reinterpret_cast<const unsigned char*>(pubKey.constData()),
+		pubKey.size());
+	if (!pkey) {
+		return false;
+	}
+	const auto ctx = EVP_MD_CTX_new();
+	auto ok = false;
+	if (ctx) {
+		if (EVP_DigestVerifyInit(ctx, nullptr, nullptr, nullptr, pkey) == 1) {
+			ok = (EVP_DigestVerify(
+				ctx,
+				reinterpret_cast<const unsigned char*>(sig.constData()),
+				sig.size(),
+				reinterpret_cast<const unsigned char*>(message.constData()),
+				message.size()) == 1);
+		}
+		EVP_MD_CTX_free(ctx);
+	}
+	EVP_PKEY_free(pkey);
+	return ok;
+}
+
+[[nodiscard]] bool AtomicWriteFile(const QString &path, const QByteArray &data) {
+	QSaveFile file(path);
+	if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		return false;
+	}
+	if (file.write(data) != data.size()) {
+		file.cancelWriting();
+		return false;
+	}
+	return file.commit();
+}
 
 struct Provider {
 	QString endpoint;
@@ -133,9 +216,19 @@ struct Model {
 	return result;
 }
 
-[[nodiscard]] Model &Loaded() {
-	static auto result = Model();
+[[nodiscard]] std::mutex &ModelMutex() {
+	static auto result = std::mutex();
 	return result;
+}
+
+[[nodiscard]] std::shared_ptr<const Model> &LoadedSlot() {
+	static auto result = std::shared_ptr<const Model>();
+	return result;
+}
+
+void InvalidateLoadedModel() {
+	std::lock_guard lock(ModelMutex());
+	LoadedSlot().reset();
 }
 
 [[nodiscard]] float HalfToFloat(uint16 h) {
@@ -167,32 +260,39 @@ struct Model {
 
 [[nodiscard]] Matrix ParseNpy(const QByteArray &raw, int dim) {
 	auto result = Matrix();
-	if (raw.size() < 12 || !raw.startsWith("\x93NUMPY")) {
+	if (dim <= 0 || dim > 4096 || raw.size() < 12 || !raw.startsWith("\x93NUMPY")) {
 		return result;
 	}
 	const auto major = uchar(raw[6]);
-	auto offset = 0;
-	auto headerLength = 0;
+	auto offset = qint64(0);
+	auto headerLength = qint64(0);
 	if (major == 1) {
 		headerLength = uchar(raw[8]) | (uchar(raw[9]) << 8);
 		offset = 10 + headerLength;
 	} else {
-		headerLength = uchar(raw[8])
-			| (uchar(raw[9]) << 8)
-			| (uchar(raw[10]) << 16)
-			| (uchar(raw[11]) << 24);
+		headerLength = qint64(uchar(raw[8]))
+			| (qint64(uchar(raw[9])) << 8)
+			| (qint64(uchar(raw[10])) << 16)
+			| (qint64(uchar(raw[11])) << 24);
 		offset = 12 + headerLength;
 	}
-	if (offset > raw.size()) {
+	if (offset < 12 || offset > raw.size()) {
 		return result;
 	}
-	const auto header = QString::fromLatin1(raw.mid(0, offset));
+	const auto header = QString::fromLatin1(raw.mid(0, int(offset)));
 	const auto bytes = header.contains(u"<f2"_q) ? 2 : 1;
-	const auto step = dim * bytes;
-	result.rows = (raw.size() - offset) / step;
-	result.values.resize(size_t(result.rows) * dim);
+	const auto step = qint64(dim) * bytes;
+	if (step <= 0) {
+		return result;
+	}
+	result.rows = int((raw.size() - offset) / step);
+	if (result.rows <= 0) {
+		return result;
+	}
+	result.values.resize(size_t(result.rows) * size_t(dim));
 	const auto data = reinterpret_cast<const uchar*>(raw.constData() + offset);
-	for (auto i = 0; i != result.rows * dim; ++i) {
+	const auto total = size_t(result.rows) * size_t(dim);
+	for (size_t i = 0; i != total; ++i) {
 		result.values[i] = (bytes == 1)
 			? (data[i] / 255.f)
 			: HalfToFloat(uint16(data[i * 2] | (data[i * 2 + 1] << 8)));
@@ -200,24 +300,27 @@ struct Model {
 	return result;
 }
 
-bool LoadModel() {
-	auto &model = Loaded();
-	if (model.loaded) {
-		return true;
+std::shared_ptr<const Model> LoadModel() {
+	{
+		std::lock_guard lock(ModelMutex());
+		if (LoadedSlot() && LoadedSlot()->loaded) {
+			return LoadedSlot();
+		}
 	}
+	auto next = std::make_shared<Model>();
 	auto meta = QFile(ModelDir() + kMetaFile);
 	if (meta.open(QIODevice::ReadOnly)) {
 		const auto object = QJsonDocument::fromJson(meta.readAll()).object();
-		model.dim = object.value(u"dim"_q).toInt(384);
-		model.threshold = object.value(u"threshold"_q).toDouble(0.649);
-		model.malwareThreshold = object.value(
+		next->dim = std::clamp(object.value(u"dim"_q).toInt(384), 1, 4096);
+		next->threshold = object.value(u"threshold"_q).toDouble(0.649);
+		next->malwareThreshold = object.value(
 			u"malware_threshold"_q).toDouble(0.78);
-		model.minContrast = object.value(
+		next->minContrast = object.value(
 			u"min_contrast_diff"_q).toDouble(0.04);
 	}
 	auto file = QFile(ModelDir() + kVectorsFile);
 	if (!file.open(QIODevice::ReadOnly)) {
-		return false;
+		return nullptr;
 	}
 	auto zip = zlib::FileToRead(file.readAll());
 	const auto clean = zip.readFileContent("vectors.npy", 0, 256 * 1024 * 1024);
@@ -226,10 +329,15 @@ bool LoadModel() {
 		"malware_vectors.npy",
 		0,
 		256 * 1024 * 1024);
-	model.clean = ParseNpy(clean, model.dim);
-	model.malware = ParseNpy(malware, model.dim);
-	model.loaded = (model.clean.rows > 0);
-	return model.loaded;
+	next->clean = ParseNpy(clean, next->dim);
+	next->malware = ParseNpy(malware, next->dim);
+	next->loaded = (next->clean.rows > 0);
+	if (!next->loaded) {
+		return nullptr;
+	}
+	std::lock_guard lock(ModelMutex());
+	LoadedSlot() = next;
+	return next;
 }
 
 [[nodiscard]] std::vector<std::pair<int, float>> HashToken(
@@ -288,6 +396,8 @@ struct VectorStats {
 	int dangerous = 0;
 	int suspicious = 0;
 	int outliers = 0;
+	int cleanVectors = 0;
+	int malwareVectors = 0;
 	float meanAvg = 1.f;
 	float minAvg = 1.f;
 	float maxAvg = 0.f;
@@ -297,12 +407,15 @@ struct VectorStats {
 
 [[nodiscard]] VectorStats ScanVectors(const QJsonArray &chunks) {
 	auto result = VectorStats();
-	if (!LoadModel()) {
+	const auto modelPtr = LoadModel();
+	if (!modelPtr) {
 		return result;
 	}
-	const auto &model = Loaded();
+	const auto &model = *modelPtr;
 	result.used = true;
 	result.threshold = model.threshold;
+	result.cleanVectors = model.clean.rows;
+	result.malwareVectors = model.malware.rows;
 	auto sumAvg = 0.;
 	for (const auto &entry : chunks) {
 		const auto code = entry.toArray().at(2).toString();
@@ -532,6 +645,9 @@ void Arbitrate(
 		u"application/json"_q);
 	request.setRawHeader("Authorization", "Bearer " + key.toUtf8());
 	request.setTransferTimeout(30000);
+	request.setAttribute(
+		QNetworkRequest::RedirectPolicyAttribute,
+		QNetworkRequest::NoLessSafeRedirectPolicy);
 	auto body = QJsonObject{
 		{ u"model"_q, model },
 		{ u"messages"_q, QJsonArray{
@@ -588,6 +704,13 @@ void Arbitrate(
 				const Finding &finding) {
 			return finding.level == u"CRITICAL"_q;
 		});
+		// The external model may only escalate. A SAFE verdict must never
+		// override any CRITICAL or HIGH static finding.
+		const auto severeStatic = ranges::any_of(report.findings, [](
+				const Finding &finding) {
+			return (finding.level == u"CRITICAL"_q)
+				|| (finding.level == u"HIGH"_q);
+		});
 		if (report.llmVerdict == u"MALICIOUS"_q
 			&& confidence >= 0.7
 			&& (supported || report.decoded)) {
@@ -601,12 +724,13 @@ void Arbitrate(
 		} else if (report.llmVerdict == u"SAFE"_q
 			&& confidence >= 0.7
 			&& report.similarityBlock
-			&& !hard
+			&& !severeStatic
 			&& !report.decoded) {
 			report.similarityBlock = false;
 			report.level = u"medium"_q;
 			report.score = std::max(report.score, 50);
 		} else if (report.decoded
+			&& !severeStatic
 			&& report.level != u"high"_q
 			&& report.llmVerdict == u"SAFE"_q
 			&& confidence >= 0.7) {
@@ -619,17 +743,15 @@ void Arbitrate(
 			}
 		} else if (report.llmVerdict == u"SAFE"_q
 			&& confidence >= 0.7
+			&& !severeStatic
 			&& report.level != u"high"_q) {
-			const auto severe = ranges::any_of(report.findings, [](
-					const Finding &finding) {
-				return (finding.level == u"CRITICAL"_q)
-					|| (finding.level == u"HIGH"_q
-						&& finding.rule != u"SUSPICIOUS_SIGNATURE_MATCH"_q);
-			});
-			if (!severe) {
-				report.level = u"clean"_q;
-				report.score = std::max(report.score, 80);
-			}
+			report.level = u"clean"_q;
+			report.score = std::max(report.score, 80);
+		}
+		if (hard) {
+			report.level = u"high"_q;
+			report.score = 0;
+			report.decodedApproved = false;
 		}
 		done(std::move(report));
 	});
@@ -644,53 +766,86 @@ void EnsureModel(Fn<void()> done) {
 		done();
 		return;
 	}
-	const auto get = [](const QString &name) {
+	static auto updating = false;
+	static auto waiters = std::vector<Fn<void()>>();
+	waiters.push_back(std::move(done));
+	if (updating) {
+		return;
+	}
+	updating = true;
+	const auto finishAll = [] {
+		updating = false;
+		auto list = base::take(waiters);
+		for (auto &cb : list) {
+			if (cb) {
+				cb();
+			}
+		}
+	};
+	const auto get = [](const QString &name, int timeoutMs = 100000) {
 		auto request = QNetworkRequest(QUrl(kModelBase + name));
-		request.setTransferTimeout(100000);
+		request.setTransferTimeout(timeoutMs);
+		request.setAttribute(
+			QNetworkRequest::RedirectPolicyAttribute,
+			QNetworkRequest::NoLessSafeRedirectPolicy);
 		return Network()->get(request);
 	};
-	const auto version = get(u"version.txt"_q);
-	QObject::connect(version, &QNetworkReply::finished, [=] {
-		version->deleteLater();
-		const auto remote = QString::fromUtf8(version->readAll()).trimmed();
-		if (version->error() != QNetworkReply::NoError || remote.isEmpty()) {
-			done();
+	const auto manifestReply = get(kManifestFile, 30000);
+	QObject::connect(manifestReply, &QNetworkReply::finished, [=] {
+		manifestReply->deleteLater();
+		const auto manifestBytes = manifestReply->readAll();
+		if (manifestReply->error() != QNetworkReply::NoError
+			|| manifestBytes.size() > kMaxManifestBytes) {
+			finishAll();
+			return;
+		}
+		const auto manifestObj = QJsonDocument::fromJson(manifestBytes).object();
+		const auto remote = manifestObj.value(u"version"_q).toString().trimmed();
+		const auto expectedMetaSha = manifestObj.value(u"meta_sha256"_q).toString().trimmed().toLower();
+		const auto expectedVectorsSha = manifestObj.value(u"vectors_sha256"_q).toString().trimmed().toLower();
+		const auto signature = manifestObj.value(u"signature"_q).toString().trimmed();
+		if (remote.isEmpty()
+			|| !IsValidSha256(expectedMetaSha)
+			|| !IsValidSha256(expectedVectorsSha)
+			|| !VerifyManifestSignature(remote, expectedMetaSha, expectedVectorsSha, signature)) {
+			finishAll();
 			return;
 		}
 		Config::Instance().setInt(u"guard_model_check"_q, int(now));
 		if (exists && remote == String(u"guard_model_version"_q)) {
-			done();
+			finishAll();
 			return;
 		}
-		const auto meta = get(kMetaFile);
+		const auto meta = get(kMetaFile, 30000);
 		QObject::connect(meta, &QNetworkReply::finished, [=] {
 			meta->deleteLater();
 			const auto metaBytes = meta->readAll();
 			if (meta->error() != QNetworkReply::NoError
+				|| metaBytes.size() > kMaxMetaBytes
+				|| BytesSha256(metaBytes) != expectedMetaSha
 				|| !QJsonDocument::fromJson(metaBytes).isObject()) {
-				done();
+				finishAll();
 				return;
 			}
-			const auto vectors = get(kVectorsFile);
+			const auto vectors = get(kVectorsFile, 100000);
 			QObject::connect(vectors, &QNetworkReply::finished, [=] {
 				vectors->deleteLater();
 				const auto bytes = vectors->readAll();
 				if (vectors->error() == QNetworkReply::NoError
 					&& bytes.startsWith("PK")
-					&& bytes.size() < 64 * 1024 * 1024) {
-					auto file = QFile(ModelDir() + kVectorsFile);
-					auto metaFile = QFile(ModelDir() + kMetaFile);
-					if (file.open(QIODevice::WriteOnly)
-						&& metaFile.open(QIODevice::WriteOnly)) {
-						file.write(bytes);
-						metaFile.write(metaBytes);
+					&& bytes.size() <= kMaxVectorsBytes
+					&& BytesSha256(bytes) == expectedVectorsSha) {
+					const auto vectorsPath = ModelDir() + kVectorsFile;
+					const auto metaPath = ModelDir() + kMetaFile;
+					if (AtomicWriteFile(vectorsPath, bytes)
+						&& AtomicWriteFile(metaPath, metaBytes)) {
 						Config::Instance().setString(
 							u"guard_model_version"_q,
 							remote);
-						Loaded() = Model();
+						InvalidateLoadedModel();
 					}
 				}
-				done();
+				finishAll();
 			});
 		});
 	});
@@ -771,12 +926,13 @@ void Scan(const QString &path, Fn<void(Report)> done) {
 		report.decodedLayers = scan.value(u"decoded_layers"_q).toInt();
 		const auto chunks = scan.value(u"chunks"_q).toArray();
 		const auto entropy = scan.value(u"entropy"_q).toString();
+		const auto modelVersion = String(u"guard_model_version"_q);
 		crl::async([=, report = std::move(report)]() mutable {
 			const auto stats = ScanVectors(chunks);
 			report.modelUsed = stats.used;
-			report.modelVersion = String(u"guard_model_version"_q);
-			report.cleanVectors = Loaded().clean.rows;
-			report.malwareVectors = Loaded().malware.rows;
+			report.modelVersion = modelVersion;
+			report.cleanVectors = stats.cleanVectors;
+			report.malwareVectors = stats.malwareVectors;
 			report.meanSimilarity = stats.meanAvg;
 			report.minSimilarity = stats.minAvg;
 			report.maxMalwareSimilarity = stats.maxMalware;
@@ -821,13 +977,18 @@ void Scan(const QString &path, Fn<void(Report)> done) {
 							result.score = std::min(result.score, 60);
 						}
 					}
+					const auto hasCriticalStatic = ranges::any_of(result.findings, [](
+							const Finding &finding) {
+						return finding.level == u"CRITICAL"_q
+							&& finding.rule != u"LLM_MALICIOUS"_q;
+					});
 					const auto verdict = result.llmUsed
 						&& (result.llmVerdict == u"MALICIOUS"_q);
 					const auto trusted = Extera::IsTrustedHash(result.sha256)
 						|| Extera::Plugins::Call(u"is_trusted"_q, QJsonObject{
 							{ u"path"_q, path },
 						}).toBool();
-					if (result.level == u"high"_q && !verdict && trusted) {
+					if (result.level == u"high"_q && !verdict && !hasCriticalStatic && trusted) {
 						result.level = u"medium"_q;
 						result.score = std::max(result.score, 50);
 					}

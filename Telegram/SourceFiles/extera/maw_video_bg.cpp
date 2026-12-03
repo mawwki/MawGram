@@ -19,6 +19,7 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QMutex>
 #include <QtCore/QMutexLocker>
+#include <QtCore/QPointer>
 #include <QtGui/QMouseEvent>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFileDialog>
@@ -37,6 +38,7 @@ extern "C" {
 #include <chrono>
 #include <cmath>
 #include <thread>
+#include <vector>
 
 namespace Maw::VideoBg {
 namespace {
@@ -45,6 +47,13 @@ constexpr auto kMaxDecodeDim = 1280;
 constexpr auto kFitCover = 0;
 constexpr auto kFitContain = 1;
 constexpr auto kFitStretch = 2;
+constexpr auto kSyncCheckInterval = crl::time(1000);
+// A paint target that has not repainted for this many decoded frames is
+// considered hidden / covered and is no longer invalidated per frame.
+constexpr auto kTargetStaleFrames = uint64_t(90);
+// Processed (blur / saturation) slots are produced on the decoder thread
+// only while someone keeps requesting them.
+constexpr auto kSlotKeepAlive = crl::time(2000);
 
 void ApplySaturationAndFlip(QImage &img, int satPercent, bool flipH) {
 	if (flipH) {
@@ -73,6 +82,36 @@ void ApplySaturationAndFlip(QImage &img, int satPercent, bool flipH) {
 	}
 }
 
+// Pure function, safe to call from the decoder thread.
+[[nodiscard]] QImage ProcessFrame(
+		const QImage &raw,
+		int blurPx,
+		int satPercent,
+		bool flipH) {
+	if (raw.isNull()) {
+		return QImage();
+	}
+	if (blurPx > 0) {
+		const auto scaleDiv = std::clamp(2 + blurPx / 6, 2, 6);
+		const auto smallSize = QSize(
+			std::max(32, raw.width() / scaleDiv),
+			std::max(32, raw.height() / scaleDiv));
+		auto small = raw.scaled(
+			smallSize,
+			Qt::IgnoreAspectRatio,
+			Qt::FastTransformation).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+		ApplySaturationAndFlip(small, satPercent, flipH);
+		const auto passes = std::clamp(1 + blurPx / 8, 1, 3);
+		for (auto i = 0; i < passes; ++i) {
+			small = Images::Blur(std::move(small), true);
+		}
+		return small;
+	}
+	auto copy = raw.copy();
+	ApplySaturationAndFlip(copy, satPercent, flipH);
+	return copy;
+}
+
 class Manager final {
 public:
 	static Manager &Instance() {
@@ -84,20 +123,33 @@ public:
 		stopThread();
 	}
 
-	void ensureSynced() {
+	void ensureSynced(bool force = false) {
 		const auto enabled = Enabled();
 		const auto path = VideoPath();
+		// Called from every paint: avoid a filesystem stat per paint.
+		const auto now = crl::now();
+		if (!force
+			&& _lastSyncCheck > 0
+			&& enabled == _syncedEnabled
+			&& path == _syncedPath
+			&& (now - _lastSyncCheck) < kSyncCheckInterval) {
+			return;
+		}
+		_lastSyncCheck = now;
+		_syncedEnabled = enabled;
+		_syncedPath = path;
 		if (!enabled || path.isEmpty() || !QFileInfo::exists(path)) {
 			if (_running.load() || !_loadedPath.isEmpty()) {
 				stopThread();
 				_loadedPath.clear();
 				QMutexLocker lock(&_mutex);
 				_currentFrame = QImage();
-				_processedFrame = QImage();
-				_processedDirty = true;
+				_processedSlots[0] = ProcessedSlot();
+				_processedSlots[1] = ProcessedSlot();
 			}
 			return;
 		}
+		updatePlaybackParamsOnMain();
 		if (_loadedPath != path || (!_running.load() && !_failed.load())) {
 			startThread(path);
 		}
@@ -106,8 +158,10 @@ public:
 	void invalidateVisuals() {
 		{
 			QMutexLocker lock(&_mutex);
-			_processedDirty = true;
+			_processedSlots[0].image = QImage();
+			_processedSlots[1].image = QImage();
 		}
+		updatePlaybackParamsOnMain();
 		repaintWindows();
 	}
 
@@ -118,10 +172,10 @@ public:
 		{
 			QMutexLocker lock(&_mutex);
 			_currentFrame = QImage();
-			_processedFrame = QImage();
-			_processedDirty = true;
+			_processedSlots[0] = ProcessedSlot();
+			_processedSlots[1] = ProcessedSlot();
 		}
-		ensureSynced();
+		ensureSynced(true);
 		repaintWindows();
 	}
 
@@ -152,21 +206,21 @@ public:
 		const auto flipH = FlipHorizontal();
 
 		QImage frame;
-		{
+		uint64_t frameSeq = 0;
+		if (blurPx > 0 || sat != 100 || flipH) {
+			frame = ensureProcessed(blurPx, sat, flipH, forceBlur ? 1 : 0);
 			QMutexLocker lock(&_mutex);
-			if (_currentFrame.isNull()) {
-				return false;
-			}
-			if (blurPx > 0 || sat != 100 || flipH) {
-				frame = ensureProcessedLocked(blurPx, sat, flipH);
-			} else {
-				frame = _currentFrame;
-			}
+			frameSeq = _frameSeq;
+		} else {
+			QMutexLocker lock(&_mutex);
+			frame = _currentFrame;
+			frameSeq = _frameSeq;
 		}
 
 		if (frame.isNull()) {
 			return false;
 		}
+		registerTarget(widget, frameSeq);
 
 		const auto topLevel = localOnly ? nullptr : widget->window();
 		const auto winSize = topLevel ? topLevel->size() : widget->size();
@@ -360,8 +414,16 @@ private:
 		int eofStreak = 0;
 
 		while (!_stopFlag.load()) {
-			if (isPaused()) {
-				std::this_thread::sleep_for(std::chrono::milliseconds(60));
+			if (_pausedAtomic.load()) {
+				if (!_pauseCheckPending.exchange(true)) {
+					crl::on_main([this, gen] {
+						_pauseCheckPending.store(false);
+						if (_generation.load() == gen && !_stopFlag.load()) {
+							updatePlaybackParamsOnMain();
+						}
+					});
+				}
+				std::this_thread::sleep_for(std::chrono::milliseconds(100));
 				lastTick = std::chrono::steady_clock::now();
 				continue;
 			}
@@ -435,23 +497,50 @@ private:
 					dstData,
 					dstLinesize);
 
+				// Blur / saturation / flip on this thread, not in paintEvent.
+				ProcessedSlot ready[2];
+				const auto slotNow = crl::now();
+				for (auto i = 0; i != 2; ++i) {
+					const auto stamp = _slotWantedAt[i].load();
+					if (!stamp || (slotNow - stamp) > kSlotKeepAlive) {
+						continue;
+					}
+					const auto wantBlur = _slotBlur[i].load();
+					const auto wantSat = _slotSat[i].load();
+					const auto wantFlip = _slotFlip[i].load();
+					if (wantBlur <= 0 && wantSat == 100 && !wantFlip) {
+						continue;
+					}
+					ready[i].image = ProcessFrame(img, wantBlur, wantSat, wantFlip);
+					ready[i].blurPx = wantBlur;
+					ready[i].sat = wantSat;
+					ready[i].flipH = wantFlip;
+				}
+
 				{
 					QMutexLocker lock(&_mutex);
 					_currentFrame = std::move(img);
-					_processedDirty = true;
+					++_frameSeq;
+					for (auto i = 0; i != 2; ++i) {
+						if (!ready[i].image.isNull()) {
+							ready[i].frameSeq = _frameSeq;
+							_processedSlots[i] = std::move(ready[i]);
+						}
+					}
 				}
 
 				if (!_repaintPending.exchange(true)) {
 					crl::on_main([this, gen] {
 						_repaintPending.store(false);
 						if (_generation.load() == gen && !_stopFlag.load()) {
-							repaintWindows();
+							updatePlaybackParamsOnMain();
+							repaintTargets();
 						}
 					});
 				}
 
-				const auto speedMul = SpeedPercent() / 100.0;
-				const auto capFps = double(TargetFps());
+				const auto speedMul = _speedPercent.load() / 100.0;
+				const auto capFps = double(_targetFps.load());
 				const auto effFps = std::clamp(sourceFps * speedMul, 5.0, capFps);
 				const auto frameInterval = std::chrono::microseconds(
 					int64_t(1000000.0 / effFps));
@@ -469,7 +558,7 @@ private:
 		_running.store(false);
 	}
 
-	[[nodiscard]] bool isPaused() const {
+	void updatePlaybackParamsOnMain() {
 		auto hasVisibleWindow = false;
 		for (const auto top : QApplication::topLevelWidgets()) {
 			if (top && top->isVisible() && !top->isMinimized()) {
@@ -477,53 +566,109 @@ private:
 				break;
 			}
 		}
-		if (!hasVisibleWindow) {
-			return true;
-		}
-		if (PauseWhenInactive()
-			&& QApplication::applicationState() != Qt::ApplicationActive) {
-			return true;
-		}
-		return false;
+		const auto paused = !hasVisibleWindow
+			|| (PauseWhenInactive()
+				&& QApplication::applicationState() != Qt::ApplicationActive);
+		_pausedAtomic.store(paused);
+		_speedPercent.store(SpeedPercent());
+		_targetFps.store(TargetFps());
 	}
 
-	[[nodiscard]] const QImage &ensureProcessedLocked(
+	struct ProcessedSlot {
+		QImage image;
+		uint64_t frameSeq = 0;
+		int blurPx = -1;
+		int sat = 100;
+		bool flipH = false;
+	};
+
+	[[nodiscard]] QImage ensureProcessed(
 			int blurPx,
 			int satPercent,
-			bool flipH) {
-		if (!_processedDirty
-			&& !_processedFrame.isNull()
-			&& _lastBlurPx == blurPx
-			&& _lastSat == satPercent
-			&& _lastFlip == flipH) {
-			return _processedFrame;
-		}
-		_lastBlurPx = blurPx;
-		_lastSat = satPercent;
-		_lastFlip = flipH;
-		_processedDirty = false;
+			bool flipH,
+			int slotIndex) {
+		// Ask the decoder thread to prepare this variant for next frames.
+		_slotBlur[slotIndex].store(blurPx);
+		_slotSat[slotIndex].store(satPercent);
+		_slotFlip[slotIndex].store(flipH);
+		_slotWantedAt[slotIndex].store(crl::now());
 
-		if (blurPx > 0) {
-			const auto scaleDiv = std::clamp(2 + blurPx / 6, 2, 6);
-			const auto smallSize = QSize(
-				std::max(32, _currentFrame.width() / scaleDiv),
-				std::max(32, _currentFrame.height() / scaleDiv));
-			auto small = _currentFrame.scaled(
-				smallSize,
-				Qt::IgnoreAspectRatio,
-				Qt::FastTransformation).convertToFormat(QImage::Format_ARGB32_Premultiplied);
-			ApplySaturationAndFlip(small, satPercent, flipH);
-			const auto passes = std::clamp(1 + blurPx / 8, 1, 3);
-			for (auto i = 0; i < passes; ++i) {
-				small = Images::Blur(std::move(small), true);
+		QImage raw;
+		uint64_t seq = 0;
+		{
+			QMutexLocker lock(&_mutex);
+			if (_currentFrame.isNull()) {
+				return QImage();
 			}
-			_processedFrame = std::move(small);
-		} else {
-			auto copy = _currentFrame.copy();
-			ApplySaturationAndFlip(copy, satPercent, flipH);
-			_processedFrame = std::move(copy);
+			const auto &slot = _processedSlots[slotIndex];
+			if (!slot.image.isNull()
+				&& slot.frameSeq == _frameSeq
+				&& slot.blurPx == blurPx
+				&& slot.sat == satPercent
+				&& slot.flipH == flipH) {
+				return slot.image;
+			}
+			raw = _currentFrame;
+			seq = _frameSeq;
 		}
-		return _processedFrame;
+
+		// Fallback (first frame / settings just changed): process once here.
+		auto processed = ProcessFrame(raw, blurPx, satPercent, flipH);
+
+		{
+			QMutexLocker lock(&_mutex);
+			auto &slot = _processedSlots[slotIndex];
+			slot.image = processed;
+			slot.frameSeq = seq;
+			slot.blurPx = blurPx;
+			slot.sat = satPercent;
+			slot.flipH = flipH;
+		}
+		return processed;
+	}
+
+	struct PaintTarget {
+		QPointer<QWidget> widget;
+		uint64_t lastSeenSeq = 0;
+	};
+
+	void registerTarget(const QWidget *widget, uint64_t seq) {
+		auto *mutableWidget = const_cast<QWidget*>(widget);
+		for (auto &entry : _targets) {
+			if (entry.widget == mutableWidget) {
+				entry.lastSeenSeq = seq;
+				return;
+			}
+		}
+		_targets.push_back({ QPointer<QWidget>(mutableWidget), seq });
+	}
+
+	void repaintTargets() {
+		uint64_t curSeq = 0;
+		{
+			QMutexLocker lock(&_mutex);
+			curSeq = _frameSeq;
+		}
+		auto writeIdx = size_t(0);
+		for (auto i = size_t(0); i < _targets.size(); ++i) {
+			auto &entry = _targets[i];
+			const auto w = entry.widget.data();
+			if (!w) {
+				continue;
+			}
+			if (curSeq > entry.lastSeenSeq
+				&& (curSeq - entry.lastSeenSeq) > kTargetStaleFrames) {
+				continue;
+			}
+			_targets[writeIdx++] = entry;
+			if (w->isVisible() && !w->size().isEmpty()) {
+				const auto top = w->window();
+				if (top && top->isVisible() && !top->isMinimized()) {
+					w->update();
+				}
+			}
+		}
+		_targets.resize(writeIdx);
 	}
 
 	void repaintWindows() {
@@ -541,20 +686,31 @@ private:
 	}
 
 	QString _loadedPath;
+	crl::time _lastSyncCheck = 0;
+	bool _syncedEnabled = false;
+	QString _syncedPath;
 	std::thread _thread;
 	std::atomic<bool> _stopFlag = false;
 	std::atomic<bool> _running = false;
 	std::atomic<bool> _failed = false;
 	std::atomic<bool> _repaintPending = false;
+	std::atomic<bool> _pauseCheckPending = false;
+	std::atomic<bool> _pausedAtomic = false;
+	std::atomic<int> _speedPercent = 100;
+	std::atomic<int> _targetFps = 30;
 	std::atomic<uint64_t> _generation = 0;
+
+	std::atomic<int> _slotBlur[2] = { 0, 0 };
+	std::atomic<int> _slotSat[2] = { 100, 100 };
+	std::atomic<bool> _slotFlip[2] = { false, false };
+	std::atomic<crl::time> _slotWantedAt[2] = { 0, 0 };
+
+	std::vector<PaintTarget> _targets;
 
 	QMutex _mutex;
 	QImage _currentFrame;
-	QImage _processedFrame;
-	int _lastBlurPx = 0;
-	int _lastSat = 100;
-	bool _lastFlip = false;
-	bool _processedDirty = true;
+	uint64_t _frameSeq = 0;
+	ProcessedSlot _processedSlots[2];
 };
 
 } // namespace

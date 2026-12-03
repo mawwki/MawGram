@@ -4,6 +4,7 @@
 
 #include <set>
 #include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QSaveFile>
 #include <QtCore/QDir>
 #ifdef Q_OS_WIN
@@ -149,7 +150,7 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"favorite_emoji"_q, QString() },
 		{ u"auto_update"_q, 1 },
 		{ u"plugins_no_auto_safe"_q, false },
-		{ u"plugins_dev_server"_q, true },
+		{ u"plugins_dev_server"_q, false },
 		{ u"quote_reply"_q, true },
 		{ u"name_accent"_q, false },
 		{ u"inline_math"_q, true },
@@ -360,14 +361,23 @@ void Config::load() {
 		return;
 	}
 	_loaded = true;
+	auto migrated = false;
 	auto file = QFile(path());
-	if (!file.open(QIODevice::ReadOnly)) {
-		return;
+	if (file.open(QIODevice::ReadOnly)) {
+		const auto raw = file.readAll();
+		file.close();
+		auto parseError = QJsonParseError();
+		const auto document = QJsonDocument::fromJson(raw, &parseError);
+		if (parseError.error == QJsonParseError::NoError && document.isObject()) {
+			_values = document.object();
+		} else if (!raw.trimmed().isEmpty()) {
+			const auto backupPath = path() + u".corrupt"_q;
+			QFile::remove(backupPath);
+			QFile::copy(path(), backupPath);
+			migrated = true;
+		}
 	}
-	const auto document = QJsonDocument::fromJson(file.readAll());
-	if (document.isObject()) {
-		_values = document.object();
-	}
+	const auto beforeCount = _values.size();
 	const auto old = [&](const QString &key, bool fallback) {
 		return _values.contains(key)
 			? _values.value(key).toBool()
@@ -425,6 +435,9 @@ void Config::load() {
 				u"ghost_"_q + key,
 				ghost && old(u"ayu_ghost_"_q + key, true));
 		}
+	}
+	if (migrated || _values.size() != beforeCount) {
+		_saveTimer.callOnce(kSaveDelay);
 	}
 }
 
@@ -584,11 +597,16 @@ void Config::saveNow() {
 	if (_path.isEmpty()) {
 		return;
 	}
+	QDir().mkpath(QFileInfo(_path).absolutePath());
 	auto file = QSaveFile(path());
 	if (!file.open(QIODevice::WriteOnly)) {
 		return;
 	}
-	file.write(QJsonDocument(_values).toJson(QJsonDocument::Indented));
+	const auto bytes = QJsonDocument(_values).toJson(QJsonDocument::Indented);
+	if (file.write(bytes) != bytes.size()) {
+		file.cancelWriting();
+		return;
+	}
 	file.commit();
 }
 

@@ -313,8 +313,21 @@ void RepaintAllWindows() {
 
 void SyncSpinTimer() {
 	static base::Timer spinTimer([] {
-		if (AvatarRotate() && AvatarShape() > 0) {
-			RepaintAllWindows();
+		if (!AvatarRotate() || AvatarShape() <= 0) {
+			return;
+		}
+		if (QApplication::applicationState() != Qt::ApplicationActive) {
+			return;
+		}
+		for (const auto top : QApplication::topLevelWidgets()) {
+			if (top && top->isVisible() && !top->isMinimized()) {
+				top->update();
+				for (const auto child : top->findChildren<QWidget*>()) {
+					if (child && child->isVisible() && !child->size().isEmpty()) {
+						child->update();
+					}
+				}
+			}
 		}
 	});
 	const auto need = AvatarRotate() && AvatarShape() > 0;
@@ -432,7 +445,7 @@ void SyncSpinTimer() {
 	} else {
 		c.blurred = std::move(base);
 	}
-	return c.blurred;
+	return blurred ? c.blurred : c.crisp;
 }
 
 [[nodiscard]] QColor GlassBorderColor(bool dark, bool active = false) {

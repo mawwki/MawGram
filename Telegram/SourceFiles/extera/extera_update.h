@@ -10,6 +10,15 @@ enum class CheckResult {
 	Failed,
 };
 
+enum class Stage {
+	Idle,
+	Downloading,
+	Verifying,
+	Preparing,
+	Closing,
+	Failed,
+};
+
 void Start();
 [[nodiscard]] int Build();
 [[nodiscard]] int BaseVersion();
@@ -32,5 +41,10 @@ struct Release {
 [[nodiscard]] Release LatestRelease();
 [[nodiscard]] rpl::producer<float64> ProgressValue();
 void Skip();
+
+[[nodiscard]] rpl::producer<Stage> StageValue();
+[[nodiscard]] Stage CurrentStage();
+[[nodiscard]] QString LastError();
+[[nodiscard]] QString StageText(Stage stage);
 
 } // namespace Extera::Update

@@ -704,12 +704,17 @@ def main():
     root.addHandler(console)
 
     if args.log_file:
-        from utils.logging_setup import build_log_handler
-        fh = build_log_handler(
+        from logging.handlers import RotatingFileHandler
+        log_dir = os.path.dirname(os.path.abspath(args.log_file))
+        if log_dir:
+            os.makedirs(log_dir, exist_ok=True)
+        fh = RotatingFileHandler(
             args.log_file,
-            log_max_mb=args.log_max_mb,
-            backups=args.log_backups,
+            maxBytes=max(1, int(args.log_max_mb * 1024 * 1024)),
+            backupCount=max(1, int(args.log_backups)),
+            encoding='utf-8',
         )
+        fh.setFormatter(log_fmt)
         fh.addFilter(DomainCensorFilter())
         root.addHandler(fh)
 

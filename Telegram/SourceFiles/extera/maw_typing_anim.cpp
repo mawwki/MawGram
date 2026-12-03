@@ -25,6 +25,7 @@
 #include <QtGui/QMouseEvent>
 #include <QtGui/QRadialGradient>
 #include <QtGui/QTextCursor>
+#include <QtWidgets/QApplication>
 #include <QtWidgets/QTextEdit>
 
 #include <algorithm>
@@ -163,6 +164,9 @@ public:
 
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (!_edit) {
+			return RpWidget::eventFilter(watched, event);
+		}
 		if (watched == _edit->viewport()
 			&& (event->type() == QEvent::Resize
 				|| event->type() == QEvent::Move)) {
@@ -610,8 +614,11 @@ private:
 		_caretCur.setY(_caretCur.y() + (_caretTarget.y() - _caretCur.y()) * follow);
 		_blinkClock += dt;
 
-		const auto needCaret = SmoothCaret() && _focused && _hasCaret;
-		if (_glyphs.empty() && _sparks.empty() && !needCaret) {
+		const auto appActive = (QApplication::applicationState() == Qt::ApplicationActive);
+		const auto caretMoving = std::abs(_caretCur.x() - _caretTarget.x()) > 0.25f
+			|| std::abs(_caretCur.y() - _caretTarget.y()) > 0.25f;
+		const auto needCaret = SmoothCaret() && _focused && _hasCaret && appActive;
+		if (!appActive || (_glyphs.empty() && _sparks.empty() && !needCaret && !caretMoving)) {
 			_timer.stop();
 		}
 		update();
