@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_list_widget.h"
 
+#include "extera/maw_media_filter.h"
+
 #include "info/global_media/info_global_media_provider.h"
 #include "info/media/info_media_common.h"
 #include "info/media/info_media_provider.h"
@@ -791,6 +793,11 @@ bool ListWidget::tooltipWindowActive() const {
 
 void ListWidget::openPhoto(not_null<PhotoData*> photo, FullMsgId id) {
 	using namespace Data;
+	const auto tabType = _provider->type();
+	Maw::Media::SetPendingSharedMediaType(
+		(tabType == Type::Video || tabType == Type::Photo)
+			? std::make_optional(tabType)
+			: std::nullopt);
 
 	const auto albumId = _controller->storiesAlbumId();
 	const auto context = Data::StoriesContext{
@@ -806,6 +813,11 @@ void ListWidget::openDocument(
 		not_null<DocumentData*> document,
 		FullMsgId id,
 		bool showInMediaView) {
+	const auto tabType = _provider->type();
+	Maw::Media::SetPendingSharedMediaType(
+		(tabType == Type::Video || tabType == Type::Photo)
+			? std::make_optional(tabType)
+			: std::nullopt);
 	const auto albumId = _controller->storiesAlbumId();
 	const auto context = Data::StoriesContext{
 		Data::StoriesContextAlbum{ albumId }

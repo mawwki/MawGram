@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/view/media_view_overlay_widget.h"
 
+#include "extera/maw_media_filter.h"
+
 #include "extera/extera_config.h"
 
 #include "apiwrap.h"
@@ -3842,6 +3844,8 @@ void OverlayWidget::showAttachedStickers() {
 	}
 }
 
+std::optional<Storage::SharedMediaType> gMawSharedMediaTypeOverride;
+
 auto OverlayWidget::sharedMediaType() const
 -> std::optional<SharedMediaType> {
 	using Type = SharedMediaType;
@@ -3868,11 +3872,17 @@ auto OverlayWidget::sharedMediaType() const
 			if (_message->isService()) {
 				return Type::ChatPhoto;
 			}
+			if (gMawSharedMediaTypeOverride == Type::Photo) {
+				return Type::Photo;
+			}
 			return Type::PhotoVideo;
 		} else if (_document) {
 			if (_document->isGifv()) {
 				return Type::GIF;
 			} else if (_document->isVideoFile()) {
+				if (gMawSharedMediaTypeOverride == Type::Video) {
+					return Type::Video;
+				}
 				return Type::PhotoVideo;
 			}
 			return Type::File;
@@ -4553,6 +4563,7 @@ not_null<QWidget*> OverlayWidget::widget() const {
 }
 
 void OverlayWidget::hide() {
+	gMawSharedMediaTypeOverride.reset();
 	clearBeforeHide();
 	applyHideWindowWorkaround();
 	_window->hide();
@@ -4587,6 +4598,7 @@ void OverlayWidget::activate() {
 }
 
 void OverlayWidget::show(OpenRequest request) {
+	gMawSharedMediaTypeOverride = Maw::Media::TakePendingSharedMediaType();
 	const auto story = request.story();
 	const auto document = story ? story->document() : request.document();
 	const auto photo = story ? story->photo() : request.photo();
