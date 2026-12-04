@@ -102,6 +102,18 @@ bool IsEnabled() {
 	return Extera::Bool(u"maw_bass_sounds"_q);
 }
 
+bool IsSoundEnabled(Sound sound) {
+	switch (sound) {
+	case Sound::Scroll: return Extera::Bool(u"maw_bass_sound_scroll"_q);
+	case Sound::Click: return Extera::Bool(u"maw_bass_sound_click"_q);
+	case Sound::Send: return Extera::Bool(u"maw_bass_sound_send"_q);
+	case Sound::Switch: return Extera::Bool(u"maw_bass_sound_switch"_q);
+	case Sound::Open: return Extera::Bool(u"maw_bass_sound_open"_q);
+	case Sound::Back: return Extera::Bool(u"maw_bass_sound_back"_q);
+	}
+	return true;
+}
+
 float64 CurrentVolume(Sound sound) {
 	const auto idx = static_cast<size_t>(sound);
 	const auto pct = std::clamp(Extera::Int(u"maw_bass_volume"_q), 0, 100);
@@ -144,7 +156,7 @@ void Shutdown() {
 
 void Play(Sound sound) {
 	auto &state = GetState();
-	if (!state.initialized || !IsEnabled()) {
+	if (!state.initialized || !IsEnabled() || !IsSoundEnabled(sound)) {
 		return;
 	}
 	const auto idx = static_cast<size_t>(sound);

@@ -2289,12 +2289,20 @@ PyObject *InitNativeModule() {
 		return false;
 	}
 	config.module_search_paths_set = 1;
-	const auto paths = QStringList{
-		runtime + u"python312.zip"_q,
-		runtime,
-		runtime + u"Lib/site-packages"_q,
-		runtime + u"extera"_q,
-	};
+	auto paths = QStringList();
+	if (QFile::exists(runtime + u"python312.zip"_q)) {
+		paths.push_back(runtime + u"python312.zip"_q);
+	}
+	for (const auto &candidate : {
+			runtime + u"Lib"_q,
+			runtime + u"DLLs"_q,
+			runtime,
+			runtime + u"Lib/site-packages"_q,
+			runtime + u"extera"_q }) {
+		if (QDir(candidate).exists()) {
+			paths.push_back(candidate);
+		}
+	}
 	for (const auto &path : paths) {
 		const auto value = QDir::toNativeSeparators(path).toStdWString();
 		if (!finish(PyWideStringList_Append(

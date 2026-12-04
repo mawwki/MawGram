@@ -7,6 +7,7 @@
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_file_origin.h"
+#include "data/data_media_types.h"
 #include "data/data_session.h"
 #include "data/stickers/data_stickers.h"
 #include "data/stickers/data_stickers_set.h"
@@ -79,6 +80,7 @@
 #include <QtSvg/QSvgRenderer>
 #include <QtCore/QFileInfo>
 #include <QtCore/QDir>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QJsonObject>
@@ -3450,11 +3452,7 @@ void ShowUnknownSourcesWarning(
 		Fn<void(bool)> done) {
 	PwShowBox(controller, Box([=](not_null<Ui::GenericBox*> box) {
 		struct State {
-			rpl::variable<int> left = 30;
-			base::Timer timer;
-			Ui::Animations::Simple shake;
 			bool confirmed = false;
-			int baseX = 0;
 		};
 		const auto state = box->lifetime().make_state<State>();
 		box->setStyle(st::exteraInstallBox);
@@ -3493,32 +3491,10 @@ void ShowUnknownSourcesWarning(
 			});
 		const auto confirm = AddPortButton(
 			box,
-			state->left.value() | rpl::map([](int left) {
-				return (left > 0)
-					? tr::lng_exd_unknown_allow_wait(
-						tr::now,
-						lt_seconds,
-						QString::number(left))
-					: tr::lng_extera_plugins_unknown_allow(tr::now);
-			}),
+			tr::lng_extera_plugins_unknown_allow(),
 			true,
 			false);
 		confirm->setClickedCallback([=] {
-			if (state->left.current() > 0) {
-				if (!state->shake.animating()) {
-					state->baseX = confirm->x();
-					state->shake.start([=] {
-						const auto progress = state->shake.value(1.);
-						const auto offset = std::sin(progress * 3.14159265 * 6.)
-							* (1. - progress)
-							* style::ConvertScale(10);
-						confirm->move(
-							state->baseX + int(offset),
-							confirm->y());
-					}, 0., 1., 500);
-				}
-				return;
-			}
 			state->confirmed = true;
 			done(true);
 			box->closeBox();
@@ -3526,14 +3502,6 @@ void ShowUnknownSourcesWarning(
 		AddPortButton(box, tr::lng_cancel(), false, true)->setClickedCallback([=] {
 			box->closeBox();
 		});
-		state->timer.setCallback([=] {
-			const auto left = state->left.current() - 1;
-			state->left = std::max(left, 0);
-			if (left <= 0) {
-				state->timer.cancel();
-			}
-		});
-		state->timer.callEach(1000);
 		box->boxClosing() | rpl::on_next([=] {
 			if (!state->confirmed) {
 				done(false);
@@ -3546,13 +3514,6 @@ void ShowGuardLevelConfirm(
 		not_null<Window::SessionController*> controller,
 		int level) {
 	PwShowBox(controller, Box([=](not_null<Ui::GenericBox*> box) {
-		struct State {
-			rpl::variable<int> left = 30;
-			base::Timer timer;
-			Ui::Animations::Simple shake;
-			int baseX = 0;
-		};
-		const auto state = box->lifetime().make_state<State>();
 		const auto bullet = QString::fromUtf8("\xE2\x80\xA2 ");
 		box->setStyle(st::exteraInstallBox);
 		box->setWidth(st::exteraInstallWidth);
@@ -3643,46 +3604,16 @@ void ShowGuardLevelConfirm(
 			risks);
 		const auto confirm = AddPortButton(
 			box,
-			state->left.value() | rpl::map([](int left) {
-				return (left > 0)
-					? tr::lng_exd_guard_lower_wait(
-						tr::now,
-						lt_seconds,
-						QString::number(left))
-					: tr::lng_exd_guard_lower_confirm(tr::now);
-			}),
+			tr::lng_exd_guard_lower_confirm(),
 			true,
 			false);
 		confirm->setClickedCallback([=] {
-			if (state->left.current() > 0) {
-				if (!state->shake.animating()) {
-					state->baseX = confirm->x();
-					state->shake.start([=] {
-						const auto progress = state->shake.value(1.);
-						const auto offset = std::sin(progress * 3.14159265 * 6.)
-							* (1. - progress)
-							* style::ConvertScale(10);
-						confirm->move(
-							state->baseX + int(offset),
-							confirm->y());
-					}, 0., 1., 500);
-				}
-				return;
-			}
 			Extera::Config::Instance().setInt(u"plugins_guard_level"_q, level);
 			box->closeBox();
 		});
 		AddPortButton(box, tr::lng_cancel(), false, true)->setClickedCallback([=] {
 			box->closeBox();
 		});
-		state->timer.setCallback([=] {
-			const auto left = state->left.current() - 1;
-			state->left = std::max(left, 0);
-			if (left <= 0) {
-				state->timer.cancel();
-			}
-		});
-		state->timer.callEach(1000);
 	}));
 }
 
@@ -5283,6 +5214,30 @@ struct PwEntry {
 	qint64 size = 0;
 };
 
+struct PwStoreItem {
+	FullMsgId fullId;
+	MsgId postId = 0;
+	DocumentData *document = nullptr;
+	QString filename;
+	QString title;
+	QString author;
+	QString description;
+	qint64 size = 0;
+	TimeId date = 0;
+};
+
+struct PwStoreState {
+	PeerData *peer = nullptr;
+	std::vector<PwStoreItem> items;
+	MsgId lastId = 0;
+	bool loaded = false;
+	bool loading = false;
+	bool hasMore = true;
+	QString error;
+	QString query;
+	std::map<FullMsgId, QString> downloading;
+};
+
 struct PwState {
 	std::vector<PwEntry> entries;
 	PwSection section = PwSection::All;
@@ -5296,6 +5251,8 @@ struct PwState {
 	QString selected;
 	int page = 0;
 	bool engineOpen = false;
+	bool storeOpen = false;
+	PwStoreState store;
 	rpl::event_stream<> changes;
 };
 
@@ -6015,6 +5972,42 @@ private:
 
 };
 
+class PwStoreGrid final : public Ui::RpWidget {
+public:
+	explicit PwStoreGrid(QWidget *parent) : RpWidget(parent) {
+	}
+
+	void add(not_null<Ui::RpWidget*> card) {
+		_cards.push_back(card);
+	}
+
+protected:
+	int resizeGetHeight(int newWidth) override {
+		if (_cards.empty()) {
+			return 0;
+		}
+		const auto gap = Px(12);
+		const auto columns = std::max(1, (newWidth + gap) / (Px(300) + gap));
+		const auto cardWidth = (newWidth - gap * (columns - 1)) / columns;
+		auto top = 0;
+		auto rowHeight = 0;
+		for (auto i = 0; i != int(_cards.size()); ++i) {
+			const auto column = i % columns;
+			if (column == 0 && i > 0) {
+				top += rowHeight + gap;
+			}
+			const auto card = _cards[i];
+			card->resize(cardWidth, card->height());
+			card->moveToLeft(column * (cardWidth + gap), top);
+			rowHeight = card->height();
+		}
+		return top + rowHeight;
+	}
+
+private:
+	std::vector<not_null<Ui::RpWidget*>> _cards;
+};
+
 class PwGrid final : public Ui::RpWidget {
 public:
 	PwGrid(QWidget *parent, bool grid)
@@ -6244,6 +6237,9 @@ void ShowPluginsWindow(not_null<Window::SessionController*> controller) {
 				}
 				engineInner->resizeToWidth(engineInner->width());
 			}
+			if (show) {
+				state->storeOpen = false;
+			}
 			state->engineOpen = show;
 			state->changes.fire({});
 		};
@@ -6261,6 +6257,703 @@ void ShowPluginsWindow(not_null<Window::SessionController*> controller) {
 				size.width() - left,
 				size.height());
 		}, enginePage->lifetime());
+
+		// Built-in Plugin Store (@exDesktopPlugins)
+		const auto storeNav = sideInner->add(
+			object_ptr<PwNavButton>(
+				sideInner,
+				st::menuIconChannel,
+				u"Магазин"_q,
+				-1,
+				[=] { return state->storeOpen; }),
+			style::margins(Px(12), 0, Px(12), Px(10)));
+		const auto storePage = Ui::CreateChild<Ui::RpWidget>(root);
+		storePage->hide();
+		storePage->paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(storePage);
+			p.fillRect(storePage->rect(), st::boxBg);
+		}, storePage->lifetime());
+		const auto storeHeader = Ui::CreateChild<Ui::RpWidget>(storePage);
+		storeHeader->resize(storeHeader->width(), Px(56));
+		const auto storeBack = Ui::CreateChild<PwIconButton>(
+			storeHeader,
+			st::infoTopBarBackIcon,
+			40);
+		const auto storeTitle = Ui::CreateChild<Ui::FlatLabel>(
+			storeHeader,
+			rpl::single(u"Магазин плагинов (@exDesktopPlugins)"_q),
+			st::exdUpdateCardTitle);
+		storeTitle->setTextColorOverride(st::windowFg->c);
+		const auto storeRefreshBtn = Ui::CreateChild<PwIconButton>(
+			storeHeader,
+			st::menuIconRestore,
+			40);
+		const auto storeChannelBtn = Ui::CreateChild<PwPillButton>(
+			storeHeader,
+			rpl::single(u"Канал"_q),
+			&st::menuIconChannel,
+			false);
+		storeChannelBtn->setClickedCallback([=] {
+			UrlClickHandler::Open(u"https://t.me/exDesktopPlugins"_q);
+		});
+
+		const auto storeSearchBar = Ui::CreateChild<Ui::RpWidget>(storePage);
+		const auto storeSearchWrap = Ui::CreateChild<Ui::RpWidget>(storeSearchBar);
+		storeSearchWrap->paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(storeSearchWrap);
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(PwSurface(0.06));
+			p.drawRoundedRect(
+				storeSearchWrap->rect(),
+				storeSearchWrap->height() / 2.,
+				storeSearchWrap->height() / 2.);
+			st::menuIconSearch.paint(
+				p,
+				Px(10),
+				(storeSearchWrap->height() - st::menuIconSearch.height()) / 2,
+				storeSearchWrap->width(),
+				st::windowSubTextFg->c);
+		}, storeSearchWrap->lifetime());
+		const auto storeSearch = Ui::CreateChild<Ui::InputField>(
+			storeSearchWrap,
+			st::defaultMultiSelectSearchField,
+			rpl::single(u"Поиск плагинов в @exDesktopPlugins..."_q));
+
+		const auto storeScroll = Ui::CreateChild<Ui::ScrollArea>(
+			storePage,
+			st::defaultSolidScroll);
+		const auto storeInner = storeScroll->setOwnedWidget(
+			object_ptr<Ui::VerticalLayout>(storeScroll));
+
+		const auto storeLayout = [=](QSize size) {
+			const auto w = size.width();
+			const auto h = size.height();
+			storeHeader->setGeometry(0, 0, w, Px(56));
+			storeBack->moveToLeft(Px(8), Px(8));
+			storeRefreshBtn->moveToLeft(
+				w - storeRefreshBtn->width() - Px(16),
+				Px(8));
+			storeChannelBtn->moveToLeft(
+				storeRefreshBtn->x() - storeChannelBtn->width() - Px(8),
+				(Px(56) - storeChannelBtn->height()) / 2);
+			const auto titleW = std::max(
+				storeChannelBtn->x() - Px(64),
+				1);
+			storeTitle->resizeToWidth(titleW);
+			storeTitle->moveToLeft(
+				Px(56),
+				(Px(56) - storeTitle->height()) / 2);
+
+			const auto searchH = Px(52);
+			storeSearchBar->setGeometry(0, Px(56), w, searchH);
+			const auto pad = Px(20);
+			const auto innerW = std::max(w - pad * 2, 1);
+			storeSearchWrap->setGeometry(pad, Px(4), innerW, Px(38));
+			storeSearch->setGeometry(
+				Px(36),
+				(storeSearchWrap->height() - storeSearch->height()) / 2,
+				std::max(storeSearchWrap->width() - Px(48), 1),
+				storeSearch->height());
+
+			const auto top = Px(56) + searchH;
+			storeScroll->setGeometry(0, top, w, std::max(h - top, 1));
+			storeInner->resizeToWidth(w);
+			storeInner->moveToLeft(0, 0);
+		};
+		storePage->sizeValue() | rpl::on_next(storeLayout, storePage->lifetime());
+		root->sizeValue() | rpl::on_next([=](QSize size) {
+			const auto left = (size.width() < Px(640))
+				? 0
+				: (size.width() < Px(900))
+				? Px(196)
+				: Px(232);
+			storePage->setGeometry(
+				left,
+				0,
+				size.width() - left,
+				size.height());
+		}, storePage->lifetime());
+
+		const auto fillStore = std::make_shared<Fn<void()>>();
+		const auto loadStore = std::make_shared<Fn<void(bool)>>();
+
+		const auto formatSize = [](qint64 bytes) -> QString {
+			if (bytes >= 1024 * 1024) {
+				return QString::number(bytes / (1024. * 1024.), 'f', 1) + u" МБ"_q;
+			} else if (bytes >= 1024) {
+				return QString::number(bytes / 1024., 'f', 1) + u" КБ"_q;
+			}
+			return QString::number(bytes) + u" Б"_q;
+		};
+
+		const auto normalizeKey = [](QString s) -> QString {
+			s = s.toLower();
+			auto out = QString();
+			out.reserve(s.size());
+			for (const auto ch : s) {
+				if (ch.isLetterOrNumber()) {
+					out.append(ch);
+				}
+			}
+			return out;
+		};
+
+		const auto isStoreItemInstalled = [=](const PwStoreItem &item) -> bool {
+			const auto baseNorm = normalizeKey(QFileInfo(item.filename).completeBaseName());
+			const auto titleNorm = normalizeKey(item.title);
+			const auto fileLow = item.filename.toLower();
+			for (const auto &entry : state->entries) {
+				const auto idNorm = normalizeKey(entry.id);
+				const auto nameNorm = normalizeKey(entry.name);
+				if ((!baseNorm.isEmpty() && (idNorm == baseNorm || nameNorm == baseNorm))
+					|| (!titleNorm.isEmpty() && (idNorm == titleNorm || nameNorm == titleNorm))
+					|| QFileInfo(entry.path).fileName().toLower() == fileLow) {
+					return true;
+				}
+			}
+			return false;
+		};
+
+		const auto installStoreItem = [=](const PwStoreItem &item) {
+			if (!Extera::Plugins::Started()) {
+				controller->showToast(tr::lng_exd_pw_engine_disabled(tr::now));
+				return;
+			}
+			if (!item.document) {
+				return;
+			}
+			const auto dirPath = QStandardPaths::writableLocation(
+				QStandardPaths::TempLocation) + u"/mawgram_store"_q;
+			QDir().mkpath(dirPath);
+			const auto safeName = QFileInfo(item.filename).fileName();
+			const auto target = dirPath
+				+ '/'
+				+ QString::number(item.postId.bare)
+				+ '_'
+				+ safeName;
+			if (QFileInfo::exists(target) && QFileInfo(target).size() > 0) {
+				ShowInstallBox(controller, target, true);
+				return;
+			}
+			state->store.downloading[item.fullId] = target;
+			item.document->save(Data::FileOriginMessage(item.fullId), target);
+			if (*fillStore) {
+				(*fillStore)();
+			}
+		};
+
+		controller->session().downloaderTaskFinished(
+		) | rpl::on_next([=] {
+			if (state->store.downloading.empty()) {
+				return;
+			}
+			auto finishedPaths = std::vector<QString>();
+			for (auto it = state->store.downloading.begin();
+				it != state->store.downloading.end();) {
+				const auto &target = it->second;
+				const auto itemIt = ranges::find(
+					state->store.items,
+					it->first,
+					&PwStoreItem::fullId);
+				const auto stillLoading = (itemIt != state->store.items.end()
+					&& itemIt->document
+					&& itemIt->document->loading());
+				if (!stillLoading
+					&& QFileInfo::exists(target)
+					&& QFileInfo(target).size() > 0) {
+					finishedPaths.push_back(target);
+					it = state->store.downloading.erase(it);
+				} else {
+					++it;
+				}
+			}
+			if (!finishedPaths.empty()) {
+				if (*fillStore) {
+					(*fillStore)();
+				}
+				for (const auto &path : finishedPaths) {
+					ShowInstallBox(controller, path, true);
+				}
+			}
+		}, root->lifetime());
+
+		*fillStore = [=] {
+			storeInner->clear();
+			const auto q = state->store.query.trimmed().toLower();
+			auto filtered = std::vector<const PwStoreItem*>();
+			for (const auto &item : state->store.items) {
+				if (q.isEmpty()
+					|| item.title.toLower().contains(q)
+					|| item.author.toLower().contains(q)
+					|| item.filename.toLower().contains(q)
+					|| item.description.toLower().contains(q)) {
+					filtered.push_back(&item);
+				}
+			}
+
+			const auto addStatus = [&](const QString &text) {
+				const auto label = storeInner->add(
+					object_ptr<Ui::FlatLabel>(
+						storeInner,
+						rpl::single(text),
+						st::exteraAbout),
+					style::margins(Px(8), Px(36), Px(8), Px(16)),
+					style::al_top);
+				label->setTextColorOverride(st::windowSubTextFg->c);
+			};
+
+			if (state->store.loading && state->store.items.empty()) {
+				addStatus(u"Загрузка плагинов из @exDesktopPlugins..."_q);
+			} else if (!state->store.error.isEmpty() && state->store.items.empty()) {
+				addStatus(state->store.error);
+				const auto retry = storeInner->add(
+					object_ptr<PwPillButton>(
+						storeInner,
+						rpl::single(u"Повторить"_q),
+						&st::menuIconRestore,
+						true),
+					style::margins(0, Px(8), 0, Px(16)),
+					style::al_top);
+				retry->setClickedCallback([=] { (*loadStore)(true); });
+			} else if (filtered.empty()) {
+				addStatus(state->store.items.empty()
+					? u"Плагины в канале @exDesktopPlugins не найдены"_q
+					: u"Ничего не найдено по запросу"_q);
+			} else {
+				const auto countLabel = storeInner->add(
+					object_ptr<Ui::FlatLabel>(
+						storeInner,
+						rpl::single(u"Найдено плагинов: "_q + QString::number(filtered.size())),
+						st::exdUpdateCardText),
+					style::margins(Px(24), Px(4), Px(20), Px(10)));
+				countLabel->setTextColorOverride(st::windowSubTextFg->c);
+
+				const auto grid = storeInner->add(
+					object_ptr<PwStoreGrid>(storeInner),
+					style::margins(Px(20), 0, Px(20), Px(14)));
+
+				const auto palette = std::array<QColor, 6>{
+					st::historyPeer1UserpicBg->c,
+					st::historyPeer2UserpicBg->c,
+					st::historyPeer4UserpicBg->c,
+					st::historyPeer5UserpicBg->c,
+					st::historyPeer6UserpicBg->c,
+					st::historyPeer7UserpicBg->c,
+				};
+
+				for (const auto *itemPtr : filtered) {
+					const auto item = *itemPtr;
+					const auto installed = isStoreItemInstalled(item);
+					const auto downloading = state->store.downloading.contains(item.fullId);
+					const auto card = Ui::CreateChild<Ui::RpWidget>(grid);
+					card->resize(Px(320), Px(166));
+					card->setAttribute(Qt::WA_Hover, true);
+					grid->add(card);
+
+					const auto hovered = card->lifetime().make_state<bool>(false);
+					card->events() | rpl::on_next([=](not_null<QEvent*> e) {
+						if (e->type() == QEvent::HoverEnter) {
+							*hovered = true;
+							card->update();
+						} else if (e->type() == QEvent::HoverLeave) {
+							*hovered = false;
+							card->update();
+						}
+					}, card->lifetime());
+
+					const auto btnText = downloading
+						? u"Загрузка..."_q
+						: installed
+						? u"Установлен"_q
+						: u"Установить"_q;
+					const auto installBtn = Ui::CreateChild<PwPillButton>(
+						card,
+						rpl::single(btnText),
+						downloading
+							? nullptr
+							: (installed ? &st::menuIconSelect : &st::menuIconDownload),
+						!installed && !downloading);
+					installBtn->setClickedCallback([=] {
+						if (!downloading) {
+							installStoreItem(item);
+						}
+					});
+					const auto postBtn = Ui::CreateChild<PwIconButton>(
+						card,
+						st::menuIconShare,
+						36);
+					postBtn->setClickedCallback([=] {
+						UrlClickHandler::Open(
+							u"https://t.me/exDesktopPlugins/"_q
+							+ QString::number(item.postId.bare));
+					});
+
+					card->sizeValue() | rpl::on_next([=](QSize s) {
+						const auto footY = s.height() - installBtn->height() - Px(12);
+						postBtn->moveToLeft(
+							s.width() - postBtn->width() - Px(12),
+							footY + (installBtn->height() - postBtn->height()) / 2);
+						installBtn->moveToLeft(
+							postBtn->x() - installBtn->width() - Px(6),
+							footY);
+					}, card->lifetime());
+
+					const auto descText = std::make_shared<Ui::Text::String>(
+						st::defaultTextStyle,
+						item.description);
+					const auto dateStr = item.date
+						? QDateTime::fromSecsSinceEpoch(item.date).toString(u"dd.MM.yyyy"_q)
+						: QString();
+					const auto footMeta = formatSize(item.size)
+						+ (dateStr.isEmpty()
+							? QString()
+							: (QString::fromUtf8(" \xE2\x80\xA2 ") + dateStr));
+					const auto subLine = item.author.isEmpty()
+						? item.filename
+						: item.author;
+					const auto accentBg = palette[qHash(item.title) % palette.size()];
+
+					card->paintRequest() | rpl::on_next([=] {
+						auto p = Painter(card);
+						auto hq = PainterHighQualityEnabler(p);
+						p.setPen(Qt::NoPen);
+						p.setBrush(PwSurface(*hovered ? 0.095 : 0.06));
+						p.drawRoundedRect(card->rect(), Px(20), Px(20));
+
+						const auto pad = Px(16);
+						const auto iconSize = Px(40);
+						const auto iconRect = QRect(pad, pad, iconSize, iconSize);
+						auto tileBg = accentBg;
+						tileBg.setAlphaF(0.22);
+						p.setBrush(tileBg);
+						p.drawRoundedRect(iconRect, Px(12), Px(12));
+						st::exteraIconPlugins.paint(
+							p,
+							iconRect.x() + (iconSize - st::exteraIconPlugins.width()) / 2,
+							iconRect.y() + (iconSize - st::exteraIconPlugins.height()) / 2,
+							card->width(),
+							accentBg);
+
+						const auto headX = pad + iconSize + Px(12);
+						const auto headW = std::max(card->width() - headX - pad, 1);
+						p.setPen(st::windowFg);
+						p.setFont(st::semiboldFont);
+						p.drawText(
+							headX,
+							pad + Px(2) + st::semiboldFont->ascent,
+							st::semiboldFont->elided(item.title, headW));
+
+						p.setPen(st::windowSubTextFg);
+						p.setFont(st::normalFont);
+						p.drawText(
+							headX,
+							pad + Px(4) + st::semiboldFont->height + st::normalFont->ascent,
+							st::normalFont->elided(subLine, headW));
+
+						const auto descTop = pad + iconSize + Px(12);
+						const auto descW = std::max(card->width() - pad * 2, 1);
+						if (!item.description.isEmpty()) {
+							p.setPen(st::windowSubTextFg);
+							descText->drawLeftElided(
+								p,
+								pad,
+								descTop,
+								descW,
+								card->width(),
+								2);
+						}
+
+						const auto footMaxW = std::max(installBtn->x() - pad - Px(10), 1);
+						const auto footTextY = installBtn->y()
+							+ (installBtn->height() - st::normalFont->height) / 2
+							+ st::normalFont->ascent;
+						p.setPen(st::windowSubTextFg);
+						p.setFont(st::normalFont);
+						p.drawText(
+							pad,
+							footTextY,
+							st::normalFont->elided(footMeta, footMaxW));
+					}, card->lifetime());
+				}
+
+				if (state->store.hasMore && !state->store.loading) {
+					const auto moreBtn = storeInner->add(
+						object_ptr<PwPillButton>(
+							storeInner,
+							rpl::single(u"Загрузить ещё"_q),
+							nullptr,
+							false),
+						style::margins(0, Px(4), 0, Px(24)),
+						style::al_top);
+					moreBtn->setClickedCallback([=] { (*loadStore)(false); });
+				} else if (state->store.loading) {
+					addStatus(u"Загрузка..."_q);
+				}
+			}
+
+			storeInner->resizeToWidth(storeInner->width());
+			for (const auto child : storeInner->findChildren<QWidget*>()) {
+				if (!child->testAttribute(Qt::WA_WState_ExplicitShowHide)) {
+					child->show();
+				}
+			}
+		};
+
+		*loadStore = [=](bool reset) {
+			if (state->store.loading) {
+				return;
+			}
+			if (reset) {
+				state->store.items.clear();
+				state->store.lastId = 0;
+				state->store.hasMore = true;
+				state->store.error.clear();
+			}
+			state->store.loading = true;
+			(*fillStore)();
+
+			const auto weakRoot = base::make_weak(root);
+			const auto session = &controller->session();
+
+			const auto fetchHistory = [=](not_null<PeerData*> peer) {
+				session->api().request(MTPmessages_GetHistory(
+					peer->input(),
+					MTP_int(state->store.lastId),
+					MTP_int(0),
+					MTP_int(0),
+					MTP_int(100),
+					MTP_int(0),
+					MTP_int(0),
+					MTP_long(0)
+				)).done([=](const MTPmessages_Messages &result) {
+					if (!weakRoot) {
+						return;
+					}
+					const auto owner = &session->data();
+					auto batchItems = std::vector<HistoryItem*>();
+					auto rawCount = 0;
+					result.match([](const MTPDmessages_messagesNotModified &) {
+					}, [&](const auto &data) {
+						owner->processUsers(data.vusers());
+						owner->processChats(data.vchats());
+						rawCount = int(data.vmessages().v.size());
+						for (const auto &message : data.vmessages().v) {
+							const auto item = owner->addNewMessage(
+								message,
+								MessageFlags(),
+								NewMessageType::Existing);
+							if (item) {
+								batchItems.push_back(item);
+								if (!state->store.lastId || item->id < state->store.lastId) {
+									state->store.lastId = item->id;
+								}
+							}
+						}
+					});
+
+					auto groupTexts = std::map<uint64, QString>();
+					for (const auto *item : batchItems) {
+						if (const auto gid = item->groupId().raw()) {
+							const auto txt = item->originalText().text.trimmed();
+							if (!txt.isEmpty() && !groupTexts.contains(gid)) {
+								groupTexts[gid] = txt;
+							}
+						}
+					}
+
+					for (const auto *item : batchItems) {
+						const auto media = item->media();
+						const auto doc = media ? media->document() : nullptr;
+						if (!doc) {
+							continue;
+						}
+						const auto filename = doc->filename();
+						if (!Extera::Plugins::IsPluginFile(filename)) {
+							continue;
+						}
+						const auto dup = ranges::any_of(
+							state->store.items,
+							[&](const PwStoreItem &existing) {
+								return existing.postId == item->id;
+							});
+						if (dup) {
+							continue;
+						}
+						auto text = item->originalText().text.trimmed();
+						if (text.isEmpty()) {
+							if (const auto gid = item->groupId().raw()) {
+								if (const auto it = groupTexts.find(gid); it != groupTexts.end()) {
+									text = it->second;
+								}
+							}
+						}
+						auto title = QFileInfo(filename).completeBaseName();
+						auto author = QString();
+						auto description = QString();
+						if (!text.isEmpty()) {
+							const auto stripPrefix = [](const QString &line, const QStringList &prefixes, QString &out) -> bool {
+								for (const auto &pref : prefixes) {
+									if (line.startsWith(pref, Qt::CaseInsensitive)) {
+										out = line.mid(pref.size()).trimmed();
+										return true;
+									}
+								}
+								return false;
+							};
+							const auto isStopHeader = [](const QString &line) -> bool {
+								static const auto stops = QStringList{
+									u"ограничения:"_q,
+									u"использование:"_q,
+									u"настройки:"_q,
+									u"команды:"_q,
+									u"требования:"_q,
+									u"зависимости:"_q,
+									u"версия:"_q,
+									u"примечание:"_q,
+									u"limitations:"_q,
+									u"usage:"_q,
+									u"settings:"_q,
+									u"commands:"_q,
+								};
+								for (const auto &s : stops) {
+									if (line.startsWith(s, Qt::CaseInsensitive)) {
+										return true;
+									}
+								}
+								return false;
+							};
+							const auto lines = text.split('\n', Qt::SkipEmptyParts);
+							auto foundTitle = false;
+							auto foundDesc = false;
+							auto inDesc = false;
+							auto descParts = QStringList();
+							auto fallbackParts = QStringList();
+							for (auto i = 0; i < lines.size(); ++i) {
+								const auto line = lines[i].trimmed();
+								if (line.isEmpty()) {
+									continue;
+								}
+								auto val = QString();
+								if (stripPrefix(line, { u"название:"_q, u"name:"_q, u"плагин:"_q, u"plugin:"_q }, val)) {
+									if (!val.isEmpty()) {
+										title = val;
+										foundTitle = true;
+									}
+									inDesc = false;
+								} else if (stripPrefix(line, { u"автор:"_q, u"авторы:"_q, u"author:"_q, u"authors:"_q }, val)) {
+									if (!val.isEmpty()) {
+										author = val;
+									}
+									inDesc = false;
+								} else if (stripPrefix(line, { u"описание:"_q, u"description:"_q }, val)) {
+									foundDesc = true;
+									inDesc = true;
+									if (!val.isEmpty()) {
+										descParts.push_back(val);
+									}
+								} else if (isStopHeader(line)) {
+									inDesc = false;
+								} else if (inDesc) {
+									descParts.push_back(line);
+								} else if (i == 0 && !foundTitle && line.size() <= 70) {
+									title = line;
+									foundTitle = true;
+								} else {
+									fallbackParts.push_back(line);
+								}
+							}
+							description = (foundDesc ? descParts : fallbackParts).join(u" "_q).simplified();
+						}
+						if (description.size() > 220) {
+							description = description.left(217) + u"..."_q;
+						}
+						state->store.items.push_back(PwStoreItem{
+							.fullId = item->fullId(),
+							.postId = item->id,
+							.document = doc,
+							.filename = filename,
+							.title = std::move(title),
+							.author = std::move(author),
+							.description = std::move(description),
+							.size = doc->size,
+							.date = item->date(),
+						});
+					}
+
+					state->store.hasMore = (rawCount >= 100);
+					state->store.loaded = true;
+					state->store.loading = false;
+					(*fillStore)();
+				}).fail([=](const MTP::Error &err) {
+					if (!weakRoot) {
+						return;
+					}
+					state->store.loading = false;
+					state->store.error = u"Не удалось загрузить @exDesktopPlugins: "_q + err.type();
+					(*fillStore)();
+				}).send();
+			};
+
+			if (state->store.peer) {
+				fetchHistory(state->store.peer);
+				return;
+			}
+			if (const auto cached = session->data().peerByUsername(u"exDesktopPlugins"_q)) {
+				state->store.peer = cached;
+				fetchHistory(cached);
+				return;
+			}
+			session->api().request(MTPcontacts_ResolveUsername(
+				MTP_flags(0),
+				MTP_string(u"exDesktopPlugins"_q),
+				MTP_string()
+			)).done([=](const MTPcontacts_ResolvedPeer &result) {
+				if (!weakRoot) {
+					return;
+				}
+				const auto &data = result.data();
+				session->data().processUsers(data.vusers());
+				session->data().processChats(data.vchats());
+				const auto peer = session->data().peerLoaded(peerFromMTP(data.vpeer()));
+				if (!peer) {
+					state->store.loading = false;
+					state->store.error = u"Канал @exDesktopPlugins не найден"_q;
+					(*fillStore)();
+					return;
+				}
+				state->store.peer = peer;
+				fetchHistory(peer);
+			}).fail([=](const MTP::Error &err) {
+				if (!weakRoot) {
+					return;
+				}
+				state->store.loading = false;
+				state->store.error = u"Не удалось открыть @exDesktopPlugins: "_q + err.type();
+				(*fillStore)();
+			}).send();
+		};
+
+		storeSearch->changes() | rpl::on_next([=] {
+			state->store.query = storeSearch->getLastText();
+			(*fillStore)();
+		}, storeSearch->lifetime());
+		storeRefreshBtn->setClickedCallback([=] { (*loadStore)(true); });
+
+		const auto showStore = [=](bool show) {
+			if (show) {
+				state->engineOpen = false;
+				if (!state->store.loaded && !state->store.loading) {
+					(*loadStore)(true);
+				} else {
+					(*fillStore)();
+				}
+			}
+			state->storeOpen = show;
+			state->changes.fire({});
+		};
+		storeBack->setClickedCallback([=] { showStore(false); });
+		storeNav->setClickedCallback([=] { showStore(true); });
 
 		auto navButtons = std::vector<std::pair<
 			not_null<PwNavButton*>,
@@ -6299,11 +6992,13 @@ void ShowPluginsWindow(not_null<Window::SessionController*> controller) {
 				}),
 				[=] {
 					return !state->engineOpen
+						&& !state->storeOpen
 						&& (state->source == PwSource::None)
 						&& (state->section == section);
 				},
 				[=] {
 					state->engineOpen = false;
+					state->storeOpen = false;
 					state->section = section;
 					state->source = PwSource::None;
 					state->changes.fire({});
@@ -6320,7 +7015,7 @@ void ShowPluginsWindow(not_null<Window::SessionController*> controller) {
 					return PwMatchSource(e, source);
 				}),
 				[=] {
-					return !state->engineOpen && (state->source == source);
+					return !state->engineOpen && !state->storeOpen && (state->source == source);
 				},
 				[=] {
 					state->source = (state->source == source)
@@ -6328,6 +7023,7 @@ void ShowPluginsWindow(not_null<Window::SessionController*> controller) {
 						: source;
 					state->section = PwSection::All;
 					state->engineOpen = false;
+					state->storeOpen = false;
 					state->changes.fire({});
 				});
 		};
@@ -7202,7 +7898,13 @@ void ShowPluginsWindow(not_null<Window::SessionController*> controller) {
 			if (state->engineOpen) {
 				enginePage->raise();
 			}
+			storePage->setVisible(state->storeOpen);
+			if (state->storeOpen) {
+				storePage->raise();
+				(*fillStore)();
+			}
 			engineSettings->update();
+			storeNav->update();
 		};
 		state->changes.events(
 		) | rpl::on_next(refresh, root->lifetime());

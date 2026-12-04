@@ -3647,6 +3647,36 @@ void PartOther0(SectionBuilder &builder) {
 				return QString::number(value) + u"%"_q;
 			},
 			false);
+		AddToggle(
+			builder,
+			u"maw_bass_sound_scroll"_q,
+			rpl::single(u"Звук при прокрутке"_q),
+			{});
+		AddToggle(
+			builder,
+			u"maw_bass_sound_click"_q,
+			rpl::single(u"Звук при кликах"_q),
+			{});
+		AddToggle(
+			builder,
+			u"maw_bass_sound_send"_q,
+			rpl::single(u"Звук при отправке сообщений"_q),
+			{});
+		AddToggle(
+			builder,
+			u"maw_bass_sound_switch"_q,
+			rpl::single(u"Звук при переключении тумблеров"_q),
+			{});
+		AddToggle(
+			builder,
+			u"maw_bass_sound_open"_q,
+			rpl::single(u"Звук при открытии экранов и чатов"_q),
+			{});
+		AddToggle(
+			builder,
+			u"maw_bass_sound_back"_q,
+			rpl::single(u"Звук при возврате назад (Esc)"_q),
+			{});
 	});
 }
 

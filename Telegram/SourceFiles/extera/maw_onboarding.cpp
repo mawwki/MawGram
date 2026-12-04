@@ -11,6 +11,7 @@
 #include "extera/extera_app_icon.h"
 #include "extera/extera_config.h"
 #include "extera/extera_update.h"
+#include "extera/maw_bass_sounds.h"
 #include "extera/maw_glass.h"
 #include "extera/maw_live_wallpapers.h"
 #include "extera/maw_quick_chats_bar.h"
@@ -54,7 +55,7 @@
 namespace Maw::Onboarding {
 namespace {
 
-constexpr int kTotalSteps = 13;
+constexpr int kTotalSteps = 14;
 
 struct StepInfo {
 	const char *title;
@@ -64,17 +65,18 @@ struct StepInfo {
 
 constexpr std::array<StepInfo, kTotalSteps> kSteps = {{
 	{ "Добро пожаловать в MawGram", "Настройте клиент под себя за минуту",      "Старт" },
-	{ "Стиль интерфейса",           "Выберите визуальный режим клиента",        "1 / 12" },
-	{ "Живые видео-обои",           "21 реальных MP4-видеообоев или своё видео","2 / 12" },
-	{ "Акцентный цвет",             "Основной цвет кнопок и подсветки",         "3 / 12" },
-	{ "Размер интерфейса",          "Комфортный масштаб текста и элементов",    "4 / 12" },
-	{ "Форма аватарок",             "По умолчанию — скруглённые квадраты",      "5 / 12" },
-	{ "Иконка приложения",          "Выберите значок MawGram в системе",        "6 / 12" },
-	{ "Анимация ввода",             "Эффекты курсора и частиц при печати",      "7 / 12" },
-	{ "FPS и прозрачность",         "Частота кадров (до 240 FPS) и стекло",     "8 / 12" },
-	{ "Боковая панель",             "Расположение, компактность и элементы",    "9 / 12" },
-	{ "Быстрые чаты",               "Плавающая нижняя панель любимых чатов",    "10 / 12" },
-	{ "Обновления",                 "Канал обновлений и автопроверка",          "11 / 12" },
+	{ "Стиль интерфейса",           "Выберите визуальный режим клиента",        "1 / 13" },
+	{ "Живые видео-обои",           "21 реальных MP4-видеообоев или своё видео","2 / 13" },
+	{ "Акцентный цвет",             "Основной цвет кнопок и подсветки",         "3 / 13" },
+	{ "Размер интерфейса",          "Комфортный масштаб текста и элементов",    "4 / 13" },
+	{ "Форма аватарок",             "По умолчанию — скруглённые квадраты",      "5 / 13" },
+	{ "Иконка приложения",          "Выберите значок MawGram в системе",        "6 / 13" },
+	{ "Анимация ввода",             "Эффекты курсора и частиц при печати",      "7 / 13" },
+	{ "FPS и прозрачность",         "Частота кадров (до 240 FPS) и стекло",     "8 / 13" },
+	{ "Звуки интерфейса",           "Тактильные басовые звуки при действиях",   "9 / 13" },
+	{ "Боковая панель",             "Расположение, компактность и элементы",    "10 / 13" },
+	{ "Быстрые чаты",               "Плавающая нижняя панель любимых чатов",    "11 / 13" },
+	{ "Обновления",                 "Канал обновлений и автопроверка",          "12 / 13" },
 	{ "Смешнявки",                  "Комару на поле ввода и Комару-почтальон",  "Финал" },
 }};
 
@@ -1278,7 +1280,111 @@ private:
 				});
 			break;
 		}
-		case 9: { // Side Rail (with Z-order fix!)
+		case 9: { // UI Bass Sounds (off by default, per-action toggles + volume)
+			const auto enabled = Extera::Bool(u"maw_bass_sounds"_q);
+			const auto vol = std::clamp(Extera::Int(u"maw_bass_volume"_q), 0, 100);
+
+			drawToggleRow(
+				p,
+				QRectF(body.x(), body.y() + 2., body.width(), 56.),
+				u"Звуки интерфейса"_q,
+				u"По умолчанию выключены — включите и выберите нужные действия"_q,
+				enabled,
+				accent,
+				[=] {
+					const auto next = !enabled;
+					Extera::Config::Instance().setBool(u"maw_bass_sounds"_q, next);
+					if (next) {
+						Maw::Bass::Play(Maw::Bass::Sound::Switch);
+					}
+					update();
+				});
+
+			QFont lf = p.font();
+			lf.setPixelSize(12);
+			lf.setBold(true);
+			p.setFont(lf);
+			p.setPen(enabled ? QColor(215, 215, 230) : QColor(145, 145, 165));
+			p.drawText(
+				QRectF(body.x(), body.y() + 72., body.width(), 18.),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				u"При каких действиях играть звук:"_q);
+
+			struct SoundOpt {
+				const char *key;
+				const char *label;
+				Maw::Bass::Sound sound;
+			};
+			constexpr std::array<SoundOpt, 6> soundOpts = {{
+				{ "maw_bass_sound_scroll", "Прокрутка",     Maw::Bass::Sound::Scroll },
+				{ "maw_bass_sound_click",  "Клики",         Maw::Bass::Sound::Click },
+				{ "maw_bass_sound_send",   "Отправка",      Maw::Bass::Sound::Send },
+				{ "maw_bass_sound_switch", "Переключатели", Maw::Bass::Sound::Switch },
+				{ "maw_bass_sound_open",   "Открытие",      Maw::Bass::Sound::Open },
+				{ "maw_bass_sound_back",   "Назад (Esc)",   Maw::Bass::Sound::Back },
+			}};
+			const auto gap = 8.;
+			const auto cw = (body.width() - gap * 2.) / 3.;
+			p.save();
+			if (!enabled) {
+				p.setOpacity(0.5);
+			}
+			for (auto i = 0; i < 6; ++i) {
+				const auto col = i % 3;
+				const auto row = i / 3;
+				const auto key = QString::fromLatin1(soundOpts[i].key);
+				const auto on = Extera::Bool(key);
+				const auto sr = QRectF(
+					body.x() + col * (cw + gap),
+					body.y() + 96. + row * 48.,
+					cw,
+					40.);
+				drawPillButton(
+					p,
+					sr,
+					QString::fromUtf8(soundOpts[i].label),
+					accent,
+					on);
+				const auto snd = soundOpts[i].sound;
+				_hits.push_back({ sr, [=] {
+					const auto next = !on;
+					Extera::Config::Instance().setBool(key, next);
+					if (next && Extera::Bool(u"maw_bass_sounds"_q)) {
+						Maw::Bass::Play(snd);
+					}
+					update();
+				} });
+			}
+
+			p.setFont(lf);
+			p.setPen(enabled ? QColor(215, 215, 230) : QColor(145, 145, 165));
+			p.drawText(
+				QRectF(body.x(), body.y() + 206., body.width(), 18.),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				u"Громкость звуков: "_q + QString::number(vol) + u"%"_q);
+
+			constexpr std::array<int, 4> volOpts = { 30, 50, 70, 100 };
+			const auto vw = (body.width() - gap * 3.) / 4.;
+			for (auto i = 0; i < 4; ++i) {
+				const auto vr = QRectF(body.x() + i * (vw + gap), body.y() + 230., vw, 38.);
+				drawPillButton(
+					p,
+					vr,
+					QString::number(volOpts[i]) + u"%"_q,
+					accent,
+					std::abs(vol - volOpts[i]) <= 10);
+				_hits.push_back({ vr, [=] {
+					Extera::Config::Instance().setInt(u"maw_bass_volume"_q, volOpts[i]);
+					if (Extera::Bool(u"maw_bass_sounds"_q)) {
+						Maw::Bass::Play(Maw::Bass::Sound::Click);
+					}
+					update();
+				} });
+			}
+			p.restore();
+			break;
+		}
+		case 10: { // Side Rail (with Z-order fix!)
 			const auto pos = Maw::SideRail::NavPosition();
 			const auto compact = Maw::SideRail::Compact();
 
@@ -1335,7 +1441,7 @@ private:
 			} });
 			break;
 		}
-		case 10: { // Quick Chats Bar (REAL key: maw_quick_bar_enabled + Z-order fix!)
+		case 11: { // Quick Chats Bar (REAL key: maw_quick_bar_enabled + Z-order fix!)
 			const auto enabled = Maw::QuickChatsBar::Enabled();
 			const auto peersCount = int(Maw::QuickChatsBar::PeerIds().size());
 
@@ -1377,7 +1483,7 @@ private:
 			} });
 			break;
 		}
-		case 11: { // Updates
+		case 12: { // Updates
 			// auto_update: 0 = download & install, 1 = download only, 2 = off.
 			const auto autoUpd = (Extera::Int(u"auto_update"_q) != 2);
 			const auto beta = Extera::Bool(u"exd_update_beta"_q);
@@ -1427,7 +1533,7 @@ private:
 				});
 			break;
 		}
-		case 12: // Смешнявки: ТОЛЬКО Комару на поле ввода (cats_enabled) и Комару-почтальон (cat_notify)
+		case 13: // Смешнявки: ТОЛЬКО Комару на поле ввода (cats_enabled) и Комару-почтальон (cat_notify)
 		default: {
 			const auto catsOn = Extera::Bool(u"cats_enabled"_q);
 			const auto postmanOn = Extera::Bool(u"cat_notify"_q);
