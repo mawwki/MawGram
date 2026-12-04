@@ -35,8 +35,9 @@ jobs:
 
       - name: Configure and compile MawGram (Release)
         run: |
-          mkdir -p "$PWD/.ccache"
+          mkdir -p "$PWD/out" "$PWD/.ccache"
           docker run --rm \
+            -u "$(id -u):$(id -g)" \
             -v "$PWD:/usr/src/tdesktop" \
             -v "$PWD/.ccache:/var/cache/ccache" \
             -e CONFIG=Release \
@@ -54,6 +55,7 @@ jobs:
       - name: Package universal MawGram-linux-x64.tar.gz (with bundled Python 3.11)
         run: |
           docker run --rm \
+            -u "$(id -u):$(id -g)" \
             -v "$PWD:/usr/src/tdesktop" \
             "$IMAGE" \
             /bin/bash -lc '
