@@ -3043,6 +3043,19 @@ if (WIN32)
             "${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/extera/python/tgws_lib"
             "$<TARGET_FILE_DIR:Telegram>/python/Lib/site-packages"
     )
+elseif (LINUX)
+    target_link_options(Telegram PRIVATE
+        "-Wl,-rpath,$ORIGIN/python311/lib"
+        "-Wl,-rpath,$ORIGIN/lib"
+    )
+    add_custom_command(TARGET Telegram POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/extera/tgws"
+            "$<TARGET_FILE_DIR:Telegram>/python/tgws"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/Resources/art/logo_256.png"
+            "$<TARGET_FILE_DIR:Telegram>/MawGram.png"
+    )
 endif()
 
 if (MSVC)

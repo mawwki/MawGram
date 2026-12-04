@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-REPO="metawka/MawGram"
+REPO="mawwki/MawGram"
 ASSUME_YES=0
 OPT_MENU=""
 OPT_TGWS=""
@@ -75,7 +75,7 @@ ARCH="$(uname -m)"
 case "$OS" in
 	Linux)
 		[ "$ARCH" = "x86_64" ] || fail "only x86_64 builds are published for Linux" "для Linux публикуются только сборки x86_64"
-		PATTERN='MawGram-linux-x64\.[0-9.]*\.tar\.gz'
+		PATTERN='MawGram-linux-x64[^"]*\.tar\.gz'
 		[ -n "$PREFIX" ] || PREFIX="$HOME/.local/share/MawGram/app"
 		DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/MawGram"
 		;;

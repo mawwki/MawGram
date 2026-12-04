@@ -228,6 +228,82 @@ bool LaunchPortableUpdater(
 	if (!IsValidSha256(expectedSha256) || targetTag.isEmpty()) {
 		return false;
 	}
+#ifdef Q_OS_LINUX
+	const auto installDir = QCoreApplication::applicationDirPath();
+	if (!QFileInfo(installDir).isWritable()) {
+		OpenRelease();
+		return false;
+	}
+	const auto info = QFileInfo(zipPath);
+	const auto tempRoot = info.absolutePath();
+	const auto extractDir = tempRoot + u"/extracted"_q;
+	const auto exePath = QCoreApplication::applicationFilePath();
+	const auto markerPath = AppliedMarkerPath();
+	const auto failedMarkerPath = FailedMarkerPath();
+	const auto pid = QCoreApplication::applicationPid();
+	const auto scriptPath = tempRoot + u"/apply_update.sh"_q;
+	const auto sq = [](QString v) {
+		return v.replace(u"'"_q, u"'\\''"_q);
+	};
+	const auto script = QString::fromUtf8(
+		"#!/bin/sh\n"
+		"set -eu\n"
+		"APP_PID=%1\n"
+		"TAR_PATH='%2'\n"
+		"EXTRACT_DIR='%3'\n"
+		"INSTALL_DIR='%4'\n"
+		"EXE_PATH='%5'\n"
+		"EXPECTED_SHA='%6'\n"
+		"TARGET_TAG='%7'\n"
+		"MARKER_PATH='%8'\n"
+		"FAILED_PATH='%9'\n"
+		"TEMP_ROOT='%10'\n"
+		"i=0\n"
+		"while kill -0 \"$APP_PID\" 2>/dev/null && [ $i -lt 120 ]; do\n"
+		"  sleep 0.5\n"
+		"  i=$((i + 1))\n"
+		"done\n"
+		"if command -v sha256sum >/dev/null 2>&1; then\n"
+		"  ACTUAL_SHA=$(sha256sum \"$TAR_PATH\" | cut -d ' ' -f 1)\n"
+		"  if [ \"$ACTUAL_SHA\" != \"$EXPECTED_SHA\" ]; then\n"
+		"    printf '{\"tag\":\"%s\",\"error\":\"SHA-256 mismatch\"}' \"$TARGET_TAG\" > \"$FAILED_PATH\"\n"
+		"    exit 1\n"
+		"  fi\n"
+		"fi\n"
+		"rm -rf \"$EXTRACT_DIR\"\n"
+		"mkdir -p \"$EXTRACT_DIR\"\n"
+		"tar -xzf \"$TAR_PATH\" -C \"$EXTRACT_DIR\"\n"
+		"SRC=\"$EXTRACT_DIR\"\n"
+		"if [ -d \"$EXTRACT_DIR/MawGram\" ]; then SRC=\"$EXTRACT_DIR/MawGram\"; fi\n"
+		"for item in \"$SRC\"/*; do\n"
+		"  base=$(basename \"$item\")\n"
+		"  case \"$base\" in\n"
+		"    tdata|extera_config.json|log.txt|DebugLogs|exd_crashes|plugins) continue ;;\n"
+		"  esac\n"
+		"  cp -a \"$item\" \"$INSTALL_DIR/\"\n"
+		"done\n"
+		"printf '{\"tag\":\"%s\"}' \"$TARGET_TAG\" > \"$MARKER_PATH\"\n"
+		"nohup \"$EXE_PATH\" >/dev/null 2>&1 &\n"
+		"rm -rf \"$TEMP_ROOT\" || true\n")
+		.arg(pid)
+		.arg(sq(zipPath))
+		.arg(sq(extractDir))
+		.arg(sq(installDir))
+		.arg(sq(exePath))
+		.arg(sq(expectedSha256))
+		.arg(sq(targetTag))
+		.arg(sq(markerPath))
+		.arg(sq(failedMarkerPath))
+		.arg(sq(tempRoot));
+	QFile f(scriptPath);
+	if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		return false;
+	}
+	f.write(script.toUtf8());
+	f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+	f.close();
+	return QProcess::startDetached(u"/bin/sh"_q, { scriptPath });
+#else
 	const auto info = QFileInfo(zipPath);
 	const auto tempRoot = QDir::toNativeSeparators(info.absolutePath());
 	const auto extractDir = QDir::toNativeSeparators(
@@ -487,6 +563,7 @@ bool LaunchPortableUpdater(
 		u"-File"_q,
 		QDir::toNativeSeparators(scriptPath),
 	});
+#endif
 }
 
 void RunInstaller(const QString &path) {
@@ -741,6 +818,15 @@ void Apply(const QJsonObject &object, Fn<void(CheckResult)> done) {
 		if (!IsValidSha256(sha)) {
 			continue;
 		}
+#ifdef Q_OS_LINUX
+		if (portableUrl.isEmpty()
+			&& name.startsWith(u"MawGram-linux-x64"_q, Qt::CaseInsensitive)
+			&& name.endsWith(u".tar.gz"_q, Qt::CaseInsensitive)) {
+			portableName = name;
+			portableUrl = url;
+			portableDigest = sha;
+		}
+#else
 		if (setupUrl.isEmpty()
 			&& name.startsWith(u"MawGram-setup-x64"_q, Qt::CaseInsensitive)
 			&& name.endsWith(u".exe"_q, Qt::CaseInsensitive)) {
@@ -755,6 +841,7 @@ void Apply(const QJsonObject &object, Fn<void(CheckResult)> done) {
 			portableUrl = url;
 			portableDigest = sha;
 		}
+#endif
 	}
 
 	const auto isInstalledSetup = QFile::exists(

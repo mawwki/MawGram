@@ -1,0 +1,122 @@
+name: Linux Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub release tag to attach MawGram-linux-x64.tar.gz (e.g. v0.6.9.6-beta)'
+        required: false
+        default: ''
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Linux x86_64 (Universal / CachyOS / Arch / Ubuntu / Fedora)
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/telegramdesktop/tdesktop/centos_env:latest
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout MawGram with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Pull official tdesktop Linux build container
+        run: docker pull "$IMAGE"
+
+      - name: Configure and compile MawGram (Release)
+        run: |
+          mkdir -p "$PWD/.ccache"
+          docker run --rm \
+            -v "$PWD:/usr/src/tdesktop" \
+            -v "$PWD/.ccache:/var/cache/ccache" \
+            -e CONFIG=Release \
+            "$IMAGE" \
+            /bin/bash -lc '
+              set -euxo pipefail
+              cd /usr/src/tdesktop/Telegram
+              ./configure.sh \
+                -DTDESKTOP_API_TEST=ON \
+                -DDESKTOP_APP_DISABLE_CRASH_REPORTS=ON \
+                -DDESKTOP_APP_DISABLE_AUTOUPDATE=ON
+              cmake --build /usr/src/tdesktop/out --config Release --target Telegram -- -j$(nproc)
+            '
+
+      - name: Package universal MawGram-linux-x64.tar.gz (with bundled Python 3.11)
+        run: |
+          docker run --rm \
+            -v "$PWD:/usr/src/tdesktop" \
+            "$IMAGE" \
+            /bin/bash -lc '
+              set -euxo pipefail
+              STAGE=/usr/src/tdesktop/out/linux_stage/MawGram
+              rm -rf /usr/src/tdesktop/out/linux_stage
+              mkdir -p "$STAGE/python/extera" "$STAGE/python/tgws" "$STAGE/python311/lib"
+
+              BIN=/usr/src/tdesktop/out/Release/MawGram
+              if [ ! -f "$BIN" ]; then
+                BIN=/usr/src/tdesktop/out/MawGram
+              fi
+              cp "$BIN" "$STAGE/MawGram"
+              strip --strip-unneeded "$STAGE/MawGram" || true
+              chmod +x "$STAGE/MawGram"
+
+              cp /usr/src/tdesktop/Telegram/Resources/art/logo_256.png "$STAGE/MawGram.png"
+              cp -a /usr/src/tdesktop/Telegram/SourceFiles/extera/python/. "$STAGE/python/extera/"
+              cp -a /usr/src/tdesktop/Telegram/SourceFiles/extera/tgws/. "$STAGE/python/tgws/"
+              find "$STAGE/python" -name "__pycache__" -type d -exec rm -rf {} + || true
+
+              # Bundle Python 3.11 shared lib + stdlib so MawGram works on CachyOS/Arch (Python 3.13+) without system Python conflicts
+              PY_LIB=$(python3 -c "import sysconfig, os; print(os.path.join(sysconfig.get_config_var(\"LIBDIR\"), sysconfig.get_config_var(\"LDLIBRARY\")))")
+              PY_STDLIB=$(python3 -c "import sysconfig; print(sysconfig.get_paths()[\"stdlib\"])")
+              cp -a "$PY_LIB" "$STAGE/python311/lib/"
+              # Also copy SONAME symlink if present
+              PY_SONAME=$(readelf -d "$PY_LIB" | sed -n "s/.*SONAME.*\[\(.*\)\].*/\1/p" || true)
+              if [ -n "$PY_SONAME" ] && [ ! -e "$STAGE/python311/lib/$PY_SONAME" ]; then
+                ln -sf "$(basename "$PY_LIB")" "$STAGE/python311/lib/$PY_SONAME"
+              fi
+              cp -a "$PY_STDLIB" "$STAGE/python311/lib/"
+              rm -rf "$STAGE/python311/lib/python3.11/test" \
+                     "$STAGE/python311/lib/python3.11/idlelib" \
+                     "$STAGE/python311/lib/python3.11/tkinter" \
+                     "$STAGE/python311/lib/python3.11/turtledemo" \
+                     "$STAGE/python311/lib/python3.11/ensurepip" || true
+              find "$STAGE/python311" -name "__pycache__" -type d -exec rm -rf {} + || true
+
+              # Install lightweight plugin packages into bundled site-packages
+              mkdir -p "$STAGE/python/site-packages"
+              python3 -m pip install --quiet --no-cache-dir --target "$STAGE/python/site-packages" \
+                pillow requests h2 httpx certifi || true
+              find "$STAGE/python/site-packages" -name "__pycache__" -type d -exec rm -rf {} + || true
+
+              echo "=== Shared library check ==="
+              LD_LIBRARY_PATH="$STAGE/python311/lib" ldd "$STAGE/MawGram" || true
+
+              cd /usr/src/tdesktop/out/linux_stage
+              tar -czf /usr/src/tdesktop/out/MawGram-linux-x64.tar.gz MawGram
+              ls -lh /usr/src/tdesktop/out/MawGram-linux-x64.tar.gz
+            '
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MawGram-linux-x64
+          path: out/MawGram-linux-x64.tar.gz
+          retention-days: 14
+
+      - name: Attach to GitHub Release
+        if: ${{ github.event_name == 'release' || inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          gh release upload "$TARGET_TAG" out/MawGram-linux-x64.tar.gz --clobber
