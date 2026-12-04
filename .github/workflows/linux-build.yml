@@ -36,15 +36,27 @@ jobs:
       - name: Configure and compile MawGram (Release)
         run: |
           mkdir -p "$PWD/out" "$PWD/.ccache" "$PWD/.libs_dummy"
-          docker run --rm \
-            -u "$(id -u):$(id -g)" \
+          HOST_UID="$(id -u)"
+          HOST_GID="$(id -g)"
+          docker run --rm --user root \
             -v "$PWD:/usr/src/tdesktop" \
             -v "$PWD/.ccache:/var/cache/ccache" \
             -v "$PWD/.libs_dummy:/usr/src/Libraries" \
             -e CONFIG=Release \
+            -e HOST_UID="$HOST_UID" \
+            -e HOST_GID="$HOST_GID" \
             "$IMAGE" \
             /bin/bash -lc '
               set -euxo pipefail
+              if [ ! -f /usr/local/lib/libada.a ] && [ ! -f /usr/local/lib64/libada.a ]; then
+                git clone -b v3.2.9 --depth=1 https://github.com/ada-url/ada.git /tmp/ada
+                cmake -B /tmp/ada/build /tmp/ada \
+                  -DADA_TESTING=OFF -DADA_TOOLS=OFF -DADA_INCLUDE_URL_PATTERN=OFF \
+                  -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+                cmake --build /tmp/ada/build -j$(nproc)
+                cmake --install /tmp/ada/build
+                rm -rf /tmp/ada
+              fi
               cd /usr/src/tdesktop/Telegram
               ./configure.sh \
                 -DDESKTOP_APP_USE_PACKAGED=OFF \
@@ -52,6 +64,7 @@ jobs:
                 -DDESKTOP_APP_DISABLE_CRASH_REPORTS=ON \
                 -DDESKTOP_APP_DISABLE_AUTOUPDATE=ON
               cmake --build /usr/src/tdesktop/out --config Release --target Telegram -- -j$(nproc)
+              chown -R "$HOST_UID:$HOST_GID" /usr/src/tdesktop/out /var/cache/ccache || true
             '
 
       - name: Package universal MawGram-linux-x64.tar.gz (with bundled Python 3.11)
