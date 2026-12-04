@@ -46,6 +46,7 @@ jobs:
               set -euxo pipefail
               cd /usr/src/tdesktop/Telegram
               ./configure.sh \
+                -DDESKTOP_APP_USE_PACKAGED=OFF \
                 -DTDESKTOP_API_TEST=ON \
                 -DDESKTOP_APP_DISABLE_CRASH_REPORTS=ON \
                 -DDESKTOP_APP_DISABLE_AUTOUPDATE=ON
