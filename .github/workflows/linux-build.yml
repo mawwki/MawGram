@@ -40,15 +40,23 @@ jobs:
           restore-keys: |
             linux-ccache-
 
+      - name: Cache compat tg_owt (020feec5)
+        id: cache-tg-owt
+        uses: actions/cache@v4
+        with:
+          path: .tg_owt_compat
+          key: tg_owt-020feec5c040fdae2cf752c2c2be62ddde7c236d
+
       - name: Configure and compile MawGram (Release)
         run: |
-          mkdir -p "$PWD/out" "$PWD/.ccache" "$PWD/.libs_dummy"
+          mkdir -p "$PWD/out" "$PWD/.ccache" "$PWD/.libs_dummy" "$PWD/.tg_owt_compat"
           HOST_UID="$(id -u)"
           HOST_GID="$(id -g)"
           docker run --rm --user root \
             -v "$PWD:/usr/src/tdesktop" \
             -v "$PWD/.ccache:/var/cache/ccache" \
             -v "$PWD/.libs_dummy:/usr/src/Libraries" \
+            -v "$PWD/.tg_owt_compat:/opt/tg_owt_compat" \
             -e CONFIG=Release \
             -e CCACHE_MAXSIZE=5G \
             -e HOST_UID="$HOST_UID" \
@@ -56,6 +64,23 @@ jobs:
             "$IMAGE" \
             /bin/bash -lc '
               set -euxo pipefail
+              if [ ! -f /usr/local/include/tg_owt/system_wrappers/include/field_trial.h ]; then
+                if [ ! -f /opt/tg_owt_compat/usr/local/include/tg_owt/system_wrappers/include/field_trial.h ]; then
+                  mkdir -p /tmp/tg_owt && cd /tmp/tg_owt
+                  git init
+                  git remote add origin https://github.com/desktop-app/tg_owt.git
+                  git fetch --depth=1 origin 020feec5c040fdae2cf752c2c2be62ddde7c236d
+                  git reset --hard FETCH_HEAD
+                  git submodule update --init --recursive --depth=1
+                  cmake -B build . -DTG_OWT_DLOPEN_PIPEWIRE=ON
+                  cmake --build build -j$(nproc)
+                  rm -rf /opt/tg_owt_compat/*
+                  DESTDIR=/opt/tg_owt_compat cmake --install build
+                  cd / && rm -rf /tmp/tg_owt
+                fi
+                rm -rf /usr/local/include/tg_owt /usr/local/lib/libtg_owt.a /usr/local/lib/cmake/tg_owt
+                cp -a /opt/tg_owt_compat/usr/local/. /usr/local/
+              fi
               if [ ! -f /usr/local/lib/libada.a ] && [ ! -f /usr/local/lib64/libada.a ]; then
                 git clone -b v3.2.9 --depth=1 https://github.com/ada-url/ada.git /tmp/ada
                 cmake -B /tmp/ada/build /tmp/ada \
