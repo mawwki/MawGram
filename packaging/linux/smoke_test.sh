@@ -24,7 +24,7 @@ pacman -Syu --noconfirm --needed \
 	gtk3 libxkbcommon libxkbcommon-x11 xcb-util-cursor xcb-util-image \
 	xcb-util-keysyms xcb-util-renderutil xcb-util-wm libx11 libxcb \
 	wayland mesa libglvnd fontconfig freetype2 glib2 dbus alsa-lib libpulse \
-	lcms2 libwebp pcre2 util-linux-libs libselinux \
+	lcms2 libwebp pcre2 util-linux-libs \
 	xorg-server-xvfb xorg-xauth binutils >/tmp/pacman.log 2>&1 \
 	|| { tail -n 30 /tmp/pacman.log; fail "pacman could not install the test dependencies"; exit 1; }
 
