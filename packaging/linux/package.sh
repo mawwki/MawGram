@@ -84,7 +84,7 @@ rm -rf "$DST"/site-packages "$DST"/idlelib "$DST"/tkinter "$DST"/turtledemo \
 	"$DST"/ensurepip "$DST"/lib2to3 "$DST"/turtle.py "$DST"/config-*
 find "$DST" -type d \( -name test -o -name tests \) -prune -exec rm -rf {} +
 find "$DST" -name '__pycache__' -type d -prune -exec rm -rf {} +
-find "$DST/lib-dynload" -name '_tkinter*' -delete
+find "$DST/lib-dynload" \( -name '_tkinter*' -o -name 'nis*' \) -delete
 mkdir -p "$DST/site-packages"
 
 # --- bundled interpreter for tg-ws-proxy ---------------------------------
