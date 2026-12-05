@@ -66,6 +66,14 @@ jobs:
               set -euxo pipefail
               if [ ! -f /usr/local/include/tg_owt/system_wrappers/include/field_trial.h ]; then
                 if [ ! -f /opt/tg_owt_compat/usr/local/include/tg_owt/system_wrappers/include/field_trial.h ]; then
+                  if ! pkg-config --exists libpipewire-0.3; then
+                    git clone -b 0.3.62 --depth=1 https://github.com/PipeWire/pipewire.git /tmp/pipewire
+                    meson setup /tmp/pipewire/build /tmp/pipewire \
+                      --buildtype=plain -Dtests=disabled -Dexamples=disabled -Dspa-plugins=disabled -Dsession-managers=
+                    meson compile -C /tmp/pipewire/build
+                    meson install -C /tmp/pipewire/build
+                    rm -rf /tmp/pipewire
+                  fi
                   mkdir -p /tmp/tg_owt && cd /tmp/tg_owt
                   git init
                   git remote add origin https://github.com/desktop-app/tg_owt.git
