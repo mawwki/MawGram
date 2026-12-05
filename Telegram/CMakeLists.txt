@@ -3044,10 +3044,15 @@ if (WIN32)
             "$<TARGET_FILE_DIR:Telegram>/python/Lib/site-packages"
     )
 elseif (LINUX)
-    target_link_options(Telegram PRIVATE
-        "-Wl,-rpath,$ORIGIN/python311/lib"
-        "-Wl,-rpath,$ORIGIN/lib"
+    # MawGram: the bundled Python 3.11 runtime lives next to the binary.
+    # Do NOT pass "-Wl,-rpath,$ORIGIN/..." through target_link_options: the
+    # build shell expands $ORIGIN to an empty string. BUILD_RPATH is escaped
+    # correctly by CMake, and --enable-new-dtags makes it a DT_RUNPATH.
+    set_target_properties(Telegram PROPERTIES
+        BUILD_RPATH "$ORIGIN/python311/lib;$ORIGIN/lib"
+        BUILD_WITH_INSTALL_RPATH OFF
     )
+    target_link_options(Telegram PRIVATE "-Wl,--enable-new-dtags")
     add_custom_command(TARGET Telegram POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/extera/tgws"

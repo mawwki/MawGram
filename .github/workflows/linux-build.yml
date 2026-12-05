@@ -4,18 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Optional GitHub release tag to attach MawGram-linux-x64.tar.gz (e.g. v0.6.9.6-beta)'
+        description: 'Optional existing GitHub release tag to attach MawGram-linux-x64.tar.gz to (only after the smoke test passed)'
         required: false
         default: ''
-  release:
-    types: [published]
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build-linux:
-    name: Linux x86_64 (Universal / CachyOS / Arch / Ubuntu / Fedora)
+    name: Build Linux x86_64 (bundled Python 3.11)
     runs-on: ubuntu-latest
     env:
       IMAGE: ghcr.io/telegramdesktop/tdesktop/centos_env:latest
@@ -33,6 +32,14 @@ jobs:
       - name: Pull official tdesktop Linux build container
         run: docker pull "$IMAGE"
 
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: linux-ccache-${{ github.run_id }}
+          restore-keys: |
+            linux-ccache-
+
       - name: Configure and compile MawGram (Release)
         run: |
           mkdir -p "$PWD/out" "$PWD/.ccache" "$PWD/.libs_dummy"
@@ -43,6 +50,7 @@ jobs:
             -v "$PWD/.ccache:/var/cache/ccache" \
             -v "$PWD/.libs_dummy:/usr/src/Libraries" \
             -e CONFIG=Release \
+            -e CCACHE_MAXSIZE=5G \
             -e HOST_UID="$HOST_UID" \
             -e HOST_GID="$HOST_GID" \
             "$IMAGE" \
@@ -71,61 +79,20 @@ jobs:
               chown -R "$HOST_UID:$HOST_GID" /usr/src/tdesktop/out /var/cache/ccache || true
             '
 
-      - name: Package universal MawGram-linux-x64.tar.gz (with bundled Python 3.11)
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: linux-ccache-${{ github.run_id }}
+
+      - name: Package MawGram-linux-x64.tar.gz (real libpython, RUNPATH, bundled deps)
         run: |
-          docker run --rm \
-            -u "$(id -u):$(id -g)" \
+          docker run --rm --user root \
             -v "$PWD:/usr/src/tdesktop" \
             "$IMAGE" \
-            /bin/bash -lc '
-              set -euxo pipefail
-              STAGE=/usr/src/tdesktop/out/linux_stage/MawGram
-              rm -rf /usr/src/tdesktop/out/linux_stage
-              mkdir -p "$STAGE/python/extera" "$STAGE/python/tgws" "$STAGE/python311/lib"
-
-              BIN=/usr/src/tdesktop/out/Release/MawGram
-              if [ ! -f "$BIN" ]; then
-                BIN=/usr/src/tdesktop/out/MawGram
-              fi
-              cp "$BIN" "$STAGE/MawGram"
-              strip --strip-unneeded "$STAGE/MawGram" || true
-              chmod +x "$STAGE/MawGram"
-
-              cp /usr/src/tdesktop/Telegram/Resources/art/logo_256.png "$STAGE/MawGram.png"
-              cp -a /usr/src/tdesktop/Telegram/SourceFiles/extera/python/. "$STAGE/python/extera/"
-              cp -a /usr/src/tdesktop/Telegram/SourceFiles/extera/tgws/. "$STAGE/python/tgws/"
-              find "$STAGE/python" -name "__pycache__" -type d -exec rm -rf {} + || true
-
-              # Bundle Python 3.11 shared lib + stdlib so MawGram works on CachyOS/Arch (Python 3.13+) without system Python conflicts
-              PY_LIB=$(python3 -c "import sysconfig, os; print(os.path.join(sysconfig.get_config_var(\"LIBDIR\"), sysconfig.get_config_var(\"LDLIBRARY\")))")
-              PY_STDLIB=$(python3 -c "import sysconfig; print(sysconfig.get_paths()[\"stdlib\"])")
-              cp -a "$PY_LIB" "$STAGE/python311/lib/"
-              # Also copy SONAME symlink if present
-              PY_SONAME=$(readelf -d "$PY_LIB" | sed -n "s/.*SONAME.*\[\(.*\)\].*/\1/p" || true)
-              if [ -n "$PY_SONAME" ] && [ ! -e "$STAGE/python311/lib/$PY_SONAME" ]; then
-                ln -sf "$(basename "$PY_LIB")" "$STAGE/python311/lib/$PY_SONAME"
-              fi
-              cp -a "$PY_STDLIB" "$STAGE/python311/lib/"
-              rm -rf "$STAGE/python311/lib/python3.11/test" \
-                     "$STAGE/python311/lib/python3.11/idlelib" \
-                     "$STAGE/python311/lib/python3.11/tkinter" \
-                     "$STAGE/python311/lib/python3.11/turtledemo" \
-                     "$STAGE/python311/lib/python3.11/ensurepip" || true
-              find "$STAGE/python311" -name "__pycache__" -type d -exec rm -rf {} + || true
-
-              # Install lightweight plugin packages into bundled site-packages
-              mkdir -p "$STAGE/python/site-packages"
-              python3 -m pip install --quiet --no-cache-dir --target "$STAGE/python/site-packages" \
-                pillow requests h2 httpx certifi || true
-              find "$STAGE/python/site-packages" -name "__pycache__" -type d -exec rm -rf {} + || true
-
-              echo "=== Shared library check ==="
-              LD_LIBRARY_PATH="$STAGE/python311/lib" ldd "$STAGE/MawGram" || true
-
-              cd /usr/src/tdesktop/out/linux_stage
-              tar -czf /usr/src/tdesktop/out/MawGram-linux-x64.tar.gz MawGram
-              ls -lh /usr/src/tdesktop/out/MawGram-linux-x64.tar.gz
-            '
+            /bin/bash /usr/src/tdesktop/packaging/linux/package.sh
+          sudo chown -R "$(id -u):$(id -g)" out || true
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
@@ -133,11 +100,32 @@ jobs:
           name: MawGram-linux-x64
           path: out/MawGram-linux-x64.tar.gz
           retention-days: 14
+          if-no-files-found: error
 
-      - name: Attach to GitHub Release
-        if: ${{ github.event_name == 'release' || inputs.release_tag != '' }}
+  smoke-test:
+    name: Smoke test on clean Arch Linux
+    needs: build-linux
+    uses: ./.github/workflows/linux-smoke.yml
+    with:
+      artifact: MawGram-linux-x64
+
+  attach-to-release:
+    name: Attach to release
+    needs: smoke-test
+    if: ${{ inputs.release_tag != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download tested archive
+        uses: actions/download-artifact@v4
+        with:
+          name: MawGram-linux-x64
+          path: dist
+
+      - name: Upload to release (replaces an older asset with the same name)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TARGET_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+          TARGET_TAG: ${{ inputs.release_tag }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release upload "$TARGET_TAG" out/MawGram-linux-x64.tar.gz --clobber
+          sha256sum dist/MawGram-linux-x64.tar.gz
+          gh release upload "$TARGET_TAG" dist/MawGram-linux-x64.tar.gz --clobber

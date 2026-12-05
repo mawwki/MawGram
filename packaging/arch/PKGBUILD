@@ -1,7 +1,7 @@
 # Maintainer: mawwki <https://github.com/mawwki/MawGram>
 # Arch Linux / CachyOS PKGBUILD for MawGram (pre-built universal x86_64 binary)
 pkgname=mawgram-bin
-pkgver=0.6.9.6
+pkgver=0.6.9.7
 pkgrel=1
 pkgdesc="MawGram — Material 3 Expressive & Glass Telegram Desktop fork with Python plugins and built-in store"
 arch=('x86_64')

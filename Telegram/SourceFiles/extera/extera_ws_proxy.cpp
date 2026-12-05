@@ -55,12 +55,15 @@ State &Instance() {
 #ifdef Q_OS_WIN
 	return PythonDir() + u"pythonw.exe"_q;
 #else
-	const auto bundled = PythonDir() + u"bin/python3"_q;
-	if (QFile::exists(bundled)) {
-		return bundled;
+	for (const auto &candidate : {
+			cExeDir() + u"python311/bin/python3"_q,
+			PythonDir() + u"bin/python3"_q }) {
+		if (QFile::exists(candidate)) {
+			return candidate;
+		}
 	}
 	const auto system = QStandardPaths::findExecutable(u"python3"_q);
-	return system.isEmpty() ? bundled : system;
+	return system.isEmpty() ? (cExeDir() + u"python311/bin/python3"_q) : system;
 #endif
 }
 
