@@ -6,8 +6,12 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "calls/calls_panel.h"
+#include "extera/maw_motion.h"
 
 #include "extera/maw_glass.h"
+#include "extera/maw_video_bg.h"
+#include "ui/image/image_prepare.h"
+#include "window/themes/window_theme.h"
 #include <QtGui/QRadialGradient>
 
 #include "boxes/peers/replace_boost_box.h" // CreateUserpicsWithMoreBadge
@@ -220,8 +224,27 @@ std::shared_ptr<Ui::Show> Panel::uiShow() {
 }
 
 void Panel::showAndActivate() {
+	const auto videoVisible = _incoming && !_incoming->widget()->isHidden();
+	const auto targetOpacity = (Maw::Glass::Enabled() && !videoVisible) ? 0.85 : 1.;
 	if (window()->isHidden()) {
-		window()->show();
+		if (Maw::Motion::Enabled()) {
+			window()->setWindowOpacity(0.);
+			window()->show();
+			const auto anim = window()->lifetime().make_state<Ui::Animations::Simple>();
+			anim->start(
+				[w = window().get(), anim, targetOpacity] {
+					w->setWindowOpacity(Maw::Motion::Clamp01(anim->value(targetOpacity)));
+				},
+				0.,
+				targetOpacity,
+				Maw::Motion::Duration(240),
+				Maw::Motion::EffectsIn());
+		} else {
+			window()->setWindowOpacity(targetOpacity);
+			window()->show();
+		}
+	} else {
+		window()->setWindowOpacity(targetOpacity);
 	}
 	const auto state = window()->windowState();
 	if (state & Qt::WindowMinimized) {
@@ -1707,7 +1730,155 @@ void Panel::paint(QRect clip) {
 		region = region.subtracted(QRegion(_incoming->widget()->geometry()));
 	}
 
-	if (_background) {
+	const auto customStyle = Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode();
+	const auto videoHidden = !_incoming || _incoming->widget()->isHidden();
+	if (customStyle && videoHidden) {
+		const auto full = widget()->rect();
+		const auto accent = Maw::Glass::AccentColor();
+		const auto dark = ::Window::Theme::IsNightMode();
+		p.save();
+		p.setClipRegion(region);
+		p.setRenderHint(QPainter::Antialiasing, true);
+		if (Maw::Glass::Md3ExpressiveMode()) {
+			const auto pal = style::CurrentMd3Palette(dark);
+			p.fillRect(full, pal.surface);
+			Maw::Glass::PaintMd3eDecorations(p, full, dark);
+		} else {
+			// Adapt directly to the user's live video wallpaper or Telegram/custom wallpaper.
+			bool paintedBg = false;
+			if (Maw::VideoBg::Active()) {
+				paintedBg = Maw::VideoBg::Paint(p, widget(), full, true);
+			}
+			if (!paintedBg) {
+				struct CallBgCache {
+					QSize size;
+					qint64 key = 0;
+					int blur = 0;
+					QImage image;
+				};
+				const auto bg = ::Window::Theme::Background();
+				const auto &prepared = bg ? bg->prepared() : QImage();
+				if (!prepared.isNull()
+					&& prepared.width() >= 64
+					&& prepared.height() >= 64) {
+					auto *cache = widget()->lifetime().make_state<CallBgCache>();
+					const auto blurPx = std::max(Maw::Glass::BlurStrength(), 14);
+					const auto key = prepared.cacheKey();
+					if (cache->image.isNull()
+						|| cache->size != full.size()
+						|| cache->key != key
+						|| cache->blur != blurPx) {
+						cache->size = full.size();
+						cache->key = key;
+						cache->blur = blurPx;
+						const auto scaled = prepared.scaled(
+							full.size(),
+							Qt::KeepAspectRatioByExpanding,
+							Qt::SmoothTransformation);
+						const auto sx = std::max(0, (scaled.width() - full.width()) / 2);
+						const auto sy = std::max(0, (scaled.height() - full.height()) / 2);
+						auto cropped = scaled.copy(sx, sy, full.width(), full.height());
+						const auto factor = std::clamp(blurPx / 7., 1.8, 5.5);
+						const auto smallSize = QSize(
+							std::max(32, int(std::round(full.width() / factor))),
+							std::max(32, int(std::round(full.height() / factor))));
+						auto small = cropped.scaled(
+							smallSize,
+							Qt::IgnoreAspectRatio,
+							Qt::SmoothTransformation).convertToFormat(
+								QImage::Format_ARGB32_Premultiplied);
+						const auto passes = std::clamp(blurPx / 10, 1, 3);
+						for (auto i = 0; i < passes; ++i) {
+							small = Images::Blur(std::move(small), true);
+						}
+						cache->image = small.scaled(
+							full.size(),
+							Qt::IgnoreAspectRatio,
+							Qt::SmoothTransformation);
+					}
+					p.drawImage(full, cache->image);
+					paintedBg = true;
+				}
+			}
+			if (!paintedBg) {
+				Maw::Glass::PaintWallpaperSlice(p, widget(), full, true);
+			}
+
+			// Translucent frosted glass scrim so the wallpaper shines through clearly
+			// while keeping white call labels crisp and readable.
+			const auto scrimAlpha = std::clamp(
+				(Maw::Glass::PanelOpacity() / 100.) * 0.72,
+				0.28,
+				0.46);
+			auto scrim = Maw::Glass::BlendColors(QColor(12, 12, 18), accent, 0.08);
+			scrim.setAlphaF(scrimAlpha);
+			p.fillRect(full, scrim);
+
+			// Soft readability vignette behind the central name & status area.
+			{
+				const auto textCenter = QPointF(
+					full.width() / 2.,
+					_bodyTop + _bodySt->photoTop + _bodySt->photoSize + 44.);
+				QRadialGradient vig(textCenter, std::max(200., full.width() * 0.52));
+				vig.setColorAt(0., QColor(8, 8, 14, 72));
+				vig.setColorAt(0.6, QColor(8, 8, 14, 24));
+				vig.setColorAt(1., QColor(8, 8, 14, 0));
+				p.fillRect(full, vig);
+			}
+
+			// Subtle top frosted glass sheen + delicate glass rim.
+			QLinearGradient sheen(0., 0., 0., full.height() * 0.26);
+			sheen.setColorAt(0., QColor(255, 255, 255, 24));
+			sheen.setColorAt(1., QColor(255, 255, 255, 0));
+			p.fillRect(full, sheen);
+			if (Maw::Glass::BorderEnabled()) {
+				p.setBrush(Qt::NoBrush);
+				p.setPen(QPen(QColor(255, 255, 255, 32), 1.));
+				p.drawRect(QRectF(full).adjusted(0.5, 0.5, -0.5, -0.5));
+			}
+		}
+
+		// Clean ambient glow + sleek frosted glass ring behind the caller's avatar.
+		const auto center = QPointF(
+			widget()->width() / 2.,
+			_bodyTop + _bodySt->photoTop + _bodySt->photoSize / 2.);
+		const auto glowR = std::max(185., _bodySt->photoSize * 1.65);
+		{
+			QRadialGradient glow(center, glowR);
+			auto c = accent;
+			c.setAlpha(58);
+			glow.setColorAt(0., c);
+			c.setAlpha(16);
+			glow.setColorAt(0.55, c);
+			c.setAlpha(0);
+			glow.setColorAt(1., c);
+			p.setPen(Qt::NoPen);
+			p.setBrush(glow);
+			p.drawEllipse(center, glowR, glowR);
+		}
+		{
+			const auto ringPad = 7.;
+			const auto haloSide = _bodySt->photoSize + ringPad * 2.;
+			const auto haloRect = QRectF(
+				center.x() - haloSide * 0.5,
+				center.y() - haloSide * 0.5,
+				haloSide,
+				haloSide);
+			const auto shape = Maw::Glass::AvatarShape();
+			QPainterPath ringPath;
+			if (shape > 0) {
+				ringPath = Maw::Glass::AvatarShapePath(haloRect, shape, false);
+			} else {
+				ringPath.addEllipse(haloRect);
+			}
+			p.setBrush(QColor(255, 255, 255, Maw::Glass::Md3ExpressiveMode() ? 18 : 22));
+			p.setPen(Maw::Glass::Md3ExpressiveMode()
+				? Qt::NoPen
+				: QPen(QColor(255, 255, 255, 58), 1.5));
+			p.drawPath(ringPath);
+		}
+		p.restore();
+	} else if (_background) {
 		_background->paint(
 			p,
 			widget()->size(),
@@ -1715,39 +1886,14 @@ void Panel::paint(QRect clip) {
 			_bodySt->photoTop,
 			_bodySt->photoSize,
 			region);
-	} else if (Maw::Glass::Enabled()) {
-		for (const auto &rect : region) {
-			Maw::Glass::PaintGlassPanel(
-				p,
-				widget(),
-				QRectF(rect),
-				0.,
-				0.50,
-				QColor(),
-				false);
-		}
-		if (!_incoming || _incoming->widget()->isHidden()) {
-			const auto center = QPointF(
-				widget()->width() / 2.,
-				_bodyTop + _bodySt->photoTop + _bodySt->photoSize / 2.);
-			const auto glowR = std::max(180., _bodySt->photoSize * 1.55);
-			QRadialGradient glow(center, glowR);
-			auto accent = Maw::Glass::AccentColor();
-			accent.setAlpha(85);
-			glow.setColorAt(0., accent);
-			accent.setAlpha(0);
-			glow.setColorAt(1., accent);
-			p.setPen(Qt::NoPen);
-			p.setBrush(glow);
-			p.drawEllipse(center, glowR, glowR);
-		}
 	} else {
 		for (const auto &rect : region) {
 			p.fillRect(rect, st::callBgOpaque);
 		}
 	}
 
-	if (Maw::Glass::Enabled() && _buttonsTop < widget()->height()) {
+	if ((Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode())
+		&& _buttonsTop < widget()->height()) {
 		QRect btnsRect;
 		const auto addBtn = [&](const QWidget *w) {
 			if (w && !w->isHidden() && w->width() > 0 && w->height() > 0) {
@@ -1766,22 +1912,53 @@ void Panel::paint(QRect clip) {
 		addBtn(_addPeople.get());
 		if (!btnsRect.isNull()) {
 			const auto dockRect = QRectF(btnsRect)
-				.marginsAdded(QMarginsF(22., 10., 22., 8.))
-				.intersected(QRectF(widget()->rect()).adjusted(8., 0., -8., -6.));
+				.marginsAdded(QMarginsF(28., 14., 28., 16.))
+				.intersected(QRectF(widget()->rect()).adjusted(10., 0., -10., -6.));
 			const auto dockR = std::min(
-				qreal(Maw::Glass::CornerRadius() + 8),
+				qreal(std::max(Maw::Glass::CornerRadius() + 10, 26)),
 				dockRect.height() / 2.);
-			p.save();
-			p.setOpacity(_controlsShownAnimation.value(_controlsShown ? 1. : 0.));
-			Maw::Glass::PaintGlassPanel(
-				p,
-				widget(),
-				dockRect,
-				dockR,
-				0.55,
-				QColor(),
-				true);
-			p.restore();
+			const auto controlsOpacity = std::clamp(
+				_controlsShownAnimation.value(_controlsShown ? 1. : 0.),
+				0.,
+				1.);
+			if (controlsOpacity > 0.01) {
+				p.save();
+				p.setRenderHint(QPainter::Antialiasing, true);
+				p.setOpacity(controlsOpacity);
+				const auto accent = Maw::Glass::AccentColor();
+				const auto dark = ::Window::Theme::IsNightMode();
+				const auto adjusted = dockRect.adjusted(0.5, 0.5, -0.5, -0.5);
+				if (Maw::Glass::Md3ExpressiveMode()) {
+					p.setPen(Qt::NoPen);
+					p.setBrush(style::CurrentMd3Palette(dark).surfaceContainerHigh);
+					p.drawRoundedRect(adjusted, dockR, dockR);
+				} else {
+					auto fill = Maw::Glass::BlendColors(QColor(16, 16, 22), accent, 0.10);
+					fill.setAlpha(136);
+					p.setPen(Qt::NoPen);
+					p.setBrush(fill);
+					p.drawRoundedRect(adjusted, dockR, dockR);
+
+					QPainterPath clipPath;
+					clipPath.addRoundedRect(adjusted, dockR, dockR);
+					p.save();
+					p.setClipPath(clipPath);
+					QLinearGradient dockSheen(
+						adjusted.left(),
+						adjusted.top(),
+						adjusted.left(),
+						adjusted.top() + adjusted.height() * 0.5);
+					dockSheen.setColorAt(0., QColor(255, 255, 255, 24));
+					dockSheen.setColorAt(1., QColor(255, 255, 255, 0));
+					p.fillRect(adjusted, dockSheen);
+					p.restore();
+
+					p.setBrush(Qt::NoBrush);
+					p.setPen(QPen(QColor(255, 255, 255, 42), 1.));
+					p.drawRoundedRect(adjusted, dockR, dockR);
+				}
+				p.restore();
+			}
 		}
 	}
 
@@ -1981,6 +2158,22 @@ void Panel::updateStatusText(State state) {
 }
 
 void Panel::updateTextColors() {
+	if (Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode()) {
+		const auto lightMd3e = Maw::Glass::Md3ExpressiveMode()
+			&& !::Window::Theme::IsNightMode();
+		const auto nameColor = lightMd3e
+			? QColor(24, 24, 30, 245)
+			: QColor(255, 255, 255, 248);
+		const auto statusColor = lightMd3e
+			? QColor(55, 55, 68, 210)
+			: QColor(255, 255, 255, 210);
+		_name->setTextColorOverride(nameColor);
+		_status->setTextColorOverride(statusColor);
+		if (_rateCall) {
+			_rateCall->setTextColorOverride(nameColor);
+		}
+		return;
+	}
 	const auto statusFg = _rateCall
 		? st::callName.textFg
 		: st::callStatus.textFg;

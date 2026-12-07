@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_content_widget.h"
 #include "extera/exd_md3.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_motion.h"
+#include <QtCore/QPointer>
 #include "window/themes/window_theme.h"
 
 #include "api/api_who_reacted.h"
@@ -164,6 +166,9 @@ void ContentWidget::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	const auto fillRect = [&](const QRect &r) {
 		if (Maw::Glass::Enabled()) {
+			if (!Maw::Glass::UnifiedBackground()) {
+				p.fillRect(r, _bg);
+			}
 			p.save();
 			p.setClipRect(r);
 			Maw::Glass::PaintGlassPanel(p, this, QRectF(rect()), 0., -1., QColor(), false);
@@ -249,6 +254,98 @@ Ui::RpWidget *ContentWidget::doSetInnerWidget(
 		}
 	}, _innerWrap->lifetime());
 	updateInnerPadding();
+
+	if (Maw::Motion::Enabled()) {
+		const auto root = _innerWrap->entity();
+		Ui::PostponeCall(root, [=] {
+			struct CascadeRow {
+				QPointer<QWidget> widget;
+				int appliedOffset = 0;
+				crl::time delay = 0;
+			};
+			struct CascadeState {
+				std::vector<CascadeRow> rows;
+				Ui::Animations::Basic anim;
+				crl::time started = 0;
+			};
+			// Find the main container that holds multiple vertical rows.
+			QWidget *listHost = root;
+			for (auto depth = 0; depth < 4 && listHost; ++depth) {
+				auto visibleKids = std::vector<QWidget*>();
+				for (const auto obj : listHost->children()) {
+					if (const auto w = qobject_cast<QWidget*>(obj)) {
+						if (!w->isHidden() && w->height() > 0 && !w->property("md3GroupedRow").toBool()) {
+							visibleKids.push_back(w);
+						}
+					}
+				}
+				if (visibleKids.size() >= 3) {
+					break;
+				} else if (visibleKids.size() == 1) {
+					listHost = visibleKids.front();
+				} else {
+					break;
+				}
+			}
+			if (!listHost) {
+				return;
+			}
+			auto candidates = std::vector<QWidget*>();
+			for (const auto obj : listHost->children()) {
+				if (const auto w = qobject_cast<QWidget*>(obj)) {
+					if (!w->isHidden() && w->height() > 4 && w->y() < 1200) {
+						candidates.push_back(w);
+					}
+				}
+			}
+			if (candidates.size() < 2) {
+				return;
+			}
+			std::sort(candidates.begin(), candidates.end(), [](QWidget *a, QWidget *b) {
+				return a->y() < b->y();
+			});
+			const auto maxRows = std::min<size_t>(candidates.size(), 16);
+			const auto state = root->lifetime().make_state<CascadeState>();
+			const auto initOffset = style::ConvertScale(18);
+			state->rows.reserve(maxRows);
+			for (size_t i = 0; i < maxRows; ++i) {
+				const auto w = candidates[i];
+				w->move(w->x(), w->y() + initOffset);
+				state->rows.push_back({
+					.widget = w,
+					.appliedOffset = initOffset,
+					.delay = crl::time(i) * 22,
+				});
+			}
+			state->started = crl::now();
+			const auto rowDur = float64(std::max<crl::time>(1, Maw::Motion::Duration(300)));
+			state->anim.init([state, initOffset, rowDur](crl::time now) {
+				auto anyRunning = false;
+				for (auto &r : state->rows) {
+					const auto w = r.widget.data();
+					if (!w) {
+						continue;
+					}
+					const auto elapsed = now - state->started - r.delay;
+					const auto dt = std::clamp(elapsed / rowDur, 0., 1.);
+					if (dt < 1.) {
+						anyRunning = true;
+					}
+					const auto eased = Maw::Motion::SilkyOut(dt);
+					const auto wantOffset = (dt >= 1.)
+						? 0
+						: int(std::round((1. - eased) * initOffset));
+					const auto delta = wantOffset - r.appliedOffset;
+					if (delta != 0) {
+						w->move(w->x(), w->y() + delta);
+						r.appliedOffset = wantOffset;
+					}
+				}
+				return anyRunning;
+			});
+			state->anim.start();
+		});
+	}
 
 	return _innerWrap->entity();
 }

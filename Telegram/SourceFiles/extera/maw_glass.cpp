@@ -1,4 +1,5 @@
 #include "extera/maw_glass.h"
+#include "extera/maw_motion.h"
 #include "extera/maw_video_bg.h"
 
 #include "core/file_utilities.h"
@@ -502,6 +503,7 @@ void SyncMd3Palette() {
 		const auto fps = std::clamp(Extera::Int(u"maw_anim_fps"_q), 30, 240);
 		app->setProperty("maw_anim_tick_ms", std::max(4, 1000 / fps));
 	}
+	Maw::Motion::SyncAppProperty();
 }
 
 bool Frameless() {
@@ -546,6 +548,9 @@ QColor AccentColor() {
 }
 
 int AnimIntensity() {
+	if (!Extera::Bool(u"maw_anim_enabled"_q)) {
+		return 0;
+	}
 	return std::clamp(Extera::Int(u"maw_anim_intensity"_q), 0, 2);
 }
 
@@ -1164,21 +1169,44 @@ void BuildSettingsContent(
 			}, btn->lifetime());
 		};
 
-		// 4-way Style Mode Switcher
+		// 4-way Style Mode Switcher (with spring sliding active indicator)
 		Ui::AddSubsectionTitle(content, tr::lng_maw_style_mode());
 		const auto styleStrip = content->add(
 			object_ptr<Ui::RpWidget>(content),
 			st::boxRowPadding);
 		styleStrip->resize(styleStrip->width(), 44);
 		styleStrip->setCursor(style::cur_pointer);
-		styleStrip->paintRequest() | rpl::on_next([=](QRect) {
-			QPainter p(styleStrip);
-			auto hq = PainterHighQualityEnabler(p);
-			const auto mode = Enabled()
+		struct StyleStripState {
+			Ui::Animations::Simple slideAnim;
+			float64 currentPos = 0.;
+			int lastMode = -1;
+		};
+		const auto styleState = styleStrip->lifetime().make_state<StyleStripState>();
+		const auto currentStyleMode = [] {
+			return Enabled()
 				? 0
 				: BaseMd3Mode()
 				? 2
 				: (Extera::Md3::Enabled() ? 1 : 3);
+		};
+		styleState->lastMode = currentStyleMode();
+		styleState->currentPos = float64(styleState->lastMode);
+		styleStrip->paintRequest() | rpl::on_next([=](QRect) {
+			QPainter p(styleStrip);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto mode = currentStyleMode();
+			if (styleState->lastMode != mode) {
+				const auto from = styleState->slideAnim.value(styleState->currentPos);
+				styleState->lastMode = mode;
+				styleState->currentPos = float64(mode);
+				styleState->slideAnim.start(
+					[=] { styleStrip->update(); },
+					from,
+					float64(mode),
+					Maw::Motion::Duration(320),
+					Maw::Motion::SpatialDefault());
+			}
+			const auto animPos = styleState->slideAnim.value(styleState->currentPos);
 			const auto accent = AccentColor();
 			const auto cellW = qreal(styleStrip->width()) / 4.;
 			const auto labels = std::array<QString, 4>{
@@ -1187,13 +1215,25 @@ void BuildSettingsContent(
 				u"baseMD3"_q,
 				u"Telegram"_q,
 			};
+			// Draw subtle base cells first
 			for (auto i = 0; i < 4; ++i) {
 				const auto cell = QRectF(i * cellW + 2.5, 2., cellW - 5., styleStrip->height() - 4.);
-				const auto sel = (i == mode);
-				PaintGlassPill(p, cell, 12., accent, sel ? 1. : 0.35, sel, true);
-				p.setPen(sel ? st::windowFg->c : st::windowSubTextFg->c);
+				PaintGlassPill(p, cell, 12., accent, 0.30, false, true);
+			}
+			// Draw spring-sliding active pill
+			const auto activeRect = QRectF(
+				animPos * cellW + 2.5,
+				2.,
+				cellW - 5.,
+				styleStrip->height() - 4.);
+			PaintGlassPill(p, activeRect, 12., accent, 1., true, true);
+			// Draw labels
+			for (auto i = 0; i < 4; ++i) {
+				const auto cell = QRectF(i * cellW + 2.5, 2., cellW - 5., styleStrip->height() - 4.);
+				const auto dist = std::clamp(1. - std::abs(animPos - float64(i)), 0., 1.);
+				p.setPen(Maw::Motion::LerpColor(st::windowSubTextFg->c, st::windowFg->c, dist));
 				QFont f = p.font();
-				f.setBold(sel);
+				f.setBold(dist > 0.5);
 				p.setFont(f);
 				p.drawText(cell, Qt::AlignCenter, labels[i]);
 			}
@@ -1209,7 +1249,7 @@ void BuildSettingsContent(
 				Extera::Config::Instance().setBool(u"md3_rounded_selection"_q, md3On);
 				Extera::Config::Instance().setBool(u"md3_floating_field"_q, md3On);
 				Extera::Config::Instance().setBool(u"md3_expressive"_q, md3On);
-				anim::SetExpressive(md3On);
+				anim::SetExpressive(md3On && (AnimIntensity() > 0));
 				style::SetMd3Floating(md3On);
 				style::SetMd3Grouped(md3On && Extera::Bool(u"md3_grouped"_q));
 				SyncMd3Palette();
@@ -1322,6 +1362,145 @@ void BuildSettingsContent(
 		addToggle(tr::lng_maw_glass_frameless(), u"maw_frameless"_q);
 		addToggle(tr::lng_maw_glass_unified_bg(), u"maw_glass_unified_bg"_q);
 		addToggle(tr::lng_maw_glass_border(), u"maw_glass_border"_q);
+
+		// Global Animation settings (master toggle, style, speed, FPS, sub-toggles)
+		Ui::AddSubsectionTitle(content, rpl::single(u"Анимации интерфейса"_q));
+		const auto animMasterBtn = content->add(object_ptr<Ui::SettingsButton>(
+			content,
+			rpl::single(u"Включить анимации MawGram"_q),
+			st::settingsButtonNoIcon));
+		animMasterBtn->toggleOn(
+			Extera::Config::Instance().boolChanges(u"maw_anim_enabled"_q));
+		animMasterBtn->toggledChanges() | rpl::on_next([=](bool on) {
+			Extera::Config::Instance().setBool(u"maw_anim_enabled"_q, on);
+			if (on && Extera::Int(u"maw_anim_intensity"_q) <= 0) {
+				Extera::Config::Instance().setInt(u"maw_anim_intensity"_q, 2);
+			}
+			anim::SetExpressive(Extera::Md3::Enabled() && on && (AnimIntensity() > 0));
+			SyncMd3Palette();
+			RepaintAllWindows();
+		}, animMasterBtn->lifetime());
+
+		const auto animStrip = content->add(
+			object_ptr<Ui::RpWidget>(content),
+			st::boxRowPadding);
+		animStrip->resize(animStrip->width(), 42);
+		animStrip->setCursor(style::cur_pointer);
+		struct AnimStripState {
+			Ui::Animations::Simple slideAnim;
+			float64 pos = 2.;
+			int lastIdx = 2;
+		};
+		const auto animState = animStrip->lifetime().make_state<AnimStripState>();
+		animState->lastIdx = AnimIntensity();
+		animState->pos = float64(animState->lastIdx);
+		animStrip->paintRequest() | rpl::on_next([=](QRect) {
+			QPainter p(animStrip);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto idx = AnimIntensity();
+			if (animState->lastIdx != idx) {
+				const auto from = animState->slideAnim.value(animState->pos);
+				animState->lastIdx = idx;
+				animState->pos = float64(idx);
+				animState->slideAnim.start(
+					[=] { animStrip->update(); },
+					from,
+					float64(idx),
+					Maw::Motion::Duration(280),
+					Maw::Motion::SpatialDefault());
+			}
+			const auto animPos = animState->slideAnim.value(animState->pos);
+			const auto accent = AccentColor();
+			const auto cellW = qreal(animStrip->width()) / 3.;
+			const auto labels = std::array<QString, 3>{
+				u"Выкл"_q,
+				u"Плавно"_q,
+				u"Expressive"_q,
+			};
+			for (auto i = 0; i < 3; ++i) {
+				const auto cell = QRectF(i * cellW + 2.5, 2., cellW - 5., animStrip->height() - 4.);
+				PaintGlassPill(p, cell, 12., accent, 0.30, false, true);
+			}
+			const auto activeRect = QRectF(
+				animPos * cellW + 2.5,
+				2.,
+				cellW - 5.,
+				animStrip->height() - 4.);
+			PaintGlassPill(p, activeRect, 12., accent, 1., true, true);
+			for (auto i = 0; i < 3; ++i) {
+				const auto cell = QRectF(i * cellW + 2.5, 2., cellW - 5., animStrip->height() - 4.);
+				const auto dist = std::clamp(1. - std::abs(animPos - float64(i)), 0., 1.);
+				p.setPen(Maw::Motion::LerpColor(st::windowSubTextFg->c, st::windowFg->c, dist));
+				QFont f = p.font();
+				f.setBold(dist > 0.5);
+				p.setFont(f);
+				p.drawText(cell, Qt::AlignCenter, labels[i]);
+			}
+		}, animStrip->lifetime());
+		base::install_event_filter(animStrip, [=](not_null<QEvent*> e) {
+			if (e->type() == QEvent::MouseButtonRelease) {
+				const auto me = static_cast<QMouseEvent*>(e.get());
+				const auto idx = std::clamp(int(me->pos().x() * 3 / std::max(1, animStrip->width())), 0, 2);
+				Extera::Config::Instance().setBool(u"maw_anim_enabled"_q, idx > 0);
+				if (idx > 0) {
+					Extera::Config::Instance().setInt(u"maw_anim_intensity"_q, idx);
+				}
+				anim::SetExpressive(Extera::Md3::Enabled() && (idx > 0));
+				SyncMd3Palette();
+				animStrip->update();
+				RepaintAllWindows();
+				return base::EventFilterResult::Cancel;
+			}
+			return base::EventFilterResult::Continue;
+		});
+		Extera::Config::Instance().boolChanges(u"maw_anim_enabled"_q) | rpl::on_next([=](bool) {
+			animStrip->update();
+		}, animStrip->lifetime());
+
+		const auto addAnimSlider = [&](
+				const QString &label,
+				const QString &key,
+				int minVal,
+				int maxVal,
+				const QString &suffix) {
+			Ui::AddSubsectionTitle(
+				content,
+				Extera::Config::Instance().intChanges(key)
+				| rpl::map([=](int v) {
+					return label + u": "_q + QString::number(std::clamp(v, minVal, maxVal)) + suffix;
+				}));
+			const auto slider = content->add(
+				object_ptr<Ui::MediaSlider>(content, st::defaultContinuousSlider),
+				st::settingsScalePadding);
+			slider->resize(slider->width(), st::defaultContinuousSlider.seekSize.height());
+			const auto current = std::clamp(Extera::Int(key), minVal, maxVal);
+			slider->setValue(
+				float64(current - minVal) / std::max(1, maxVal - minVal));
+			const auto applyVal = [=](float64 progress) {
+				const auto val = minVal + int(std::round(progress * (maxVal - minVal)));
+				Extera::Config::Instance().setInt(key, val);
+				SyncMd3Palette();
+			};
+			slider->setChangeProgressCallback(applyVal);
+			slider->setChangeFinishedCallback(applyVal);
+		};
+		addAnimSlider(u"Скорость анимаций"_q, u"maw_anim_speed"_q, 50, 180, u"%"_q);
+		addAnimSlider(u"Частота кадров анимаций"_q, u"maw_anim_fps"_q, 30, 240, u" FPS"_q);
+
+		const auto addAnimSubToggle = [&](const QString &title, const QString &key) {
+			const auto btn = content->add(object_ptr<Ui::SettingsButton>(
+				content,
+				rpl::single(title),
+				st::settingsButtonNoIcon));
+			btn->toggleOn(Extera::Config::Instance().boolChanges(key));
+			btn->toggledChanges() | rpl::on_next([=](bool v) {
+				Extera::Config::Instance().setBool(key, v);
+				SyncMd3Palette();
+			}, btn->lifetime());
+		};
+		addAnimSubToggle(u"Анимации при наведении"_q, u"maw_anim_hover"_q);
+		addAnimSubToggle(u"Анимация появления сообщений"_q, u"maw_anim_messages"_q);
+		addAnimSubToggle(u"Анимация запуска MawGram"_q, u"maw_anim_splash"_q);
 
 		Ui::AddDividerText(content, tr::lng_maw_glass_about());
 

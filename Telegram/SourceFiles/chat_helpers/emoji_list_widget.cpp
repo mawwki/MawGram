@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/emoji_list_widget.h"
+#include "extera/maw_motion.h"
+#include <unordered_map>
 #include "extera/maw_glass.h"
 #include "extera/exd_md3.h"
 #include "data/stickers/data_stickers_set.h"
@@ -69,6 +71,32 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace ChatHelpers {
 namespace {
+
+struct EmojiHoverMotion {
+	int section = -1;
+	int index = -1;
+	int prevSection = -1;
+	int prevIndex = -1;
+	Ui::Animations::Simple anim;
+};
+
+[[nodiscard]] std::unordered_map<const EmojiListWidget*, EmojiHoverMotion*> &EmojiHoverMap() {
+	static auto result = std::unordered_map<const EmojiListWidget*, EmojiHoverMotion*>();
+	return result;
+}
+
+[[nodiscard]] EmojiHoverMotion *EnsureEmojiHover(EmojiListWidget *w) {
+	auto &map = EmojiHoverMap();
+	if (const auto it = map.find(w); it != map.end()) {
+		return it->second;
+	}
+	const auto m = w->lifetime().make_state<EmojiHoverMotion>();
+	map.emplace(w, m);
+	w->lifetime().add([raw = w] {
+		EmojiHoverMap().erase(raw);
+	});
+	return m;
+}
 
 constexpr auto kCollapsedRows = 3;
 constexpr auto kAppearDuration = 0.3;
@@ -2684,15 +2712,53 @@ void EmojiListWidget::paint(
 						drawCollapsedBadge(p, w - _areaPosition, info.count);
 						continue;
 					}
+					auto emojiHoverT = selected ? 1. : 0.;
+					if (Maw::Motion::Enabled() && !_grabbingChosen) {
+						const auto hm = EnsureEmojiHover(this);
+						if (selected && (hm->section != info.section || hm->index != index)) {
+							hm->prevSection = hm->section;
+							hm->prevIndex = hm->index;
+							hm->section = info.section;
+							hm->index = index;
+							hm->anim.start(
+								[this] { update(); },
+								0.,
+								1.,
+								Maw::Motion::Duration(165),
+								Maw::Motion::SpatialFast());
+						}
+						if (selected && hm->section == info.section && hm->index == index) {
+							emojiHoverT = hm->anim.value(1.);
+						} else if (!selected && hm->anim.animating() && hm->prevSection == info.section && hm->prevIndex == index) {
+							emojiHoverT = 1. - hm->anim.value(1.);
+						} else {
+							emojiHoverT = 0.;
+						}
+					}
+					const auto emojiHoverClamped = Maw::Motion::Clamp01(emojiHoverT);
 					if (!_grabbingChosen
-						&& (marked || (selected && st().overBg->c.alpha() > 0))) {
+						&& (marked || (emojiHoverClamped > 0.01 && st().overBg->c.alpha() > 0))) {
 						auto tl = w;
 						if (rtl()) {
 							tl.setX(width() - tl.x() - st::emojiPanArea.width());
 						}
+						p.save();
+						if (!marked) {
+							p.setOpacity(p.opacity() * emojiHoverClamped);
+						}
 						(marked ? _markedBg : _overBg).paint(
 							p,
 							QRect(tl, st::emojiPanArea));
+						p.restore();
+					}
+					const auto emojiScale = 1. + 0.16 * emojiHoverT;
+					const auto applyEmojiScale = !_grabbingChosen && (std::abs(emojiScale - 1.) > 0.002);
+					if (applyEmojiScale) {
+						const auto c = QRectF(w, st::emojiPanArea).center();
+						p.save();
+						p.translate(c);
+						p.scale(emojiScale, emojiScale);
+						p.translate(-c);
 					}
 					if (_searchMode && info.section == 0) {
 						drawRecent(p, context, w, _searchResults[index]);
@@ -2710,6 +2776,9 @@ void EmojiListWidget::paint(
 					} else {
 						const auto set = info.section - _staticCount;
 						drawCustom(p, context, w, set, index);
+					}
+					if (applyEmojiScale) {
+						p.restore();
 					}
 					if (marked && _markedCustomPainter && !_grabbingChosen) {
 						_markedCustomPainter(

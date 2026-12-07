@@ -7,6 +7,8 @@
 #include "dialogs/dialogs_row.h"
 #include "extera/extera_config.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_motion.h"
+#include <unordered_map>
 #include "history/history.h"
 #include "history/view/history_view_chat_section.h"
 #include "main/main_session.h"
@@ -42,6 +44,29 @@ namespace {
 constexpr auto kKeyEnabled = "maw_quick_bar_enabled";
 constexpr auto kKeyShowNames = "maw_quick_bar_show_names";
 constexpr auto kKeyPeers = "maw_quick_bar_peers";
+
+struct QuickBarHoverState {
+	std::vector<Ui::Animations::Simple> anims;
+	std::vector<bool> lastHover;
+};
+
+[[nodiscard]] std::unordered_map<const Widget*, QuickBarHoverState*> &QuickBarHoverMap() {
+	static auto result = std::unordered_map<const Widget*, QuickBarHoverState*>();
+	return result;
+}
+
+[[nodiscard]] QuickBarHoverState *EnsureQuickBarHover(Widget *w) {
+	auto &map = QuickBarHoverMap();
+	if (const auto it = map.find(w); it != map.end()) {
+		return it->second;
+	}
+	const auto s = w->lifetime().make_state<QuickBarHoverState>();
+	map.emplace(w, s);
+	w->lifetime().add([raw = w] {
+		QuickBarHoverMap().erase(raw);
+	});
+	return s;
+}
 
 void SavePeerIds(const std::vector<PeerId> &ids) {
 	QStringList parts;
@@ -350,6 +375,11 @@ void Widget::paintEvent(QPaintEvent *e) {
 		const auto fm = QFontMetrics(st::semiboldFont);
 		auto &owner = _controller->session().data();
 
+		const auto hoverState = EnsureQuickBarHover(this);
+		if (hoverState->anims.size() != _entries.size()) {
+			hoverState->anims.resize(_entries.size());
+			hoverState->lastHover.assign(_entries.size(), false);
+		}
 		const auto drawEntry = [&](int i, bool isDragged) {
 			auto &entry = _entries[i];
 			if (!entry.peer) {
@@ -365,17 +395,41 @@ void Widget::paintEvent(QPaintEvent *e) {
 
 			const auto active = (entry.peerId == _activePeerId);
 			const auto hovered = (i == _hovered) || isDragged;
+			if (i < int(hoverState->lastHover.size()) && hoverState->lastHover[i] != hovered) {
+				const auto from = hoverState->anims[i].value(hoverState->lastHover[i] ? 1. : 0.);
+				hoverState->lastHover[i] = hovered;
+				hoverState->anims[i].start(
+					[this] { update(); },
+					from,
+					hovered ? 1. : 0.,
+					Maw::Motion::Duration(190),
+					Maw::Motion::EffectsIn());
+			}
+			const auto hoverT = (i < int(hoverState->anims.size()))
+				? Maw::Motion::Clamp01(hoverState->anims[i].value(hovered ? 1. : 0.))
+				: (hovered ? 1. : 0.);
+			const auto liftY = hoverT * style::ConvertScaleExact(-1.8);
+			const auto pillScale = 1. + 0.035 * hoverT;
+			p.save();
+			if (hoverT > 0.01) {
+				const auto c = QRectF(r).center();
+				p.translate(c.x(), c.y() + liftY);
+				p.scale(pillScale, pillScale);
+				p.translate(-c);
+			}
 
 			// Pill background.
 			const auto radius = r.height() / 2.;
 			if (active || isDragged) {
 				auto bg = accent;
-				bg.setAlphaF(isDragged ? (dark ? 0.36 : 0.28) : (dark ? 0.28 : 0.20));
+				bg.setAlphaF(isDragged ? (dark ? 0.36 : 0.28) : (dark ? (0.28 + 0.08 * hoverT) : (0.20 + 0.06 * hoverT)));
 				p.setPen(Qt::NoPen);
 				p.setBrush(bg);
 				p.drawRoundedRect(QRectF(r), radius, radius);
-			} else if (hovered) {
-				auto bg = dark ? QColor(255, 255, 255, 22) : QColor(0, 0, 0, 14);
+			} else if (hoverT > 0.01) {
+				auto bg = dark
+					? QColor(255, 255, 255, int(std::round(26 * hoverT)))
+					: QColor(0, 0, 0, int(std::round(16 * hoverT)));
 				p.setPen(Qt::NoPen);
 				p.setBrush(bg);
 				p.drawRoundedRect(QRectF(r), radius, radius);
@@ -423,13 +477,16 @@ void Widget::paintEvent(QPaintEvent *e) {
 						Qt::ElideRight,
 						textW);
 					p.setFont(st::semiboldFont);
-					p.setPen((active || isDragged) ? accent : st::windowFg->c);
+					p.setPen((active || isDragged)
+						? accent
+						: Maw::Motion::LerpColor(st::windowFg->c, accent, hoverT * 0.35));
 					p.drawText(
 						QRect(textLeft, r.top(), textW, r.height()),
 						Qt::AlignVCenter | Qt::AlignLeft,
 						name);
 				}
 			}
+			p.restore();
 		};
 
 		for (auto i = 0; i < int(_entries.size()); ++i) {

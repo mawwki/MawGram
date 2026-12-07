@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/peer_list_box.h"
+#include "extera/maw_glass.h"
+#include "window/themes/window_theme.h"
 #include "ui/widgets/buttons.h"
 
 #include "boxes/peer_list_section_headers.h"
@@ -1709,7 +1711,22 @@ void PeerListContent::paintEvent(QPaintEvent *e) {
 	const auto count = shownRowsCount();
 	const auto exdGrouped = style::Md3Grouped()
 		&& property("exdGroupedList").toBool();
-	if (_mode != Mode::Custom && !exdGrouped && !property("mawTransparentBg").toBool()) {
+	if (property("mawTransparentBg").toBool()) {
+		if (Maw::Glass::Enabled()) {
+			if (!Maw::Glass::UnifiedBackground()) {
+				p.fillRect(clip, _st.item.button.textBg);
+			}
+			p.save();
+			p.setClipRect(clip);
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(clip), 0., -1., QColor(), false);
+			p.restore();
+		} else if (Maw::Glass::Md3ExpressiveMode()) {
+			const auto pal = style::CurrentMd3Palette(Window::Theme::IsNightMode());
+			p.fillRect(clip, pal.surface);
+		} else {
+			p.fillRect(clip, _st.item.button.textBg);
+		}
+	} else if (_mode != Mode::Custom && !exdGrouped) {
 		auto fill = QRegion(clip);
 		if (count > 0 && !sectionsShown()) {
 			const auto [from, to] = Ui::RowsInRange(
@@ -2159,6 +2176,7 @@ crl::time PeerListContent::paintRow(
 		&& width() > 0
 		&& row->opacity() == 1.
 		&& st.button.textBg->c.alpha() == 255
+		&& !property("mawTransparentBg").toBool()
 		&& !(style::Md3Grouped()
 			&& property("exdGroupedList").toBool())) {
 		const auto ratio = style::DevicePixelRatio();
@@ -2675,9 +2693,12 @@ void PeerListContent::dragLeft() {
 void PeerListContent::visibleTopBottomUpdated(
 		int visibleTop,
 		int visibleBottom) {
-	if ((_visibleTop != visibleTop || _visibleBottom != visibleBottom)
-		&& _mode != Mode::Custom) {
+	const auto scrollChanged = (_visibleTop != visibleTop || _visibleBottom != visibleBottom);
+	if (scrollChanged && _mode != Mode::Custom && !property("mawTransparentBg").toBool()) {
 		_rowsScrollCache.markScrolling();
+	}
+	if (scrollChanged && property("mawTransparentBg").toBool() && Maw::Glass::Enabled()) {
+		update();
 	}
 	_visibleTop = visibleTop;
 	_visibleBottom = visibleBottom;

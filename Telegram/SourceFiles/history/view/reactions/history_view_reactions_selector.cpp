@@ -704,7 +704,9 @@ Selector::ExpandingRects Selector::updateExpandingRects(float64 progress) {
 		? (radiusStart + progress * (radiusEnd - radiusStart))
 		: radiusStart;
 	const auto margins = marginsForShadow();
-	const auto expanding = anim::easeOutCirc(1., progress);
+	const auto expanding = anim::Expressive()
+		? anim::ExdEmphasized(progress)
+		: anim::easeOutCirc(1., progress);
 	const auto expandUp = anim::interpolate(0, _topAddOnExpand, expanding);
 	const auto expandDown = anim::interpolate(
 		0,

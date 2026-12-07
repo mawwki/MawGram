@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_menu.h"
 #include "history/view/history_view_list_widget.h"
 #include "extera/exd_flood.h"
+#include "extera/maw_motion.h"
+#include <unordered_map>
 
 #include "history/view/history_view_about_view.h"
 #include "base/unixtime.h"
@@ -125,6 +127,51 @@ constexpr auto kScrollDateHideOnDayCrossingTimeout = crl::time(3000);
 constexpr auto kSendingLandingArmTimeout = crl::time(1000);
 constexpr auto kSendingLandingSettleTimeout = crl::time(600);
 constexpr auto kSendingLandingCheckDelay = crl::time(100);
+constexpr auto kMessageEntranceDuration = crl::time(380);
+constexpr auto kMessageEntranceStagger = crl::time(35);
+constexpr auto kChatEnterDuration = crl::time(260);
+
+struct MessageEntranceTracker {
+	base::flat_map<FullMsgId, crl::time> started;
+	Ui::Animations::Basic tick;
+	Ui::Animations::Simple chatEnter;
+};
+
+[[nodiscard]] std::unordered_map<const ListWidget*, MessageEntranceTracker*> &EntranceTrackers() {
+	static auto result = std::unordered_map<const ListWidget*, MessageEntranceTracker*>();
+	return result;
+}
+
+[[nodiscard]] MessageEntranceTracker *FindEntranceTracker(const ListWidget *w) {
+	const auto &map = EntranceTrackers();
+	const auto it = map.find(w);
+	return (it != map.end()) ? it->second : nullptr;
+}
+
+[[nodiscard]] MessageEntranceTracker *EnsureEntranceTracker(ListWidget *w) {
+	auto &map = EntranceTrackers();
+	if (const auto it = map.find(w); it != map.end()) {
+		return it->second;
+	}
+	const auto tracker = w->lifetime().make_state<MessageEntranceTracker>();
+	tracker->tick.init([raw = w, tracker](crl::time now) {
+		const auto dur = Maw::Motion::Duration(kMessageEntranceDuration);
+		for (auto it = tracker->started.begin(); it != tracker->started.end();) {
+			if (now - it->second >= dur) {
+				it = tracker->started.erase(it);
+			} else {
+				++it;
+			}
+		}
+		raw->update();
+		return !tracker->started.empty();
+	});
+	map.emplace(w, tracker);
+	w->lifetime().add([raw = w] {
+		EntranceTrackers().erase(raw);
+	});
+	return tracker;
+}
 
 [[nodiscard]] std::unique_ptr<TranslateTracker> MaybeTranslateTracker(
 		History *history) {
@@ -938,6 +985,31 @@ void ListWidget::refreshRows(const Data::MessagesSlice &old) {
 		int(end(_slice.ids) - addedToEndFrom),
 		1
 	) - 1;
+	if (old.ids.empty()
+		&& !_slice.ids.empty()
+		&& Maw::Motion::Enabled()
+		&& (_context == Context::History || _context == Context::Replies)) {
+		const auto tracker = EnsureEntranceTracker(this);
+		tracker->chatEnter.start(
+			[this] { update(); },
+			0.,
+			1.,
+			Maw::Motion::Duration(kChatEnterDuration),
+			Maw::Motion::EffectsIn());
+	} else if (addedToEndCount > 0
+		&& addedToEndCount <= 6
+		&& Maw::Motion::Enabled()
+		&& (_context == Context::History || _context == Context::Replies)) {
+		const auto tracker = EnsureEntranceTracker(this);
+		const auto now = crl::now();
+		auto idx = 0;
+		for (auto it = addedToEndFrom + 1; it != end(_slice.ids); ++it, ++idx) {
+			tracker->started[*it] = now + idx * kMessageEntranceStagger;
+		}
+		if (!tracker->tick.animating()) {
+			tracker->tick.start();
+		}
+	}
 
 	auto shiftAnchor = (HistoryItem*)nullptr;
 	auto shiftAnchorBottom = 0;
@@ -3468,6 +3540,12 @@ void ListWidget::paintEvent(QPaintEvent *e) {
 
 	Painter p(this);
 
+	const auto chatTracker = FindEntranceTracker(this);
+	if (chatTracker && chatTracker->chatEnter.animating()) {
+		const auto t = Maw::Motion::Clamp01(chatTracker->chatEnter.value(1.));
+		p.translate(0., (1. - t) * style::ConvertScale(16));
+	}
+
 	_pathGradient->startFrame(
 		0,
 		width(),
@@ -3561,7 +3639,39 @@ void ListWidget::paintEvent(QPaintEvent *e) {
 			context.fullMessageSelected = selection.fullMessageSelected;
 			context.messageSelection = selection.messageSelection;
 			context.highlight = _highlighter.state(item);
-			view->draw(p, context);
+			const auto entranceTracker = FindEntranceTracker(this);
+			auto drewWithEntrance = false;
+			if (entranceTracker && !entranceTracker->started.empty()) {
+				const auto it = entranceTracker->started.find(item->fullId());
+				if (it != entranceTracker->started.end()) {
+					const auto dur = float64(std::max<crl::time>(
+						1,
+						Maw::Motion::Duration(kMessageEntranceDuration)));
+					const auto elapsed = crl::now() - it->second;
+					const auto dt = std::clamp(elapsed / dur, 0., 1.);
+					if (dt < 1.) {
+						const auto alphaT = Maw::Motion::EmphasizedDecelerate(dt);
+						const auto springT = Maw::Motion::IsExpressive()
+							? Maw::Motion::SpringBouncy(dt)
+							: alphaT;
+						const auto yOff = (1. - springT) * style::ConvertScale(26);
+						const auto scale = 0.88 + 0.12 * springT;
+						const auto pivotX = context.outbg ? float64(width()) : 0.;
+						const auto pivotY = float64(height) * 0.5;
+						p.save();
+						p.setOpacity(p.opacity() * Maw::Motion::Clamp01(alphaT * 1.25));
+						p.translate(pivotX, pivotY + yOff);
+						p.scale(scale, scale);
+						p.translate(-pivotX, -pivotY);
+						view->draw(p, context);
+						p.restore();
+						drewWithEntrance = true;
+					}
+				}
+			}
+			if (!drewWithEntrance) {
+				view->draw(p, context);
+			}
 		}
 		if (_translateTracker) {
 			_translateTracker->add(view);

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/statistics/info_statistics_list_controllers.h"
+#include "extera/maw_glass.h"
 
 #include "api/api_credits.h"
 #include "api/api_statistics.h"
@@ -1570,8 +1571,12 @@ void AddCreditsHistoryList(
 		state->controller.setDelegate(&(*state->subscriptionDelegate));
 	} else {
 		state->creditsDelegate.emplace(show);
-		state->creditsDelegate->setContent(container->add(
-			object_ptr<PeerListContent>(container, &state->controller)));
+		const auto listContent = container->add(
+			object_ptr<PeerListContent>(container, &state->controller));
+		if (Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode()) {
+			listContent->setProperty("mawTransparentBg", true);
+		}
+		state->creditsDelegate->setContent(listContent);
 		state->controller.setDelegate(&(*state->creditsDelegate));
 	}
 

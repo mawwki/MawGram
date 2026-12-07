@@ -6,6 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/chat/message_bar.h"
+#include "extera/maw_motion.h"
+#include <QtGui/QCursor>
+#include <unordered_map>
 
 #include "ui/dynamic_image.h"
 #include "ui/image/image_prepare.h"
@@ -19,6 +22,47 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Ui {
 namespace {
+
+struct BarHoverMotion {
+	Ui::Animations::Simple anim;
+	bool lastOver = false;
+};
+
+[[nodiscard]] std::unordered_map<const RpWidget*, BarHoverMotion*> &BarHoverMap() {
+	static auto result = std::unordered_map<const RpWidget*, BarHoverMotion*>();
+	return result;
+}
+
+[[nodiscard]] float64 BarHoverProgress(RpWidget *w) {
+	if (!Maw::Motion::Enabled()) {
+		return 0.;
+	}
+	const auto over = w->rect().contains(w->mapFromGlobal(QCursor::pos()));
+	auto &map = BarHoverMap();
+	auto it = map.find(w);
+	BarHoverMotion *state = nullptr;
+	if (it == map.end()) {
+		state = w->lifetime().make_state<BarHoverMotion>();
+		state->lastOver = over;
+		map.emplace(w, state);
+		w->lifetime().add([raw = w] {
+			BarHoverMap().erase(raw);
+		});
+		return over ? 1. : 0.;
+	}
+	state = it->second;
+	if (state->lastOver != over) {
+		const auto from = state->anim.value(state->lastOver ? 1. : 0.);
+		state->lastOver = over;
+		state->anim.start(
+			[raw = w] { raw->update(); },
+			from,
+			over ? 1. : 0.,
+			Maw::Motion::Duration(180),
+			Maw::Motion::EffectsIn());
+	}
+	return Maw::Motion::Clamp01(state->anim.value(over ? 1. : 0.));
+}
 
 [[nodiscard]] int SameFirstPartLength(const QString &a, const QString &b) {
 	const auto &[i, j] = ranges::mismatch(a, b);
@@ -173,19 +217,23 @@ void MessageBar::tweenTo(MessageBarContent &&content) {
 		_animation = std::make_unique<Animation>(std::move(animation));
 	}
 
+	const auto curve = anim::Expressive() ? anim::exdEmphasized : anim::easeOutCubic;
+	const auto dur = anim::Expressive() ? std::max(_st.duration, 240) : _st.duration;
 	if (hasImageChanged) {
 		_animation->imageShown.start(
 			[=] { _widget.update(); },
 			_image.isNull() ? 1. : 0.,
 			_image.isNull() ? 0. : 1.,
-			_st.duration);
+			dur,
+			curve);
 	}
 	if (bodyChanged) {
 		_animation->bodyMoved.start(
 			[=] { _widget.update(); },
 			0.,
 			1.,
-			_st.duration);
+			dur,
+			curve);
 	}
 	if (barCountChanged) {
 		_animation->barScroll.stop();
@@ -197,12 +245,14 @@ void MessageBar::tweenTo(MessageBarContent &&content) {
 			[=] { _widget.update(); },
 			wasState.scroll,
 			nowState.scroll,
-			_st.duration);
+			dur,
+			curve);
 		_animation->barTop.start(
 			[] {},
 			wasState.offset,
 			nowState.offset,
-			_st.duration);
+			dur,
+			anim::Expressive() ? anim::exdSpring : curve);
 	}
 }
 
@@ -342,6 +392,12 @@ void MessageBar::finishAnimating() {
 }
 
 void MessageBar::paint(Painter &p) {
+	const auto barHoverT = BarHoverProgress(&_widget);
+	if (barHoverT > 0.01) {
+		auto bg = st::windowFg->c;
+		bg.setAlphaF(0.055 * barHoverT);
+		p.fillRect(_widget.rect(), bg);
+	}
 	const auto progress = _animation ? _animation->bodyMoved.value(1.) : 1.;
 	const auto imageFinal = _image.isNull() ? 0. : 1.;
 	const auto imageShown = _animation

@@ -257,7 +257,7 @@ void Button::applyState(State state, Fn<void(QRect)> update) {
 				(state == State::Inside
 					? kExpandDuration
 					: kCollapseDuration),
-				anim::easeOutCirc);
+				anim::Expressive() ? anim::exdEmphasized : anim::easeOutCirc);
 		}
 		_finalHeight = finalHeight;
 	}
@@ -274,14 +274,14 @@ void Button::applyState(State state, Fn<void(QRect)> update) {
 		OpacityForScale(ScaleForState(_state)),
 		OpacityForScale(ScaleForState(state)),
 		duration,
-		anim::sineInOut);
+		anim::Expressive() ? anim::exdEmphasized : anim::sineInOut);
 	if (state != State::Hidden && _finalScale != finalScale) {
 		_scaleAnimation.start(
 			[=] { _update(_geometry); },
 			_finalScale,
 			finalScale,
-			duration,
-			anim::sineInOut);
+			anim::Expressive() ? std::max(duration, crl::time(220)) : duration,
+			anim::Expressive() ? anim::exdSpring : anim::sineInOut);
 		_finalScale = finalScale;
 	}
 	_state = state;

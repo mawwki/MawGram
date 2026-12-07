@@ -7,7 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/controls/send_button.h"
 
+#include "extera/maw_motion.h"
 #include "lang/lang_tag.h"
+#include <unordered_map>
 #include "lottie/lottie_icon.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/text/text_utilities.h"
@@ -26,6 +28,31 @@ constexpr auto kWideScale = 5;
 constexpr auto kVoiceToRoundIndex = 0;
 constexpr auto kRoundToVoiceIndex = 1;
 constexpr auto kForbiddenOpacity = 0.5;
+
+struct FabMotionState {
+	Ui::Animations::Simple hover;
+	Ui::Animations::Simple press;
+	bool wasOver = false;
+	bool wasDown = false;
+};
+
+[[nodiscard]] std::unordered_map<const SendButton*, FabMotionState*> &FabMotionMap() {
+	static auto result = std::unordered_map<const SendButton*, FabMotionState*>();
+	return result;
+}
+
+[[nodiscard]] FabMotionState *EnsureFabMotion(SendButton *btn) {
+	auto &map = FabMotionMap();
+	if (const auto it = map.find(btn); it != map.end()) {
+		return it->second;
+	}
+	const auto state = btn->lifetime().make_state<FabMotionState>();
+	map.emplace(btn, state);
+	btn->lifetime().add([raw = btn] {
+		FabMotionMap().erase(raw);
+	});
+	return state;
+}
 
 } // namespace
 
@@ -141,7 +168,8 @@ void SendButton::setState(State state) {
 			[=] { updateSize(); update(); },
 			0.,
 			1.,
-			st::universalDuration);
+			Maw::Motion::Duration(st::universalDuration),
+			Maw::Motion::EffectsIn());
 		setPointerCursor(_state.type != Type::Slowmode);
 		updateSize();
 	}
@@ -307,13 +335,41 @@ void SendButton::paintSend(QPainter &p, bool over) {
 			p.setPen(Qt::NoPen);
 			const auto tonal = (padding == st::historySend.sendIconFillPadding)
 				&& style::Md3Enabled();
+			const auto fabState = EnsureFabMotion(this);
+			const auto isDownNow = isDown() && !isDisabled();
+			const auto isOverNow = over && !isDisabled();
+			if (fabState->wasOver != isOverNow) {
+				const auto from = fabState->hover.value(fabState->wasOver ? 1. : 0.);
+				fabState->wasOver = isOverNow;
+				fabState->hover.start(
+					[this] { update(); },
+					from,
+					isOverNow ? 1. : 0.,
+					Maw::Motion::Duration(260),
+					Maw::Motion::SpatialDefault());
+			}
+			if (fabState->wasDown != isDownNow) {
+				const auto from = fabState->press.value(fabState->wasDown ? 1. : 0.);
+				fabState->wasDown = isDownNow;
+				fabState->press.start(
+					[this] { update(); },
+					from,
+					isDownNow ? 1. : 0.,
+					isDownNow ? Maw::Motion::Duration(90) : Maw::Motion::Duration(280),
+					isDownNow ? anim::easeOutCubic : Maw::Motion::SpatialBouncy());
+			}
+			const auto rawHover = fabState->hover.value(isOverNow ? 1. : 0.);
+			const auto hoverClamped = Maw::Motion::Clamp01(rawHover);
+			const auto pressVal = std::clamp(fabState->press.value(isDownNow ? 1. : 0.), -0.08, 1.08);
+			const auto fabScale = 1. + 0.04 * hoverClamped - 0.075 * pressVal;
+
 			const auto expressiveFab = tonal && style::Md3ExpressiveSurface();
 			if (_state.fillBgOverride.isValid()) {
 				p.setBrush(_state.fillBgOverride);
 			} else if (expressiveFab) {
 				const auto dark = (st::windowBg->c.lightness() < 128);
 				const auto pal = style::CurrentMd3Palette(dark);
-				p.setBrush(over ? pal.primary : pal.primaryContainer);
+				p.setBrush(Maw::Motion::LerpColor(pal.primaryContainer, pal.primary, hoverClamped));
 			} else if (tonal) {
 				const auto base = st::historyComposeAreaBg->c;
 				const auto accent = st::windowBgActive->c;
@@ -327,14 +383,26 @@ void SendButton::paintSend(QPainter &p, bool over) {
 			} else {
 				p.setBrush(st::windowBgActive);
 			}
+			p.save();
+			if (std::abs(fabScale - 1.) > 0.002) {
+				const auto c = QRectF(ellipse).center();
+				p.translate(c);
+				p.scale(fabScale, fabScale);
+				p.translate(-c);
+			}
 			if (expressiveFab) {
-				// Material 3 Expressive FAB: squircle at rest, morphs to circle on hover/press.
+				// Material 3 Expressive FAB: spring-morphs squircle <-> circle on hover/press.
 				const auto r = QRectF(ellipse);
-				const auto rad = over ? (r.height() * 0.5) : (r.height() * 0.34);
+				const auto morphT = std::clamp(rawHover, 0., 1.04);
+				const auto rad = std::clamp(
+					r.height() * (0.34 + 0.16 * morphT),
+					r.height() * 0.28,
+					r.height() * 0.5);
 				p.drawRoundedRect(r, rad, rad);
 			} else {
 				p.drawEllipse(ellipse);
 			}
+			p.restore();
 		}
 		if (!isDisabled()) {
 			auto color = _st.sendIconFg->c;

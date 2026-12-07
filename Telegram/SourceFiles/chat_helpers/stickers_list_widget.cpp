@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/stickers_list_widget.h"
+#include "extera/maw_motion.h"
+#include <unordered_map>
 #include "extera/maw_glass.h"
 #include "extera/exd_md3.h"
 
@@ -76,6 +78,32 @@ namespace ChatHelpers {
 }
 
 namespace {
+
+struct StickerHoverMotion {
+	int section = -1;
+	int index = -1;
+	int prevSection = -1;
+	int prevIndex = -1;
+	Ui::Animations::Simple anim;
+};
+
+[[nodiscard]] std::unordered_map<const StickersListWidget*, StickerHoverMotion*> &StickerHoverMap() {
+	static auto result = std::unordered_map<const StickersListWidget*, StickerHoverMotion*>();
+	return result;
+}
+
+[[nodiscard]] StickerHoverMotion *EnsureStickerHover(StickersListWidget *w) {
+	auto &map = StickerHoverMap();
+	if (const auto it = map.find(w); it != map.end()) {
+		return it->second;
+	}
+	const auto m = w->lifetime().make_state<StickerHoverMotion>();
+	map.emplace(w, m);
+	w->lifetime().add([raw = w] {
+		StickerHoverMap().erase(raw);
+	});
+	return m;
+}
 
 constexpr auto kSearchRequestDelay = 400;
 constexpr auto kRecentDisplayLimit = 20;
@@ -2323,12 +2351,48 @@ void StickersListWidget::paintSticker(
 	const auto pos = QPoint(
 		stickersLeft() + col * _singleSize.width(),
 		y + row * _singleSize.height());
-	if (selected) {
+	auto stickerHoverT = selected ? 1. : 0.;
+	if (Maw::Motion::Enabled()) {
+		const auto hm = EnsureStickerHover(this);
+		if (selected && (hm->section != section || hm->index != index)) {
+			hm->prevSection = hm->section;
+			hm->prevIndex = hm->index;
+			hm->section = section;
+			hm->index = index;
+			hm->anim.start(
+				[this] { update(); },
+				0.,
+				1.,
+				Maw::Motion::Duration(180),
+				Maw::Motion::SpatialFast());
+		}
+		if (selected && hm->section == section && hm->index == index) {
+			stickerHoverT = hm->anim.value(1.);
+		} else if (!selected && hm->anim.animating() && hm->prevSection == section && hm->prevIndex == index) {
+			stickerHoverT = 1. - hm->anim.value(1.);
+		} else {
+			stickerHoverT = 0.;
+		}
+	}
+	const auto stickerHoverClamped = Maw::Motion::Clamp01(stickerHoverT);
+	if (stickerHoverClamped > 0.01) {
 		auto tl = pos;
 		if (rtl()) {
 			tl.setX(width() - tl.x() - _singleSize.width());
 		}
+		p.save();
+		p.setOpacity(p.opacity() * stickerHoverClamped);
 		_overBg.paint(p, QRect(tl, _singleSize));
+		p.restore();
+	}
+	const auto stickerScale = 1. + 0.11 * stickerHoverT;
+	const auto stickerCenter = QRectF(pos, _singleSize).center();
+	const auto applyStickerScale = (std::abs(stickerScale - 1.) > 0.002);
+	if (applyStickerScale) {
+		p.save();
+		p.translate(stickerCenter);
+		p.scale(stickerScale, stickerScale);
+		p.translate(-stickerCenter);
 	}
 
 	media->checkStickerSmall();
@@ -2393,6 +2457,9 @@ void StickersListWidget::paintSticker(
 		}
 	}
 
+	if (applyStickerScale) {
+		p.restore();
+	}
 	if (selected && stickerHasDeleteButton(set, index)) {
 		const auto xPos = pos
 			+ QPoint(

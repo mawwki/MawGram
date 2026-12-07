@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/maw_media_filter.h"
 
 #include "extera/extera_config.h"
+#include "extera/maw_motion.h"
 
 #include "apiwrap.h"
 #include "api/api_attached_stickers.h"
@@ -211,6 +212,16 @@ constexpr auto kLeftSiblingTextureIndex = 1;
 constexpr auto kRightSiblingTextureIndex = 2;
 constexpr auto kStoriesControlsOpacity = 1.;
 constexpr auto kStorySavePromoDuration = 3 * crl::time(1000);
+
+struct MediaMotionState {
+	Ui::Animations::Simple openZoom;
+	Ui::Animations::Simple slideSwitch;
+};
+
+[[nodiscard]] MediaMotionState &MediaMotion() {
+	static auto state = MediaMotionState();
+	return state;
+}
 
 class PipDelegate final : public Pip::Delegate {
 public:
@@ -2584,7 +2595,9 @@ bool OverlayWidget::stateAnimationCallback(crl::time now) {
 			_animationOpacities.erase(state);
 			i = _animations.erase(i);
 		} else {
-			_animationOpacities[state].update(dt, anim::linear);
+			_animationOpacities[state].update(
+				dt,
+				anim::Expressive() ? anim::exdEmphasized : anim::easeOutCubic);
 			++i;
 		}
 	}
@@ -2608,7 +2621,11 @@ bool OverlayWidget::updateControlsAnimation(crl::time now) {
 			: ControlsHidden;
 		updateCursor();
 	} else {
-		_controlsOpacity.update(dt, anim::linear);
+		_controlsOpacity.update(
+			dt,
+			anim::Expressive()
+				? (_controlsState == ControlsShowing ? anim::exdEmphasized : anim::easeOutCubic)
+				: anim::easeOutCubic);
 	}
 	if (_sponsoredButton) {
 		const auto value = _controlsOpacity.current();
@@ -2718,7 +2735,22 @@ OverlayWidget::ContentGeometry OverlayWidget::contentGeometry() const {
 			toRectRotated.width())
 		: toRectRotated;
 	if (!_geometryAnimation.animating()) {
-		return { toRect, toRotation, controlsOpacity };
+		auto rect = toRect;
+		auto &motion = MediaMotion();
+		if (motion.openZoom.animating()) {
+			const auto t = motion.openZoom.value(1.);
+			const auto scale = 0.86 + 0.14 * t;
+			const auto c = rect.center();
+			const auto lift = (1. - Maw::Motion::Clamp01(t)) * style::ConvertScale(18);
+			const auto nw = rect.width() * scale;
+			const auto nh = rect.height() * scale;
+			rect = QRectF(c.x() - nw * 0.5, c.y() - nh * 0.5 + lift, nw, nh);
+		}
+		if (motion.slideSwitch.animating()) {
+			const auto dx = motion.slideSwitch.value(0.) * style::ConvertScale(64);
+			rect.translate(dx, 0.);
+		}
+		return { rect, toRotation, controlsOpacity };
 	}
 	const auto fromRect = _oldGeometry.rect;
 	const auto fromRotation = _oldGeometry.rotation;
@@ -5059,6 +5091,17 @@ void OverlayWidget::showAndActivate() {
 		_window->showMaximized();
 	}
 	_helper->afterShow(_fullscreen);
+	_window->setWindowOpacity(1.);
+	if (Maw::Motion::Enabled()) {
+		auto &motion = MediaMotion();
+		motion.openZoom.stop();
+		motion.openZoom.start(
+			[this] { _widget->update(); },
+			0.,
+			1.,
+			Maw::Motion::Duration(290),
+			Maw::Motion::SpatialDefault());
+	}
 	_widget->update();
 	activate();
 }
@@ -8043,7 +8086,18 @@ bool OverlayWidget::moveToNext(int delta) {
 		return false;
 	}
 	auto newIndex = *_index + delta;
-	return moveToEntity(entityByIndex(newIndex), delta);
+	const auto moved = moveToEntity(entityByIndex(newIndex), delta);
+	if (moved && Maw::Motion::Enabled() && delta != 0) {
+		auto &motion = MediaMotion();
+		motion.slideSwitch.stop();
+		motion.slideSwitch.start(
+			[this] { _widget->update(); },
+			(delta > 0) ? 1. : -1.,
+			0.,
+			Maw::Motion::Duration(240),
+			Maw::Motion::EffectsIn());
+	}
+	return moved;
 }
 
 bool OverlayWidget::moveToEntity(const Entity &entity, int preloadDelta) {

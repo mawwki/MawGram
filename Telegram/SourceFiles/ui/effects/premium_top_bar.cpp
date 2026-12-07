@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/effects/premium_top_bar.h"
+#include "extera/maw_glass.h"
 
 #include "lottie/lottie_icon.h"
 #include "ui/color_contrast.h"
@@ -80,6 +81,9 @@ void TopBarAbstract::paintEdges(QPainter &p, const QBrush &brush) const {
 }
 
 void TopBarAbstract::paintEdges(QPainter &p) const {
+	if (Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode()) {
+		return;
+	}
 	paintEdges(p, st().bg);
 	if (isDark() && st().additionalShadowForDarkThemes) {
 		paintEdges(p, st::shadowFg);

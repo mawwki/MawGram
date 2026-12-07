@@ -112,32 +112,25 @@ void SlideAnimation::paintContents(QPainter &p) const {
 			_cacheOver,
 			QRect(QPoint(), _cacheOver.size()));
 	} else if (anim::Expressive()) {
-		const auto shift = st::exdSlideAxisShift;
-		const auto t = slideLeft ? (1. - progress) : progress;
+		const auto shift = std::min(st::exdSlideAxisShift, style::ConvertScale(16));
+		const auto t = std::clamp(slideLeft ? (1. - progress) : progress, 0., 1.);
 		const auto &oldCache = slideLeft ? _cacheOver : _cacheUnder;
 		const auto &newCache = slideLeft ? _cacheUnder : _cacheOver;
 		const auto sign = slideLeft ? -1 : 1;
 		const auto size = newCache.size() / retina;
-		p.fillRect(
-			QRect(0, _topSkip, size.width(), size.height() - _topSkip),
-			_topSkip ? st::boxBg : st::windowBg);
-		const auto out = std::clamp(t / 0.35, 0., 1.);
-		const auto in = std::clamp((t - 0.2) / 0.8, 0., 1.);
-		if (out < 1.) {
-			p.setOpacity(1. - out);
+		const auto inAlpha = std::clamp(t * 1.25, 0., 1.);
+		const auto dx = anim::interpolate(shift * sign, 0, t);
+		if (inAlpha < 0.99 || dx != 0) {
+			p.setOpacity(1.);
 			p.drawPixmap(
-				QRect(
-					QPoint(anim::interpolate(0, -shift * sign, t), 0),
-					oldCache.size() / retina),
+				QRect(QPoint(0, 0), oldCache.size() / retina),
 				oldCache,
 				QRect(QPoint(), oldCache.size()));
 		}
-		if (in > 0.) {
-			p.setOpacity(in);
+		if (inAlpha > 0.) {
+			p.setOpacity(inAlpha);
 			p.drawPixmap(
-				QRect(
-					QPoint(anim::interpolate(shift * sign, 0, t), 0),
-					size),
+				QRect(QPoint(dx, 0), size),
 				newCache,
 				QRect(QPoint(), newCache.size()));
 		}
@@ -243,7 +236,7 @@ void SlideAnimation::start() {
 	const auto duration = fromBottom
 		? (st::slideDuration * 2)
 		: expressive
-		? ((_duration ? _duration : st::slideDuration) * 3 / 2)
+		? std::min(crl::time(200), _duration ? _duration : st::slideDuration)
 		: (_duration ? _duration : st::slideDuration);
 	_animation.start(
 		[this] { animationCallback(); },

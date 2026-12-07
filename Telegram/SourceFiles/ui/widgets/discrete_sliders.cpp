@@ -6,6 +6,9 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/widgets/discrete_sliders.h"
+#include "extera/maw_motion.h"
+#include <QtGui/QCursor>
+#include <unordered_map>
 #include "ui/style/style_core.h"
 #include "ui/painter.h"
 
@@ -13,6 +16,33 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_widgets.h"
 
 namespace Ui {
+namespace {
+
+struct TabHoverMotion {
+	int hoveredIdx = -1;
+	int prevIdx = -1;
+	Ui::Animations::Simple anim;
+};
+
+[[nodiscard]] std::unordered_map<const SettingsSlider*, TabHoverMotion*> &TabHoverMap() {
+	static auto result = std::unordered_map<const SettingsSlider*, TabHoverMotion*>();
+	return result;
+}
+
+[[nodiscard]] TabHoverMotion *EnsureTabHover(SettingsSlider *w) {
+	auto &map = TabHoverMap();
+	if (const auto it = map.find(w); it != map.end()) {
+		return it->second;
+	}
+	const auto m = w->lifetime().make_state<TabHoverMotion>();
+	map.emplace(w, m);
+	w->lifetime().add([raw = w] {
+		TabHoverMap().erase(raw);
+	});
+	return m;
+}
+
+} // namespace
 
 DiscreteSlider::DiscreteSlider(QWidget *parent, bool snapToLabel)
 : RpWidget(parent)
@@ -465,7 +495,34 @@ void SettingsSlider::paintEvent(QPaintEvent *e) {
 			mix(base.blue(), accent.blue())));
 		p.drawRoundedRect(myrtlrect(pill), height / 2., height / 2.);
 	}
+	const auto tabMotion = EnsureTabHover(this);
+	const auto cursorLocal = mapFromGlobal(QCursor::pos());
+	const auto cursorInside = rect().contains(cursorLocal);
+	auto detectedHover = -1;
+	if (cursorInside) {
+		auto scanIdx = 0;
+		enumerateSections([&](Section &s) {
+			if (cursorLocal.x() >= s.left && cursorLocal.x() < s.left + s.width) {
+				detectedHover = scanIdx;
+				return false;
+			}
+			++scanIdx;
+			return true;
+		});
+	}
+	if (tabMotion->hoveredIdx != detectedHover && Maw::Motion::Enabled()) {
+		tabMotion->prevIdx = tabMotion->hoveredIdx;
+		tabMotion->hoveredIdx = detectedHover;
+		tabMotion->anim.start(
+			[this] { update(); },
+			0.,
+			1.,
+			Maw::Motion::Duration(170),
+			Maw::Motion::EffectsIn());
+	}
+	auto sectionIdx = 0;
 	enumerateSections([&](Section &section) {
+		const auto idx = sectionIdx++;
 		const auto activeWidth = _st.barSnapToLabel
 			? section.contentWidth
 			: section.width;
@@ -519,11 +576,36 @@ void SettingsSlider::paintEvent(QPaintEvent *e) {
 			_st.labelTop,
 			section.contentWidth,
 			_st.labelStyle.font->height);
+		auto tabHoverT = 0.;
+		if (Maw::Motion::Enabled()) {
+			const auto at = tabMotion->anim.value(1.);
+			if (idx == tabMotion->hoveredIdx) {
+				tabHoverT = at;
+			} else if (idx == tabMotion->prevIdx && tabMotion->anim.animating()) {
+				tabHoverT = 1. - at;
+			}
+		}
+		if (tabHoverT > 0.01 && active < 0.85) {
+			const auto padH = style::ConvertScale(10);
+			const auto padV = style::ConvertScale(4);
+			const auto hPill = QRect(
+				labelLeft - padH,
+				_st.labelTop - padV,
+				section.contentWidth + 2 * padH,
+				_st.labelStyle.font->height + 2 * padV);
+			auto hq = PainterHighQualityEnabler(p);
+			auto bg = st::windowFg->c;
+			bg.setAlphaF(0.08 * tabHoverT * (1. - active));
+			p.setPen(Qt::NoPen);
+			p.setBrush(bg);
+			p.drawRoundedRect(myrtlrect(hPill), hPill.height() / 2., hPill.height() / 2.);
+		}
 		if (rect.intersects(clip)) {
+			const auto highlightT = std::clamp(std::max(active, tabHoverT * 0.65), 0., 1.);
 			p.setPen(anim::pen(
 				_st.labelFg,
 				exdPill ? st::windowFg : _st.labelFgActive,
-				active));
+				highlightT));
 			section.label.draw(p, {
 				.position = QPoint(labelLeft, _st.labelTop),
 				.outerWidth = width(),

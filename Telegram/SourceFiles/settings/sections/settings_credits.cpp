@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_credits.h"
+#include "extera/maw_glass.h"
 
 #include "api/api_credits.h"
 #include "api/api_earn.h"
@@ -317,6 +318,9 @@ void Credits::setupHistory(not_null<Ui::VerticalLayout*> container) {
 		if (!hasOneTab) {
 			const auto shadow = Ui::CreateChild<Ui::RpWidget>(inner);
 			shadow->paintRequest() | rpl::on_next([=] {
+				if (Maw::Glass::Enabled() || Maw::Glass::Md3ExpressiveMode()) {
+					return;
+				}
 				auto p = QPainter(shadow);
 				p.fillRect(shadow->rect(), st::shadowFg);
 			}, shadow->lifetime());
@@ -345,15 +349,19 @@ void Credits::setupHistory(not_null<Ui::VerticalLayout*> container) {
 
 		{
 			const auto &st = st::creditsHistoryTabsSlider;
+			const auto extraTabSpace = style::Md3Enabled()
+				? style::ConvertScale(44)
+				: 0;
 			slider->entity()->setNaturalWidth(0
 				+ st.labelStyle.font->width(fullTabText)
 				+ (hasIn ? st.labelStyle.font->width(inTabText) : 0)
 				+ (hasOut ? st.labelStyle.font->width(outTabText) : 0)
-				+ rect::m::sum::h(st::creditsHistoryTabsSliderPadding));
+				+ rect::m::sum::h(st::creditsHistoryTabsSliderPadding)
+				+ extraTabSpace);
 		}
 
 		const auto tabs = inner->add(
-			object_ptr<Ui::SlidingTabs>(inner, 3, st::windowBg));
+			object_ptr<Ui::SlidingTabs>(inner, 3, st::boxBg));
 		const auto fullTab = tabs->tab(0);
 		const auto inTab = tabs->tab(1);
 		const auto outTab = tabs->tab(2);

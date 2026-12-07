@@ -384,11 +384,15 @@ void MediaSlider::paintEvent(QPaintEvent *e) {
 				anim::Expressive() ? anim::exdSpring : anim::easeOutCubic);
 		}
 		const auto pressed = std::clamp(_materialPress.value(down ? 1. : 0.), 0., 1.);
+		const auto overFactor = isDisabled() ? 0. : getCurrentOverFactor();
 		const auto handle = style::ConvertScale(4)
+			+ overFactor * style::ConvertScale(0.9)
 			- pressed * style::ConvertScale(1.6);
 		const auto handleHeight = std::min(
 			qreal(height()),
-			style::ConvertScale(26) + pressed * style::ConvertScale(3));
+			style::ConvertScale(26)
+				+ overFactor * style::ConvertScale(3.0)
+				+ pressed * style::ConvertScale(3));
 		const auto gap = style::ConvertScale(5);
 		const auto track = std::min(height(), style::ConvertScale(14));
 		const auto radius = track / 2.;

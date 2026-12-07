@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/notifications_manager_default.h"
 #include "extera/extera_config.h"
+#include "extera/maw_motion.h"
 #include "core/version.h"
 
 #include "platform/platform_notifications_manager.h"
@@ -540,11 +541,19 @@ Widget::Widget(
 
 	Ui::Platform::InitOnTopPanel(this);
 
-	_a_opacity.start([this] { opacityAnimationCallback(); }, 0., 1., st::notifyFastAnim, anim::easeOutCubic);
+	_a_opacity.start(
+		[this] { opacityAnimationCallback(); },
+		0.,
+		1.,
+		Maw::Motion::Duration(std::max(st::notifyFastAnim, 320)),
+		Maw::Motion::EffectsIn());
 }
 
 void Widget::opacityAnimationCallback() {
 	updateOpacity();
+	if (!_hiding) {
+		moveByShift();
+	}
 	update();
 	if (!_a_opacity.animating() && _hiding) {
 		if (underMouse()) {
@@ -561,12 +570,14 @@ bool Widget::shiftAnimationCallback(crl::time now) {
 	if (anim::Disabled()) {
 		now += st::notifyFastAnim;
 	}
-	const auto dt = (now - _shiftAnimation.started())
-		/ float64(st::notifyFastAnim);
+	const auto shiftDur = float64(Maw::Motion::Enabled()
+		? std::max(st::notifyFastAnim, 280)
+		: st::notifyFastAnim);
+	const auto dt = (now - _shiftAnimation.started()) / shiftDur;
 	if (dt >= 1.) {
 		_shift.finish();
 	} else {
-		_shift.update(dt, anim::easeOutCubic);
+		_shift.update(dt, Maw::Motion::Enabled() ? Maw::Motion::EffectsIn() : anim::easeOutCubic);
 	}
 	moveByShift();
 	return (dt < 1.);
@@ -589,7 +600,9 @@ void Widget::hideSlow() {
 }
 
 void Widget::hideFast() {
-	hideAnimated(st::notifyFastAnim, anim::easeOutCubic);
+	hideAnimated(
+		Maw::Motion::Enabled() ? 220 : st::notifyFastAnim,
+		Maw::Motion::Enabled() ? anim::sineInOut : anim::easeOutCubic);
 }
 
 void Widget::hideStop() {
@@ -610,7 +623,9 @@ void Widget::hideAnimated(float64 duration, const anim::transition &func) {
 }
 
 void Widget::updateOpacity() {
-	setWindowOpacity(_a_opacity.value(_hiding ? 0. : 1.) * _manager->demoMasterOpacity());
+	setWindowOpacity(
+		std::clamp(_a_opacity.value(_hiding ? 0. : 1.), 0., 1.)
+			* _manager->demoMasterOpacity());
 }
 
 void Widget::changeShift(int top) {
@@ -651,7 +666,15 @@ QPoint Widget::computePosition(int height) const {
 	if (_direction == Direction::Up) {
 		realShift = -realShift - height;
 	}
-	return QPoint(_startPosition.x(), _startPosition.y() + realShift);
+	auto slideX = 0;
+	if (Maw::Motion::Enabled() && !_hiding && _a_opacity.animating()) {
+		const auto t = Maw::Motion::Clamp01(_a_opacity.value(1.));
+		const auto corner = Core::App().settings().notificationsCorner();
+		const auto isLeft = Core::Settings::IsLeftCorner(corner);
+		const auto sign = (isLeft == rtl()) ? 1 : -1;
+		slideX = int(std::round(sign * (1. - t) * style::ConvertScale(24)));
+	}
+	return QPoint(_startPosition.x() + slideX, _startPosition.y() + realShift);
 }
 
 Background::Background(QWidget *parent) : RpWidget(parent) {

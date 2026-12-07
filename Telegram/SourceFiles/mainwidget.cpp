@@ -9,6 +9,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "extera/exd_md3.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_motion.h"
+#include <QtGui/QRadialGradient>
+#include <QtGui/QLinearGradient>
 #include "extera/maw_bass_sounds.h"
 #include "extera/maw_quick_chats_bar.h"
 #include "base/call_delayed.h"
@@ -473,6 +476,188 @@ MainWidget::MainWidget(
 				.sessionWindow = weak,
 			}));
 	});
+
+	if (_dialogs && Maw::Motion::SplashEnabled()) {
+		struct SplashState {
+			QImage logo;
+			Ui::Animations::Basic loop;
+			Ui::Animations::Simple fadeOut;
+			crl::time started = 0;
+			bool fading = false;
+			bool chatsReady = false;
+		};
+		const auto splash = Ui::CreateChild<Ui::RpWidget>(this);
+		splash->setGeometry(rect());
+		splash->show();
+		splash->raise();
+		const auto st = splash->lifetime().make_state<SplashState>();
+		st->started = 0; // Set on first visible paint so startup init doesn't eat splash time.
+		st->logo = QImage(u":/gui/art/mawgram.png"_q);
+		if (st->logo.isNull()) {
+			st->logo = QImage(u":/gui/art/logo_256.png"_q);
+		}
+		const auto beginFadeOut = [=] {
+			if (st->fading) {
+				return;
+			}
+			st->fading = true;
+			splash->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+			st->fadeOut.start(
+				[=] {
+					splash->update();
+					if (!st->fadeOut.animating()) {
+						st->loop.stop();
+						splash->hide();
+						splash->deleteLater();
+					}
+				},
+				1.,
+				0.,
+				Maw::Motion::Duration(380),
+				Maw::Motion::EffectsIn());
+		};
+		st->loop.init([=](crl::time now) {
+			if (!st->fading) {
+				splash->raise();
+				const auto hasChats = !session().data().chatsList()->indexed()->empty();
+				if (hasChats) {
+					st->chatsReady = true;
+				}
+				if (st->started > 0) {
+					const auto elapsed = now - st->started;
+					if ((st->chatsReady && elapsed >= 700) || elapsed >= 5500) {
+						beginFadeOut();
+					}
+				}
+			}
+			splash->update();
+			return true;
+		});
+		st->loop.start();
+		session().data().chatsListLoadedEvents(
+		) | rpl::on_next([=] {
+			if (!session().data().chatsList()->indexed()->empty()) {
+				st->chatsReady = true;
+			}
+		}, splash->lifetime());
+		sizeValue() | rpl::on_next([=](QSize s) {
+			splash->setGeometry(QRect(QPoint(0, 0), s));
+			splash->raise();
+		}, splash->lifetime());
+		splash->paintRequest() | rpl::on_next([=](QRect) {
+			QPainter p(splash);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto fadeT = st->fading
+				? Maw::Motion::Clamp01(st->fadeOut.value(0.))
+				: 1.;
+			if (fadeT <= 0.001) {
+				return;
+			}
+			const auto now = crl::now();
+			if (st->started == 0) {
+				st->started = now;
+			}
+			const auto elapsedSec = (now - st->started) / 1000.;
+			const auto enterT = Maw::Motion::SilkyOut(
+				std::clamp((now - st->started) / 420., 0., 1.));
+			const auto r = splash->rect();
+			const auto dark = Window::Theme::IsNightMode();
+			const auto accent = Maw::Glass::AccentColor();
+
+			p.setOpacity(fadeT);
+			if (Maw::Glass::Enabled()) {
+				Maw::Glass::PaintWallpaperSlice(p, splash, r, true);
+				p.fillRect(r, dark ? QColor(14, 14, 20, 175) : QColor(244, 244, 248, 185));
+			} else if (Maw::Glass::Md3ExpressiveMode()) {
+				const auto pal = style::CurrentMd3Palette(dark);
+				p.fillRect(r, pal.surface);
+			} else {
+				p.fillRect(r, st::windowBg);
+			}
+
+			const auto exitScale = st->fading ? (1. + 0.05 * (1. - fadeT)) : 1.;
+			const auto cx = r.width() * 0.5;
+			const auto cy = r.height() * 0.46;
+			p.save();
+			p.translate(cx, cy);
+			p.scale(exitScale, exitScale);
+
+			// Soft ambient radial glow behind logo.
+			{
+				const auto glowR = style::ConvertScale(118) * (0.94 + 0.06 * std::sin(elapsedSec * 2.8));
+				QRadialGradient glow(0., 0., glowR);
+				auto c = accent;
+				c.setAlphaF(dark ? 0.28 : 0.22);
+				glow.setColorAt(0., c);
+				glow.setColorAt(1., QColor(c.red(), c.green(), c.blue(), 0));
+				p.setPen(Qt::NoPen);
+				p.setBrush(glow);
+				p.drawEllipse(QPointF(0., 0.), glowR, glowR);
+			}
+
+			// Rotating 10-lobe MD3E scalloped halo.
+			{
+				const auto haloSize = style::ConvertScale(138) * (0.82 + 0.18 * enterT)
+					* (0.98 + 0.02 * std::sin(elapsedSec * 3.1));
+				const auto haloRect = QRectF(-haloSize * 0.5, -haloSize * 0.5, haloSize, haloSize);
+				auto haloColor = accent;
+				haloColor.setAlphaF(dark ? 0.24 : 0.20);
+				p.setPen(Qt::NoPen);
+				p.setBrush(haloColor);
+				p.drawPath(Maw::Glass::ScallopedCookiePath(
+					haloRect,
+					10,
+					0.085,
+					elapsedSec * 28.));
+			}
+
+			// MawGram Logo.
+			if (!st->logo.isNull()) {
+				const auto logoSize = style::ConvertScale(96) * (0.78 + 0.22 * enterT)
+					* (0.985 + 0.015 * std::sin(elapsedSec * 3.1));
+				const auto logoRect = QRectF(-logoSize * 0.5, -logoSize * 0.5, logoSize, logoSize);
+				p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+				p.drawImage(logoRect, st->logo);
+			}
+
+			// Prominent MawGram title + sweeping glowing progress bar.
+			const auto titleY = style::ConvertScale(84) + (1. - enterT) * style::ConvertScale(12);
+			p.setOpacity(fadeT * enterT);
+			auto titleFont = st::semiboldFont->f;
+			titleFont.setPixelSize(style::ConvertScale(34));
+			titleFont.setWeight(QFont::Bold);
+			titleFont.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
+			p.setFont(titleFont);
+			p.setPen(st::windowFg->c);
+			p.drawText(
+				QRectF(-220., titleY, 440., style::ConvertScale(48)),
+				Qt::AlignCenter,
+				u"MawGram"_q);
+
+			const auto barW = qreal(style::ConvertScale(184));
+			const auto barH = qreal(style::ConvertScale(5));
+			const auto barY = titleY + style::ConvertScale(56);
+			const auto barRect = QRectF(-barW * 0.5, barY, barW, barH);
+			auto trackColor = st::windowFg->c;
+			trackColor.setAlphaF(dark ? 0.14 : 0.12);
+			p.setPen(Qt::NoPen);
+			p.setBrush(trackColor);
+			p.drawRoundedRect(barRect, barH * 0.5, barH * 0.5);
+
+			const auto cycle = std::fmod(elapsedSec * 1.15, 1.);
+			const auto pillW = barW * 0.42;
+			const auto pillX = -barW * 0.5 - pillW + (barW + pillW) * Maw::Motion::SilkyOut(cycle);
+			p.save();
+			QPainterPath clipPath;
+			clipPath.addRoundedRect(barRect, barH * 0.5, barH * 0.5);
+			p.setClipPath(clipPath);
+			p.setBrush(accent);
+			p.drawRoundedRect(QRectF(pillX, barY, pillW, barH), barH * 0.5, barH * 0.5);
+			p.restore();
+
+			p.restore();
+		}, splash->lifetime());
+	}
 }
 
 MainWidget::~MainWidget() {

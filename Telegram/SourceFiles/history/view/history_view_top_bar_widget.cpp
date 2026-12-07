@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_top_bar_widget.h"
+#include "extera/maw_motion.h"
+#include <unordered_map>
 
 #include "window/themes/window_theme.h"
 #include "extera/maw_glass.h"
@@ -83,6 +85,28 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace HistoryView {
 namespace {
+
+struct TopBarSwitchMotion {
+	Ui::Animations::Simple anim;
+};
+
+[[nodiscard]] std::unordered_map<const TopBarWidget*, TopBarSwitchMotion*> &TopBarMotionMap() {
+	static auto result = std::unordered_map<const TopBarWidget*, TopBarSwitchMotion*>();
+	return result;
+}
+
+[[nodiscard]] TopBarSwitchMotion *EnsureTopBarMotion(TopBarWidget *w) {
+	auto &map = TopBarMotionMap();
+	if (const auto it = map.find(w); it != map.end()) {
+		return it->second;
+	}
+	const auto m = w->lifetime().make_state<TopBarSwitchMotion>();
+	map.emplace(w, m);
+	w->lifetime().add([raw = w] {
+		TopBarMotionMap().erase(raw);
+	});
+	return m;
+}
 
 constexpr auto kEmojiInteractionSeenDuration = 3 * crl::time(1000);
 
@@ -618,7 +642,18 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 	}
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
-		paintTopBar(p);
+		const auto &map = TopBarMotionMap();
+		const auto it = map.find(this);
+		if (it != map.end() && it->second->anim.animating()) {
+			const auto t = Maw::Motion::Clamp01(it->second->anim.value(1.));
+			p.save();
+			p.setOpacity(0.15 + 0.85 * t);
+			p.translate(0., (1. - t) * style::ConvertScale(10));
+			paintTopBar(p);
+			p.restore();
+		} else {
+			paintTopBar(p);
+		}
 	}
 }
 
@@ -1039,6 +1074,15 @@ void TopBarWidget::setActiveChat(
 	update();
 
 	if (peerChanged || topicChanged) {
+		if (Maw::Motion::Enabled()) {
+			const auto m = EnsureTopBarMotion(this);
+			m->anim.start(
+				[this] { update(); },
+				0.,
+				1.,
+				Maw::Motion::Duration(240),
+				Maw::Motion::EffectsIn());
+		}
 		_titleBadge.unload();
 		_titleNameVersion = 0;
 		_emojiInteractionSeen = nullptr;
@@ -1751,7 +1795,7 @@ bool TopBarWidget::toggleSearch(bool shown, anim::type animated) {
 			shown ? 0. : 1.,
 			shown ? 1. : 0.,
 			st::slideWrapDuration,
-			anim::easeOutCirc);
+			anim::Expressive() ? anim::exdEmphasized : anim::easeOutCirc);
 	} else {
 		_searchShown.stop();
 		slideAnimationCallback();
@@ -1919,7 +1963,7 @@ void TopBarWidget::toggleSelectedControls(bool shown) {
 		shown ? 0. : 1.,
 		shown ? 1. : 0.,
 		st::slideWrapDuration,
-		anim::easeOutCirc);
+		anim::Expressive() ? anim::exdEmphasized : anim::easeOutCirc);
 }
 
 void TopBarWidget::setGeometryWithNarrowRatio(

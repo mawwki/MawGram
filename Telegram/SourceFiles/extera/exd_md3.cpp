@@ -287,7 +287,7 @@ void ApplyBeforeStyles() {
 		}, smoothLifetime);
 	}
 	style::SetMd3Floating(on && Bool(u"md3_floating_field"_q));
-	anim::SetExpressive(on && Bool(u"md3_expressive"_q));
+	anim::SetExpressive(on && Bool(u"md3_expressive"_q) && (Int(u"maw_anim_intensity"_q) > 0));
 	Maw::Glass::SyncMd3Palette();
 	if (on
 		&& Bool(u"md3_google_sans"_q)

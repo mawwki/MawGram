@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_filters_menu.h"
 #include "extera/extera_config.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_motion.h"
 #include "extera/maw_side_rail.h"
 #include "extera/exd_md3.h"
 #include "boxes/contacts_box.h"
@@ -303,6 +304,11 @@ void FiltersMenu::setup() {
 		});
 		rail.setCursor(style::cur_pointer);
 		rail.setMouseTracking(true);
+		struct NavRailMotion {
+			std::vector<Ui::Animations::Simple> hoverAnims;
+			std::vector<bool> lastHover;
+		};
+		const auto navMotion = rail.lifetime().make_state<NavRailMotion>();
 		rail.paintRequest(
 		) | rpl::on_next([=, &rail](QRect clip) {
 			const auto custom = (Maw::Glass::Enabled() || Extera::Md3::Enabled());
@@ -336,6 +342,10 @@ void FiltersMenu::setup() {
 					QColor(255, 255, 255),
 					0.35);
 
+			if (navMotion->hoverAnims.size() != ids.size()) {
+				navMotion->hoverAnims.resize(ids.size());
+				navMotion->lastHover.assign(ids.size(), false);
+			}
 			const auto drawNavItem = [&](int i, bool isDragged) {
 				const auto def = Maw::SideRail::FindItem(ids[i]);
 				if (!def || !def->icon) {
@@ -350,6 +360,20 @@ void FiltersMenu::setup() {
 				}
 				const auto active = (ids[i] == u"chats"_q && _activeFilterId == 0);
 				const auto hovered = (!navDrag->dragging && itemRect.contains(cursor)) || isDragged;
+				if (i < int(navMotion->lastHover.size()) && navMotion->lastHover[i] != hovered) {
+					const auto from = navMotion->hoverAnims[i].value(navMotion->lastHover[i] ? 1. : 0.);
+					navMotion->lastHover[i] = hovered;
+					navMotion->hoverAnims[i].start(
+						[rawRail = &rail] { rawRail->update(); },
+						from,
+						hovered ? 1. : 0.,
+						Maw::Motion::Duration(180),
+						Maw::Motion::SpatialFast());
+				}
+				const auto rawHover = (i < int(navMotion->hoverAnims.size()))
+					? navMotion->hoverAnims[i].value(hovered ? 1. : 0.)
+					: (hovered ? 1. : 0.);
+				const auto hoverT = Maw::Motion::Clamp01(rawHover);
 				const auto pillH = std::min(42., double(itemH - 6));
 				const auto pill = QRectF(
 					(rail.width() - 44.) / 2.,
@@ -360,19 +384,26 @@ void FiltersMenu::setup() {
 					auto hq = PainterHighQualityEnabler(p);
 					p.setPen(Qt::NoPen);
 					p.setBrush(pal.primaryContainer);
+					const auto s = 42. * (1. + 0.06 * hoverT);
 					const auto badge = QRectF(
-						pill.center().x() - 21.,
-						pill.center().y() - 21.,
-						42.,
-						42.);
-					p.drawPath(Maw::Glass::ScallopedCookiePath(badge, 10, 0.095, 12.));
-				} else if (active || hovered) {
+						pill.center().x() - s * 0.5,
+						pill.center().y() - s * 0.5,
+						s,
+						s);
+					p.drawPath(Maw::Glass::ScallopedCookiePath(badge, 10, 0.095, 12. + hoverT * 10.));
+				} else if (active || hoverT > 0.01) {
+					const auto s = 1. + 0.05 * hoverT;
+					const auto animPill = QRectF(
+						pill.center().x() - pill.width() * s * 0.5,
+						pill.center().y() - pill.height() * s * 0.5,
+						pill.width() * s,
+						pill.height() * s);
 					Maw::Glass::PaintGlassPill(
 						p,
-						pill,
+						animPill,
 						14.,
 						accent,
-						isDragged ? 0.95 : (active ? 1. : 0.6),
+						isDragged ? 0.95 : (active ? 1. : 0.65 * hoverT),
 						active || isDragged,
 						true);
 				}
@@ -1044,6 +1075,11 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 		const style::icon *normalIcon = nullptr;
 		const style::icon *activeIcon = nullptr;
 		const style::SideBarButton *st = nullptr;
+		Ui::Animations::Simple activeAnim;
+		Ui::Animations::Simple hoverAnim;
+		bool lastActive = false;
+		bool lastHover = false;
+		bool initialized = false;
 	};
 	auto paintState = std::make_shared<FolderPaintState>();
 	paintState->showIcon = (mode != Ui::ChatsFiltersTabsMode::TextOnly);
@@ -1085,6 +1121,36 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 
 		const auto active = (id >= 0) && (_activeFilterId == id);
 		const auto hovered = raw->isOver();
+		if (!paintState->initialized) {
+			paintState->initialized = true;
+			paintState->lastActive = active;
+			paintState->lastHover = hovered;
+		} else {
+			if (paintState->lastActive != active) {
+				const auto from = paintState->activeAnim.value(paintState->lastActive ? 1. : 0.);
+				paintState->lastActive = active;
+				paintState->activeAnim.start(
+					[raw] { raw->update(); },
+					from,
+					active ? 1. : 0.,
+					active ? Maw::Motion::Duration(340) : Maw::Motion::Duration(180),
+					active ? Maw::Motion::SpatialBouncy() : Maw::Motion::EffectsOut());
+			}
+			if (paintState->lastHover != hovered) {
+				const auto from = paintState->hoverAnim.value(paintState->lastHover ? 1. : 0.);
+				paintState->lastHover = hovered;
+				paintState->hoverAnim.start(
+					[raw] { raw->update(); },
+					from,
+					hovered ? 1. : 0.,
+					Maw::Motion::Duration(150),
+					Maw::Motion::EffectsIn());
+			}
+		}
+		const auto rawActive = paintState->activeAnim.value(active ? 1. : 0.);
+		const auto activeT = Maw::Motion::Clamp01(rawActive);
+		const auto hoverT = Maw::Motion::Clamp01(paintState->hoverAnim.value(hovered ? 1. : 0.));
+
 		const auto accent = Maw::Glass::AccentColor();
 		const auto idleFg = st::windowSubTextFg->c;
 		const auto md3e = Maw::Glass::Md3ExpressiveMode();
@@ -1109,25 +1175,30 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 			pillW,
 			pillH);
 
-		if (md3e && active && paintState->showIcon) {
+		if (md3e && activeT > 0.01 && paintState->showIcon) {
 			auto hq = PainterHighQualityEnabler(p);
+			p.save();
+			p.setOpacity(p.opacity() * activeT);
 			p.setPen(Qt::NoPen);
 			p.setBrush(pal.primaryContainer);
-			const auto side = std::min(pillW, pillH);
+			const auto side = std::min(pillW, pillH) * (0.68 + 0.32 * std::clamp(rawActive, 0., 1.08));
 			const auto badgeRect = QRectF(
 				pill.center().x() - side / 2.,
 				pill.center().y() - side / 2.,
 				side,
 				side);
-			p.drawPath(Maw::Glass::ScallopedCookiePath(badgeRect, 10, 0.095, 12.));
-		} else if (active || hovered) {
+			const auto rotDeg = 12. - (1. - activeT) * 24.;
+			p.drawPath(Maw::Glass::ScallopedCookiePath(badgeRect, 10, 0.095, rotDeg));
+			p.restore();
+		} else if (activeT > 0.01 || hoverT > 0.01) {
+			const auto strength = std::max(activeT, hoverT * 0.6);
 			Maw::Glass::PaintGlassPill(
 				p,
 				pill,
 				14.,
 				accent,
-				active ? 1. : 0.6,
-				active,
+				strength,
+				activeT > 0.5,
 				true);
 		}
 
@@ -1143,7 +1214,7 @@ base::unique_qptr<Ui::SideBarButton> FiltersMenu::prepareButton(
 				icon->paintInCenter(
 					p,
 					pill.toAlignedRect(),
-					active ? activeFg : idleFg);
+					Maw::Motion::LerpColor(idleFg, activeFg, activeT));
 			}
 		}
 

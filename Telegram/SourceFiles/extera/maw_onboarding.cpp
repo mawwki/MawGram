@@ -55,7 +55,7 @@
 namespace Maw::Onboarding {
 namespace {
 
-constexpr int kTotalSteps = 14;
+constexpr int kTotalSteps = 15;
 
 struct StepInfo {
 	const char *title;
@@ -65,18 +65,19 @@ struct StepInfo {
 
 constexpr std::array<StepInfo, kTotalSteps> kSteps = {{
 	{ "Добро пожаловать в MawGram", "Настройте клиент под себя за минуту",      "Старт" },
-	{ "Стиль интерфейса",           "Выберите визуальный режим клиента",        "1 / 13" },
-	{ "Живые видео-обои",           "21 реальных MP4-видеообоев или своё видео","2 / 13" },
-	{ "Акцентный цвет",             "Основной цвет кнопок и подсветки",         "3 / 13" },
-	{ "Размер интерфейса",          "Комфортный масштаб текста и элементов",    "4 / 13" },
-	{ "Форма аватарок",             "По умолчанию — скруглённые квадраты",      "5 / 13" },
-	{ "Иконка приложения",          "Выберите значок MawGram в системе",        "6 / 13" },
-	{ "Анимация ввода",             "Эффекты курсора и частиц при печати",      "7 / 13" },
-	{ "FPS и прозрачность",         "Частота кадров (до 240 FPS) и стекло",     "8 / 13" },
-	{ "Звуки интерфейса",           "Тактильные басовые звуки при действиях",   "9 / 13" },
-	{ "Боковая панель",             "Расположение, компактность и элементы",    "10 / 13" },
-	{ "Быстрые чаты",               "Плавающая нижняя панель любимых чатов",    "11 / 13" },
-	{ "Обновления",                 "Канал обновлений и автопроверка",          "12 / 13" },
+	{ "Стиль интерфейса",           "Выберите визуальный режим клиента",        "1 / 14" },
+	{ "Живые видео-обои",           "21 реальных MP4-видеообоев или своё видео","2 / 14" },
+	{ "Акцентный цвет",             "Основной цвет кнопок и подсветки",         "3 / 14" },
+	{ "Размер интерфейса",          "Комфортный масштаб текста и элементов",    "4 / 14" },
+	{ "Форма аватарок",             "По умолчанию — скруглённые квадраты",      "5 / 14" },
+	{ "Иконка приложения",          "Выберите значок MawGram в системе",        "6 / 14" },
+	{ "Анимация ввода",             "Эффекты курсора и частиц при печати",      "7 / 14" },
+	{ "Анимации интерфейса",        "Пружины, наведение, скорость и запуск",    "8 / 14" },
+	{ "FPS и прозрачность",         "Частота кадров (до 240 FPS) и стекло",     "9 / 14" },
+	{ "Звуки интерфейса",           "Тактильные басовые звуки при действиях",   "10 / 14" },
+	{ "Боковая панель",             "Расположение, компактность и элементы",    "11 / 14" },
+	{ "Быстрые чаты",               "Плавающая нижняя панель любимых чатов",    "12 / 14" },
+	{ "Обновления",                 "Канал обновлений и автопроверка",          "13 / 14" },
 	{ "Смешнявки",                  "Комару на поле ввода и Комару-почтальон",  "Финал" },
 }};
 
@@ -1205,7 +1206,114 @@ private:
 			} });
 			break;
 		}
-		case 8: { // Real 60/120/144/240 FPS + Message Bubble Opacity + Panel Opacity + Smooth Scroll
+		case 8: { // UI Animations (Master toggle, mode, speed, hover, messages & splash)
+			const auto animOn = Extera::Bool(u"maw_anim_enabled"_q);
+			const auto animIntensity = animOn ? std::clamp(Extera::Int(u"maw_anim_intensity"_q), 0, 2) : 0;
+			const auto animSpeed = std::clamp(Extera::Int(u"maw_anim_speed"_q), 50, 180);
+			const auto animHover = Extera::Bool(u"maw_anim_hover"_q);
+			const auto animMsgs = Extera::Bool(u"maw_anim_messages"_q);
+			const auto animSplash = Extera::Bool(u"maw_anim_splash"_q);
+
+			drawToggleRow(
+				p,
+				QRectF(body.x(), body.y() + 2., body.width(), 50.),
+				u"Анимации интерфейса MawGram"_q,
+				u"Плавные переходы, пружины и микро-отклики"_q,
+				animOn,
+				accent,
+				[=] {
+					const auto next = !animOn;
+					Extera::Config::Instance().setBool(u"maw_anim_enabled"_q, next);
+					if (next && Extera::Int(u"maw_anim_intensity"_q) <= 0) {
+						Extera::Config::Instance().setInt(u"maw_anim_intensity"_q, 2);
+					}
+					Maw::Glass::SyncMd3Palette();
+					update();
+				});
+
+			QFont lf = p.font();
+			lf.setPixelSize(12);
+			lf.setBold(true);
+			p.setFont(lf);
+			p.setPen(QColor(215, 215, 230));
+			p.drawText(QRectF(body.x(), body.y() + 62., body.width(), 18.), Qt::AlignLeft | Qt::AlignVCenter,
+				u"Режим анимаций"_q);
+
+			const auto gap = 8.;
+			constexpr std::array<const char*, 3> modes = { "Выкл", "Плавно", "Expressive" };
+			const auto mw = (body.width() - gap * 2.) / 3.;
+			for (auto i = 0; i < 3; ++i) {
+				const auto mr = QRectF(body.x() + i * (mw + gap), body.y() + 84., mw, 36.);
+				drawPillButton(p, mr, QString::fromUtf8(modes[i]), accent, animIntensity == i);
+				_hits.push_back({ mr, [=] {
+					Extera::Config::Instance().setBool(u"maw_anim_enabled"_q, i > 0);
+					if (i > 0) {
+						Extera::Config::Instance().setInt(u"maw_anim_intensity"_q, i);
+					}
+					Maw::Glass::SyncMd3Palette();
+					update();
+				} });
+			}
+
+			p.setFont(lf);
+			p.setPen(QColor(215, 215, 230));
+			p.drawText(QRectF(body.x(), body.y() + 130., body.width(), 18.), Qt::AlignLeft | Qt::AlignVCenter,
+				u"Скорость анимаций: "_q + QString::number(animSpeed) + u"%"_q);
+
+			constexpr std::array<int, 4> speedVals = { 75, 100, 130, 160 };
+			constexpr std::array<const char*, 4> speedLabels = { "75%", "100%", "130%", "160%" };
+			const auto sw = (body.width() - gap * 3.) / 4.;
+			for (auto i = 0; i < 4; ++i) {
+				const auto sr = QRectF(body.x() + i * (sw + gap), body.y() + 152., sw, 34.);
+				drawPillButton(p, sr, QString::fromUtf8(speedLabels[i]), accent, std::abs(animSpeed - speedVals[i]) <= 12);
+				_hits.push_back({ sr, [=] {
+					Extera::Config::Instance().setInt(u"maw_anim_speed"_q, speedVals[i]);
+					Maw::Glass::SyncMd3Palette();
+					update();
+				} });
+			}
+
+			drawToggleRow(
+				p,
+				QRectF(body.x(), body.y() + 196., body.width(), 42.),
+				u"Анимации при наведении"_q,
+				QString(),
+				animHover,
+				accent,
+				[=] {
+					Extera::Config::Instance().setBool(u"maw_anim_hover"_q, !animHover);
+					Maw::Glass::SyncMd3Palette();
+					update();
+				});
+
+			drawToggleRow(
+				p,
+				QRectF(body.x(), body.y() + 244., body.width(), 42.),
+				u"Анимация появления сообщений"_q,
+				QString(),
+				animMsgs,
+				accent,
+				[=] {
+					Extera::Config::Instance().setBool(u"maw_anim_messages"_q, !animMsgs);
+					Maw::Glass::SyncMd3Palette();
+					update();
+				});
+
+			drawToggleRow(
+				p,
+				QRectF(body.x(), body.y() + 292., body.width(), 42.),
+				u"Анимация запуска MawGram"_q,
+				QString(),
+				animSplash,
+				accent,
+				[=] {
+					Extera::Config::Instance().setBool(u"maw_anim_splash"_q, !animSplash);
+					Maw::Glass::SyncMd3Palette();
+					update();
+				});
+			break;
+		}
+		case 9: { // Real 60/120/144/240 FPS + Message Bubble Opacity + Panel Opacity + Smooth Scroll
 			const auto animFps = std::clamp(Extera::Int(u"maw_anim_fps"_q), 30, 240);
 			const auto bubbleOp = std::clamp(Extera::Int(u"maw_glass_bubble_opacity"_q), 20, 95);
 			const auto panelOp = std::clamp(Extera::Int(u"maw_glass_opacity"_q), 15, 85);
@@ -1280,7 +1388,7 @@ private:
 				});
 			break;
 		}
-		case 9: { // UI Bass Sounds (off by default, per-action toggles + volume)
+		case 10: { // UI Bass Sounds (off by default, per-action toggles + volume)
 			const auto enabled = Extera::Bool(u"maw_bass_sounds"_q);
 			const auto vol = std::clamp(Extera::Int(u"maw_bass_volume"_q), 0, 100);
 
@@ -1384,7 +1492,7 @@ private:
 			p.restore();
 			break;
 		}
-		case 10: { // Side Rail (with Z-order fix!)
+		case 11: { // Side Rail (with Z-order fix!)
 			const auto pos = Maw::SideRail::NavPosition();
 			const auto compact = Maw::SideRail::Compact();
 
@@ -1441,7 +1549,7 @@ private:
 			} });
 			break;
 		}
-		case 11: { // Quick Chats Bar (REAL key: maw_quick_bar_enabled + Z-order fix!)
+		case 12: { // Quick Chats Bar (REAL key: maw_quick_bar_enabled + Z-order fix!)
 			const auto enabled = Maw::QuickChatsBar::Enabled();
 			const auto peersCount = int(Maw::QuickChatsBar::PeerIds().size());
 
@@ -1483,7 +1591,7 @@ private:
 			} });
 			break;
 		}
-		case 12: { // Updates
+		case 13: { // Updates
 			// auto_update: 0 = download & install, 1 = download only, 2 = off.
 			const auto autoUpd = (Extera::Int(u"auto_update"_q) != 2);
 			const auto beta = Extera::Bool(u"exd_update_beta"_q);
@@ -1533,7 +1641,7 @@ private:
 				});
 			break;
 		}
-		case 13: // Смешнявки: ТОЛЬКО Комару на поле ввода (cats_enabled) и Комару-почтальон (cat_notify)
+		case 14: // Смешнявки: ТОЛЬКО Комару на поле ввода (cats_enabled) и Комару-почтальон (cat_notify)
 		default: {
 			const auto catsOn = Extera::Bool(u"cats_enabled"_q);
 			const auto postmanOn = Extera::Bool(u"cat_notify"_q);

@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/style/style_core.h"
 #include "dialogs/dialogs_inner_widget.h"
+#include "extera/maw_motion.h"
+#include <unordered_map>
 
 #include "extera/extera_streamer.h"
 #include "extera/maw_glass.h"
@@ -120,6 +122,31 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Dialogs {
 namespace {
+
+struct DialogsActiveMotion {
+	Key currentActive;
+	Key previousActive;
+	Ui::Animations::Simple anim;
+	bool initialized = false;
+};
+
+[[nodiscard]] std::unordered_map<const InnerWidget*, DialogsActiveMotion*> &DialogsMotionMap() {
+	static auto result = std::unordered_map<const InnerWidget*, DialogsActiveMotion*>();
+	return result;
+}
+
+[[nodiscard]] DialogsActiveMotion *EnsureDialogsMotion(InnerWidget *w) {
+	auto &map = DialogsMotionMap();
+	if (const auto it = map.find(w); it != map.end()) {
+		return it->second;
+	}
+	const auto m = w->lifetime().make_state<DialogsActiveMotion>();
+	map.emplace(w, m);
+	w->lifetime().add([raw = w] {
+		DialogsMotionMap().erase(raw);
+	});
+	return m;
+}
 
 constexpr auto kFreezeTimeout = 2 * crl::time(1000);
 constexpr auto kHashtagResultsLimit = 5;
@@ -1381,6 +1408,24 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		context.topicsExpanded = (expanding && !active)
 			? childListShown.shown
 			: 0.;
+		const auto activeMotion = EnsureDialogsMotion(this);
+		if (active && activeMotion->currentActive != row->key()) {
+			if (!activeMotion->initialized) {
+				activeMotion->initialized = true;
+				activeMotion->currentActive = row->key();
+			} else if (Maw::Motion::Enabled()) {
+				activeMotion->previousActive = activeMotion->currentActive;
+				activeMotion->currentActive = row->key();
+				activeMotion->anim.start(
+					[this] { update(); },
+					0.,
+					1.,
+					Maw::Motion::Duration(280),
+					Maw::Motion::SpatialFast());
+			} else {
+				activeMotion->currentActive = row->key();
+			}
+		}
 		context.active = active;
 		context.selected = _menuRow.key
 			? (row->key() == _menuRow.key)
@@ -1440,7 +1485,33 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 				});
 			paintCachedRowOverlays(p, row, cacheKey, context);
 		} else {
-			Ui::RowPainter::Paint(p, row, videoUserpic, context);
+			const auto animatingActive = activeMotion->anim.animating()
+				&& (row->key() == activeMotion->currentActive);
+			const auto hoverGlide = (Maw::Motion::Enabled() && !active)
+				? ((context.exdHover >= 0.)
+					? context.exdHover
+					: (selected ? 1. : 0.))
+				: 0.;
+			const auto dx = hoverGlide * style::ConvertScaleExact(3.0);
+			if (animatingActive || dx > 0.05) {
+				const auto rawT = animatingActive ? activeMotion->anim.value(1.) : 1.;
+				const auto scale = animatingActive ? (0.972 + 0.028 * rawT) : 1.;
+				const auto cx = float64(fullWidth) * 0.5;
+				const auto cy = float64(row->height()) * 0.5;
+				p.save();
+				if (dx > 0.05) {
+					p.translate(dx, 0.);
+				}
+				if (std::abs(scale - 1.) > 0.001) {
+					p.translate(cx, cy);
+					p.scale(scale, scale);
+					p.translate(-cx, -cy);
+				}
+				Ui::RowPainter::Paint(p, row, videoUserpic, context);
+				p.restore();
+			} else {
+				Ui::RowPainter::Paint(p, row, videoUserpic, context);
+			}
 		}
 		if (context.quickActionContext) {
 			context.quickActionContext = nullptr;
@@ -2543,8 +2614,10 @@ void InnerWidget::selectByMouse(QPoint globalPosition) {
 					[=] { update(); },
 					0.,
 					1.,
-					st::exdDialogsHoverDuration,
-					anim::easeOutCubic);
+					Maw::Motion::Enabled()
+						? std::max(st::exdDialogsHoverDuration, 210)
+						: st::exdDialogsHoverDuration,
+					Maw::Motion::Enabled() ? Maw::Motion::EffectsIn() : anim::easeOutCubic);
 			}
 			_selected = selected;
 			_communitySelected = communitySelected;

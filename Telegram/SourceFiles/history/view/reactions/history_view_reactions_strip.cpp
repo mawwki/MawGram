@@ -288,8 +288,8 @@ void Strip::setSelected(int index) const {
 			_update,
 			selected ? 1. : kHoverScale,
 			selected ? kHoverScale : 1.,
-			kHoverScaleDuration,
-			anim::sineInOut);
+			anim::Expressive() ? std::max(kHoverScaleDuration, crl::time(220)) : kHoverScaleDuration,
+			anim::Expressive() ? anim::exdSpring : anim::sineInOut);
 		if (selected) {
 			const auto skipAnimation = icon.selectAnimated
 				|| !icon.appearAnimated
