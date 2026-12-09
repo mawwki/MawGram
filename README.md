@@ -1,118 +1,26 @@
-<p align="center">
-  <img src="docs/logo.png" width="120" alt="MawGram">
-</p>
+<div align="center">
 
-<h1 align="center">MawGram</h1>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-ru-dark.svg"><img src="docs/readme/hero-ru-light.svg" width="100%" alt="MawGram — форк exDesktop"></picture>
 
-<p align="center">
-  Форк <a href="https://github.com/metawka/exDesktop">exDesktop</a> (на основе
-  <a href="https://github.com/telegramdesktop/tdesktop">Telegram Desktop</a>).<br>
-  Liquid Glass, кастомные иконки приложения, плавные MD3E-уведомления, вкладка «Смешнявки» с бегающими котами и «Котом-почтальоном», локальные настройки по умолчанию и весь функционал exDesktop/AyuGram/exteraGram.
-</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-l-dark.svg"><img src="docs/readme/bar-ru-l-light.svg" width="15.980%" alt=""></picture><a href="https://github.com/mawwki/MawGram/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-1-dark.svg"><img src="docs/readme/bar-ru-1-light.svg" width="15.849%" alt="Релизы"></picture></a><a href="https://github.com/metawka/exDesktop"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-2-dark.svg"><img src="docs/readme/bar-ru-2-light.svg" width="19.015%" alt="exDesktop"></picture></a><a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-3-dark.svg"><img src="docs/readme/bar-ru-3-light.svg" width="17.077%" alt="GPL-3.0"></picture></a><a href="README.en.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-4-dark.svg"><img src="docs/readme/bar-ru-4-light.svg" width="16.099%" alt="English"></picture></a><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-r-dark.svg"><img src="docs/readme/bar-ru-r-light.svg" width="15.980%" alt=""></picture>
 
-<p align="center">
-  <a href="https://github.com/mawwki/MawGram/releases/latest"><img src="https://img.shields.io/github/v/release/mawwki/MawGram?label=%D0%92%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=ee6b54" alt="Версия"></a>
-  <a href="https://github.com/mawwki/MawGram/releases"><img src="https://img.shields.io/github/downloads/mawwki/MawGram/total?label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&color=ee6b54" alt="Загрузки"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Лицензия-GPL--3.0-ee6b54" alt="Лицензия"></a>
-</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/about-ru-dark.svg"><img src="docs/readme/about-ru-light.svg" width="100%" alt="Главное в MawGram"></picture>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Русский-выбран-555?style=for-the-badge" alt="Русский">
-  <a href="README.en.md"><img src="https://img.shields.io/badge/English-open-ee6b54?style=for-the-badge" alt="English"></a>
-</p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-1-ru-dark.svg"><img src="docs/readme/feat-1-ru-light.svg" width="49%" alt="Визуал"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-2-ru-dark.svg"><img src="docs/readme/feat-2-ru-light.svg" width="49%" alt="Сообщения"></picture>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-3-ru-dark.svg"><img src="docs/readme/feat-3-ru-light.svg" width="49%" alt="Ввод и медиа"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-4-ru-dark.svg"><img src="docs/readme/feat-4-ru-light.svg" width="49%" alt="Приватность"></picture>
 
-## Возможности и функционал клиента
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-5-ru-dark.svg"><img src="docs/readme/feat-5-ru-light.svg" width="49%" alt="Сеть и уведомления"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-6-ru-dark.svg"><img src="docs/readme/feat-6-ru-light.svg" width="49%" alt="Плагины и ИИ"></picture>
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Визуал</h3>
-      <ul>
-        <li>Material Design Expressive и Liquid Glass</li>
-        <li>Smooth Scrolling</li>
-        <li>Выбор иконки приложения (7 вариантов)</li>
-        <li>Кастомные иконки интерфейса</li>
-        <li>Глубокая настройка элементов интерфейса</li>
-        <li>Скрытие отображаемых элементов Telegram Desktop</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Сообщения</h3>
-      <ul>
-        <li>Панель быстрых действий</li>
-        <li>Настройка отправки сообщений</li>
-        <li>Встроенный QuoteReply</li>
-        <li>Отложенная отправка на максимальный срок для редакторов каналов</li>
-        <li>Пересылка сообщений с других аккаунтов</li>
-        <li>Настройка визуала сообщений</li>
-        <li>Перевод сообщений с сохранением форматирования</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Ввод и медиа</h3>
-      <ul>
-        <li>Вычисления в поле ввода</li>
-        <li>Счётчик символов</li>
-        <li>Избранные эмодзи</li>
-        <li>Локальные премиум-эмодзи и функционал Telegram Premium</li>
-        <li>Создание кружков из видео</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Приватность</h3>
-      <ul>
-        <li>Функционал AyuGram: режим призрака, сохранение удалённых сообщений и истории изменений</li>
-        <li>Снятие лимита по количеству аккаунтов</li>
-        <li>Снятие ограничений Telegram</li>
-        <li>Скрытие номера телефона</li>
-        <li>Показ ID пользователей</li>
-        <li>Показ даты регистрации</li>
-        <li>Глубоко настраиваемый Streamer Mode</li>
-        <li>Показ скрытых участников в группах</li>
-      </ul>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>Сеть и уведомления</h3>
-      <ul>
-        <li>Встроенный tg-ws-proxy в Windows</li>
-        <li>Ускорение загрузки и выгрузки</li>
-        <li>Плавные скруглённые MD3E-уведомления и «Кот-почтальон»</li>
-        <li>Выбор кастомного звука уведомлений</li>
-        <li>Локальный Telegram Premium</li>
-        <li>Автоматические обновления</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>Плагины и ИИ</h3>
-      <ul>
-        <li>Совместимый движок плагинов форматов .plugin / .elyx / .eaf (в доработке)</li>
-        <li>Встроенный помощник для ИИ переноса плагинов</li>
-        <li>Локальная песочница для защиты от вредоносных плагинов</li>
-        <li>Глобальная настройка доступов плагинов</li>
-        <li>Мощная векторная модель PluginGuard для проверки безопасности плагинов</li>
-        <li>Встроенный блокировщик установки вредоносных плагинов</li>
-        <li>AI Chat [бета]</li>
-      </ul>
-    </td>
-  </tr>
-</table>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/wave-dark.svg"><img src="docs/readme/wave-light.svg" width="100%" alt=""></picture>
 
-## Установить MawGram
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/install-ru-dark.svg"><img src="docs/readme/install-ru-light.svg" width="100%" alt="Установка MawGram"></picture>
 
-| Система | Файл |
-|:--|:--|
-| Windows | установщик `MawGram-setup-x64.exe` или portable `MawGram-portable-x64.zip` из [релизов](https://github.com/mawwki/MawGram/releases/latest) |
-| Linux / macOS | собирайте из исходного кода по инструкции ниже (готовые сборки пока не публикуются) |
+<a href="https://github.com/mawwki/MawGram/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/btn-download-ru-dark.svg"><img src="docs/readme/btn-download-ru-light.svg" width="auto" alt="Скачать для Windows"></picture></a>&nbsp;&nbsp;<a href="https://github.com/mawwki/MawGram/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/btn-releases-ru-dark.svg"><img src="docs/readme/btn-releases-ru-light.svg" width="auto" alt="Все релизы"></picture></a>
 
-Все готовые файлы доступны на [странице релизов](https://github.com/mawwki/MawGram/releases/latest).
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-build-ru-dark.svg"><img src="docs/readme/hdr-build-ru-light.svg" width="100%" alt="Сборка из исходного кода"></picture>
 
-
-## Сборка из исходного кода
+</div>
 
 <details>
 <summary><b>Данные API</b></summary>
@@ -182,21 +90,23 @@ python configure.py x64 -D TDESKTOP_API_ID=YOUR_API_ID -D TDESKTOP_API_HASH=YOUR
 cmake --build out --config Release --target Telegram
 ```
 
-Для работы плагинов нужна папка `python` рядом с `Telegram.exe`.
+Для работы плагинов нужна папка `python` рядом с `MawGram.exe`.
 
 </details>
 
+<br>
 
-## Благодарности
+<div align="center">
 
-| Проект | Использование в MawGram |
-|:--|:--|
-| [exDesktop](https://github.com/metawka/exDesktop) | Исходный код клиента (материнский проект) |
-| [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) | Базовый клиент (основа exDesktop) |
-| [exteraGram](https://github.com/exteraSquad/exteraGram) | Функции и формат плагинов |
-| [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop) | Примеры реализации для компьютера |
-| [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) | Встроенный WebSocket-прокси, лицензия MIT |
-| [Kangel Plugins Manager](https://git.kangel.xyz/KangelPlugins/PluginManager) | Принцип проверки плагинов и векторная модель PluginGuard |
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-credits-ru-dark.svg"><img src="docs/readme/hdr-credits-ru-light.svg" width="100%" alt="Благодарности и исходный код"></picture>
+
+<a href="https://github.com/metawka/exDesktop"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cred-1-ru-dark.svg"><img src="docs/readme/cred-1-ru-light.svg" width="49%" alt="exDesktop — исходный код клиента (материнский проект)"></picture></a>&nbsp;<a href="https://github.com/telegramdesktop/tdesktop"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cred-2-ru-dark.svg"><img src="docs/readme/cred-2-ru-light.svg" width="49%" alt="Telegram Desktop — базовый клиент"></picture></a>
+
+<a href="https://github.com/exteraSquad/exteraGram"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cred-3-ru-dark.svg"><img src="docs/readme/cred-3-ru-light.svg" width="49%" alt="exteraGram — функции и формат плагинов"></picture></a>&nbsp;<a href="https://github.com/AyuGram/AyuGramDesktop"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cred-4-ru-dark.svg"><img src="docs/readme/cred-4-ru-light.svg" width="49%" alt="AyuGram Desktop — примеры реализации"></picture></a>
+
+<a href="https://github.com/Flowseal/tg-ws-proxy"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cred-5-ru-dark.svg"><img src="docs/readme/cred-5-ru-light.svg" width="49%" alt="tg-ws-proxy — встроенный WebSocket-прокси"></picture></a>&nbsp;<a href="https://git.kangel.xyz/KangelPlugins/PluginManager"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/cred-6-ru-dark.svg"><img src="docs/readme/cred-6-ru-light.svg" width="49%" alt="Kangel Plugins Manager — PluginGuard"></picture></a>
+
+</div>
 
 <details>
 <summary><b>Сторонние библиотеки и компоненты</b></summary>
@@ -265,4 +175,12 @@ cmake --build out --config Release --target Telegram
 
 </details>
 
-## [GNU General Public License v3.0](LICENSE)
+<br>
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/wave-dark.svg"><img src="docs/readme/wave-light.svg" width="100%" alt=""></picture>
+
+<a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/btn-license-dark.svg"><img src="docs/readme/btn-license-light.svg" width="auto" alt="GNU GPL-3.0"></picture></a>&nbsp;&nbsp;<a href="https://github.com/mawwki"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/btn-author-dark.svg"><img src="docs/readme/btn-author-light.svg" width="auto" alt="github.com/mawwki"></picture></a>
+
+</div>
