@@ -5,8 +5,8 @@
 <h1 align="center">MawGram</h1>
 
 <p align="center">
-  A modified client based on <a href="https://github.com/metawka/exDesktop">exDesktop</a> and
-  <a href="https://github.com/telegramdesktop/tdesktop">Telegram Desktop</a>.<br>
+  A fork of <a href="https://github.com/metawka/exDesktop">exDesktop</a> (based on
+  <a href="https://github.com/telegramdesktop/tdesktop">Telegram Desktop</a>).<br>
   Liquid Glass, custom app icons, smooth MD3E notifications, the «Fun stuff» section with running cats and «Cat messenger», tuned default settings, and all exDesktop/AyuGram/exteraGram features.
 </p>
 
@@ -189,18 +189,21 @@ The `python` folder next to `Telegram.exe` is required for plugins.
 
 | Project | Use in MawGram |
 |:--|:--|
-| [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) | Client sources |
+| [exDesktop](https://github.com/metawka/exDesktop) | Client sources (parent project) |
+| [Telegram Desktop](https://github.com/telegramdesktop/tdesktop) | Upstream base client (foundation of exDesktop) |
 | [exteraGram](https://github.com/exteraSquad/exteraGram) | Features and plugin format |
 | [AyuGram Desktop](https://github.com/AyuGram/AyuGramDesktop) | Desktop implementation references |
 | [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy) | Built-in WebSocket proxy, MIT License |
 | [Kangel Plugins Manager](https://git.kangel.xyz/KangelPlugins/PluginManager) | Plugin security check approach and the PluginGuard vector model |
+
 <details>
 <summary><b>Third-party libraries and components</b></summary>
 
-- [Telegram Desktop](https://github.com/telegramdesktop/tdesktop): client sources, GPL-3.0 with an OpenSSL linking exception
+- [exDesktop](https://github.com/metawka/exDesktop): parent project and client sources, GPL-3.0 with an OpenSSL linking exception
+- [Telegram Desktop](https://github.com/telegramdesktop/tdesktop): upstream client sources (base of exDesktop), GPL-3.0 with an OpenSSL linking exception
 - desktop-app libraries: [lib_base](https://github.com/desktop-app/lib_base), [lib_rpl](https://github.com/desktop-app/lib_rpl), [lib_crl](https://github.com/desktop-app/lib_crl), [lib_storage](https://github.com/desktop-app/lib_storage), [lib_tl](https://github.com/desktop-app/lib_tl), [lib_lottie](https://github.com/desktop-app/lib_lottie), [lib_spellcheck](https://github.com/desktop-app/lib_spellcheck), [lib_qr](https://github.com/desktop-app/lib_qr), [lib_webrtc](https://github.com/desktop-app/lib_webrtc), [lib_webview](https://github.com/desktop-app/lib_webview), [lib_translate](https://github.com/desktop-app/lib_translate), [cmake_helpers](https://github.com/desktop-app/cmake_helpers): GPL-3.0 with an OpenSSL linking exception
-- [lib_ui](https://github.com/metawka/lib_ui): fork with MawGram changes, GPL-3.0 with an OpenSSL linking exception
-- [codegen](https://github.com/metawka/codegen): fork with MawGram changes, GPL-3.0 with an OpenSSL linking exception
+- [lib_ui](https://github.com/mawwki/lib_ui): fork of [metawka/lib_ui](https://github.com/metawka/lib_ui) with MawGram changes, GPL-3.0 with an OpenSSL linking exception
+- [codegen](https://github.com/metawka/codegen): fork with exDesktop changes, GPL-3.0 with an OpenSSL linking exception
 - [Qt 6](https://github.com/qt/qtbase): LGPL-3.0 or GPL-3.0
 - [OpenSSL 3](https://github.com/openssl/openssl): Apache-2.0
 - [WebRTC (tg_owt)](https://github.com/desktop-app/tg_owt): BSD-3-Clause
