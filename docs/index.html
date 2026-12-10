@@ -76,10 +76,10 @@
           <div class="seed-bar" role="group" aria-label="MD3E Accent Palette">
             <span class="seed-label" data-i18n="seedLabel">Акцент MD3E</span>
             <div class="seed-dots">
-              <button class="seed-dot" type="button" data-seed="#A6979C" style="background:#A6979C" aria-pressed="true" aria-label="Dusty Mauve"></button>
-              <button class="seed-dot" type="button" data-seed="#7DA3E6" style="background:#7DA3E6" aria-pressed="false" aria-label="MawGram Blue"></button>
-              <button class="seed-dot" type="button" data-seed="#8FA89B" style="background:#8FA89B" aria-pressed="false" aria-label="Sage Mist"></button>
-              <button class="seed-dot" type="button" data-seed="#C49B85" style="background:#C49B85" aria-pressed="false" aria-label="Warm Clay"></button>
+              <button class="seed-dot" type="button" data-seed="#A6979C" style="background:#A6979C" aria-pressed="true" aria-label="Dusty Mauve" title="Dusty Mauve"></button>
+              <button class="seed-dot" type="button" data-seed="#7DA3E6" style="background:#7DA3E6" aria-pressed="false" aria-label="MawGram Blue" title="MawGram Blue"></button>
+              <button class="seed-dot" type="button" data-seed="#8FA89B" style="background:#8FA89B" aria-pressed="false" aria-label="Sage Mist" title="Sage Mist"></button>
+              <button class="seed-dot" type="button" data-seed="#C49B85" style="background:#C49B85" aria-pressed="false" aria-label="Warm Clay" title="Warm Clay"></button>
             </div>
           </div>
         </div>
@@ -88,6 +88,7 @@
         <div class="hero-window-wrap">
           <div class="desktop-window" id="desktop-frame" role="button" tabindex="0" aria-label="Увеличить скриншот MawGram">
             <img src="screenshots/glass-md3e.jpg" alt="MawGram Glass + MD3E" width="1919" height="1034" fetchpriority="high" decoding="async">
+            <span class="zoom-hint" data-i18n="zoomHint">Открыть в 100%</span>
           </div>
         </div>
       </div>
@@ -115,6 +116,7 @@
               <img class="protruding-slide" src="screenshots/md3e.jpg" alt="MD3E" width="1919" height="1034" loading="lazy">
               <img class="protruding-slide" src="screenshots/base-md3.jpg" alt="baseMD3" width="1919" height="1034" loading="lazy">
               <img class="protruding-slide" src="screenshots/telegram.jpg" alt="Telegram" width="1919" height="1034" loading="lazy">
+              <span class="zoom-hint" data-i18n="zoomHint">Открыть в 100%</span>
             </div>
 
             <div class="protruding-foot">
@@ -132,24 +134,22 @@
         <!-- COMPACT AUTHENTIC ZIG-ZAG FEATURES (REAL MAWGRAM CLIENT ELEMENTS) -->
         <div class="features-shell" id="features">
 
-          <!-- Row 1: Real Liquid Glass + Live Tonal Palette + Squircle-to-Circle FAB -->
+          <!-- Row 1: Real Liquid Glass + Live Tonal Palette + Interactive Squircle-to-Circle FAB -->
           <article class="feature-row reveal">
             <div class="feature-visual">
               <div class="glass-demo">
                 <div class="glass-demo-bg" aria-hidden="true"></div>
                 <div class="glass-demo-tint" aria-hidden="true"></div>
-                <div class="glass-bubbles">
+                <div class="glass-bubbles" id="glass-bubbles">
                   <div class="g-bubble in" data-i18n="gMsg1">Слои разделяются только тоном и блюром — никаких резких 1px-рамок.</div>
-                  <div class="g-bubble out" id="g-msg-out" data-i18n="gMsg2">Выбери любой акцент сверху — весь сайт пересчитает палитру как клиент ✨</div>
+                  <div class="g-bubble out" id="g-msg-out"><span data-i18n="gMsg2">Выбери любой акцент сверху — весь сайт пересчитает палитру как клиент ✨</span></div>
                 </div>
-                <div class="glass-composer">
-                  <div class="glass-input">
-                    <span data-i18n="gPlaceholder">Наведи на кнопку отправки →</span>
-                  </div>
-                  <button class="maw-fab" id="demo-fab" type="button" aria-label="Отправить (сквиркл → круг)">
+                <form class="glass-composer" id="glass-form" autocomplete="off">
+                  <input class="glass-input" id="glass-input" type="text" maxlength="64" placeholder="Напиши сообщение и нажми →" aria-label="Тестовое сообщение">
+                  <button class="maw-fab" id="demo-fab" type="submit" aria-label="Отправить">
                     <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
                   </button>
-                </div>
+                </form>
               </div>
             </div>
             <div class="feature-copy">
@@ -162,33 +162,37 @@
           <!-- Row 2: Real 10-Petal Cookie Nav Rail + Spring Toggles + Wavy Squiggly MediaSlider -->
           <article class="feature-row reverse reveal">
             <div class="feature-visual">
-              <div class="md3-playground">
+              <div class="md3-playground" id="md3-playground">
                 <div class="cookie-rail" role="group" aria-label="Папки навигации">
-                  <button class="cookie-btn" type="button" aria-pressed="true" aria-label="Все чаты">
+                  <button class="cookie-btn" type="button" data-folder="0" aria-pressed="true" aria-label="Все чаты">
                     <span class="cookie-shape" data-cookie="10"></span>
                     <svg class="ic" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg>
                   </button>
-                  <button class="cookie-btn" type="button" aria-pressed="false" aria-label="Избранное">
+                  <button class="cookie-btn" type="button" data-folder="1" aria-pressed="false" aria-label="Избранное">
                     <span class="cookie-shape" data-cookie="10"></span>
                     <svg class="ic" viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg>
                   </button>
-                  <button class="cookie-btn" type="button" aria-pressed="false" aria-label="Плагины">
+                  <button class="cookie-btn" type="button" data-folder="2" aria-pressed="false" aria-label="Плагины">
                     <span class="cookie-shape" data-cookie="10"></span>
                     <svg class="ic" viewBox="0 0 24 24"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4c-1.1 0-2 .9-2 2v3.8h1.5c1.5 0 2.7 1.2 2.7 2.7s-1.2 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.5 1.2-2.7 2.7-2.7s2.7 1.2 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z"/></svg>
                   </button>
-                  <button class="cookie-btn" type="button" aria-pressed="false" aria-label="Настройки">
+                  <button class="cookie-btn" type="button" data-folder="3" aria-pressed="false" aria-label="Настройки">
                     <span class="cookie-shape" data-cookie="10"></span>
                     <svg class="ic" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.04 7.04 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.23-1.12.55-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.7 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.82 14.52a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.6.22l2.39-.96c.5.39 1.04.71 1.62.94l.36 2.54c.05.24.26.42.5.42h3.84c.24 0 .45-.18.5-.42l.36-2.54c.58-.23 1.12-.55 1.62-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
                   </button>
                 </div>
 
                 <div class="md3-controls-col">
+                  <div class="md3-rail-status">
+                    <strong id="rail-folder-name">Все чаты</strong>
+                    <span id="rail-folder-pill">MD3E · 120 Гц</span>
+                  </div>
                   <div class="md3-row-card">
                     <div>
                       <strong data-i18n="t1Title">Пружинная физика ExdSpring</strong>
                       <small data-i18n="t1Sub">Плавная прокрутка 120 Гц и овершут</small>
                     </div>
-                    <button class="md3-toggle" type="button" role="switch" aria-checked="true" aria-label="ExdSpring"></button>
+                    <button class="md3-toggle" id="toggle-spring" type="button" role="switch" aria-checked="true" aria-label="ExdSpring"></button>
                   </div>
                   <div class="md3-row-card">
                     <div>
@@ -199,8 +203,11 @@
                   </div>
                   <div class="squiggly-card">
                     <div class="squiggly-head">
-                      <div data-i18n="waveTitle">Волнистый медиа-ползунок</div>
-                      <span id="wave-pct">64%</span>
+                      <button class="wave-play-btn" id="wave-play-btn" type="button" aria-pressed="true" aria-label="Пауза / Воспроизвести">
+                        <svg viewBox="0 0 24 24" id="wave-play-ic"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                      </button>
+                      <div class="wave-title" data-i18n="waveTitle">Волнистый медиа-ползунок</div>
+                      <span id="wave-pct">1:24 / 2:10</span>
                     </div>
                     <div class="squiggly-wrap">
                       <svg class="squiggly-svg" id="squiggly-svg" viewBox="0 0 260 24" preserveAspectRatio="none" aria-hidden="true">
@@ -209,7 +216,7 @@
                         <circle id="sq-end-dot" cx="254" cy="12" r="2.2" fill="var(--md-primary)"/>
                         <rect id="sq-thumb" x="163" y="3" width="5" height="18" rx="2.5" fill="var(--md-primary)"/>
                       </svg>
-                      <input class="squiggly-input" id="squiggly-input" type="range" min="12" max="96" value="64" aria-label="Волнистый ползунок">
+                      <input class="squiggly-input" id="squiggly-input" type="range" min="8" max="96" value="64" aria-label="Волнистый ползунок">
                     </div>
                   </div>
                 </div>
@@ -272,14 +279,16 @@
     </section>
 
     <!-- DIAGONAL DUAL-ROW MARQUEE (Dark Tonal MD3E) -->
-    <div class="diagonal-marquee" aria-hidden="true">
-      <div class="dm-row solid">
-        <span>Liquid Glass</span><span>MD3 Expressive</span><span>Scalloped UI</span><span>Smooth 120Hz</span><span>Private</span>
-        <span>Liquid Glass</span><span>MD3 Expressive</span><span>Scalloped UI</span><span>Smooth 120Hz</span><span>Private</span>
-      </div>
-      <div class="dm-row outline">
-        <span>Liquid Glass</span><span>MD3 Expressive</span><span>Scalloped UI</span><span>Smooth 120Hz</span><span>Private</span>
-        <span>Liquid Glass</span><span>MD3 Expressive</span><span>Scalloped UI</span><span>Smooth 120Hz</span><span>Private</span>
+    <div class="marquee-clip" aria-hidden="true">
+      <div class="diagonal-marquee">
+        <div class="dm-row solid">
+          <span>Liquid Glass</span><span>MD3 Expressive</span><span>Scalloped UI</span><span>Smooth 120Hz</span><span>Private</span>
+          <span>Liquid Glass</span><span>MD3 Expressive</span><span>Scalloped UI</span><span>Smooth 120Hz</span><span>Private</span>
+        </div>
+        <div class="dm-row outline">
+          <span>Liquid Glass</span><span>MD3 Expressive</span><span>Scalloped UI</span><span>Smooth 120Hz</span><span>Private</span>
+          <span>Liquid Glass</span><span>MD3 Expressive</span><span>Scalloped UI</span><span>Smooth 120Hz</span><span>Private</span>
+        </div>
       </div>
     </div>
 
