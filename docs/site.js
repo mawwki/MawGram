@@ -60,13 +60,16 @@
     root.setProperty("--md-secondary-container", hsla(h2, clamp(s * 0.55 + 0.05, 0.10, 0.36), 0.22));
     root.setProperty("--md-tertiary-container", hsla(h3, clamp(s * 0.65 + 0.06, 0.12, 0.42), 0.24));
 
-    root.setProperty("--md-glass", hsla(h, surfSat * 1.05, 0.125, 0.68));
-    root.setProperty("--md-glass-strong", hsla(h, surfSat * 1.10, 0.155, 0.80));
-    root.setProperty("--md-glow-1", hsla(h, clamp(s * 0.80 + 0.08, 0.14, 0.52), 0.27, 0.42));
-    root.setProperty("--md-glow-2", hsla(h2, clamp(s * 0.55 + 0.05, 0.10, 0.36), 0.22, 0.36));
-    root.setProperty("--md-shape-1", hsla(h, clamp(s * 0.80 + 0.08, 0.14, 0.52), 0.27, 0.44));
-    root.setProperty("--md-shape-2", hsla(h2, clamp(s * 0.55 + 0.05, 0.10, 0.36), 0.22, 0.40));
-    root.setProperty("--md-shape-3", hsla(h3, clamp(s * 0.65 + 0.06, 0.12, 0.42), 0.24, 0.34));
+    root.setProperty("--md-glass", hsla(h, surfSat * 1.05, 0.125, 0.56));
+    root.setProperty("--md-glass-strong", hsla(h, surfSat * 1.12, 0.155, 0.72));
+    root.setProperty("--md-glass-card", hsla(h, surfSat * 1.12, 0.155, 0.54));
+    root.setProperty("--md-glass-pill", hsla(h, surfSat * 1.15, 0.195, 0.50));
+    root.setProperty("--md-glass-stage", hsla(h, surfSat, 0.064, 0.64));
+    root.setProperty("--md-glow-1", hsla(h, clamp(s * 0.80 + 0.08, 0.14, 0.52), 0.29, 0.52));
+    root.setProperty("--md-glow-2", hsla(h2, clamp(s * 0.55 + 0.05, 0.10, 0.36), 0.24, 0.44));
+    root.setProperty("--md-shape-1", hsla(h, clamp(s * 0.80 + 0.08, 0.14, 0.52), 0.29, 0.50));
+    root.setProperty("--md-shape-2", hsla(h2, clamp(s * 0.55 + 0.05, 0.10, 0.36), 0.24, 0.46));
+    root.setProperty("--md-shape-3", hsla(h3, clamp(s * 0.65 + 0.06, 0.12, 0.42), 0.26, 0.40));
   }
 
   /* --------------------------------------------------------------------------
@@ -318,8 +321,11 @@
   function initScroll() {
     const topbar = $("#topbar");
     const mockup = $("#desktop-frame");
+    const protruding = $(".protruding-card");
+    const banner = $(".dark-banner");
     const s1 = $("#bg-amoeba");
     const s2 = $("#bg-cookie");
+    const s3 = $("#bg-flower");
 
     let raf = null;
     function update() {
@@ -335,14 +341,55 @@
         mockup.style.setProperty("--mock-y", `${(-p * 12).toFixed(1)}px`);
       }
 
-      if (s1) s1.style.marginTop = `${(-y * 0.05).toFixed(1)}px`;
-      if (s2) s2.style.marginBottom = `${(-y * 0.04).toFixed(1)}px`;
+      // Layered parallax lift on protruding style card as you scroll past
+      if (protruding && banner && window.innerWidth > 960) {
+        const rect = banner.getBoundingClientRect();
+        const vh = window.innerHeight || 900;
+        const progress = clamp((vh - rect.top) / (vh + rect.height), 0, 1);
+        protruding.style.setProperty("--card-y", `${((0.5 - progress) * 26).toFixed(1)}px`);
+      }
+
+      if (s1) s1.style.marginTop = `${(-y * 0.055).toFixed(1)}px`;
+      if (s2) s2.style.marginBottom = `${(-y * 0.045).toFixed(1)}px`;
+      if (s3) s3.style.marginTop = `${(y * 0.03).toFixed(1)}px`;
     }
 
     window.addEventListener("scroll", () => {
       if (!raf) raf = requestAnimationFrame(update);
     }, { passive: true });
     update();
+  }
+
+  /* Liquid Glass cursor specular reflection + subtle 3D window tilt */
+  function initGlassMotion() {
+    if (reduced() || !window.matchMedia("(pointer: fine)").matches) return;
+
+    $$(".protruding-card, .features-shell, .md3-playground, .store-pill, .bento-pill").forEach(el => {
+      el.addEventListener("pointermove", e => {
+        const r = el.getBoundingClientRect();
+        el.style.setProperty("--gx", `${(e.clientX - r.left).toFixed(1)}px`);
+        el.style.setProperty("--gy", `${(e.clientY - r.top).toFixed(1)}px`);
+        el.style.setProperty("--glare-a", "1");
+      }, { passive: true });
+      el.addEventListener("pointerleave", () => {
+        el.style.setProperty("--glare-a", "0");
+      });
+    });
+
+    const win = $("#desktop-frame");
+    if (win) {
+      win.addEventListener("pointermove", e => {
+        const r = win.getBoundingClientRect();
+        const nx = (e.clientX - r.left) / r.width - 0.5;
+        const ny = (e.clientY - r.top) / r.height - 0.5;
+        win.style.setProperty("--tilt-y", `${(nx * 4.4).toFixed(2)}deg`);
+        win.style.setProperty("--tilt-x", `${(-ny * 3.4).toFixed(2)}deg`);
+      }, { passive: true });
+      win.addEventListener("pointerleave", () => {
+        win.style.setProperty("--tilt-y", "0deg");
+        win.style.setProperty("--tilt-x", "0deg");
+      });
+    }
   }
 
   function initReveal() {
@@ -422,6 +469,7 @@
     applyLang(lang);
     initReveal();
     initScroll();
+    initGlassMotion();
     initSquigglySlider();
     resetSlideTimer();
     hydrateRelease();

@@ -23,13 +23,17 @@
   --md-text: #f3edf0;
   --md-text-2: #b9aeb3;
   --md-text-3: #8a7f84;
-  --md-glass: rgba(35, 30, 32, 0.68);
-  --md-glass-strong: rgba(44, 38, 41, 0.78);
-  --md-glow-1: rgba(82, 59, 68, 0.42);
-  --md-glow-2: rgba(66, 53, 55, 0.36);
-  --md-shape-1: rgba(82, 59, 68, 0.44);
-  --md-shape-2: rgba(66, 53, 55, 0.40);
-  --md-shape-3: rgba(74, 61, 54, 0.34);
+  --md-glass: rgba(35, 30, 32, 0.56);
+  --md-glass-strong: rgba(44, 38, 41, 0.72);
+  --md-glass-card: rgba(44, 38, 41, 0.54);
+  --md-glass-pill: rgba(55, 48, 51, 0.50);
+  --md-glass-stage: rgba(16, 13, 15, 0.64);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.11), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+  --md-glow-1: rgba(98, 69, 81, 0.52);
+  --md-glow-2: rgba(74, 59, 64, 0.44);
+  --md-shape-1: rgba(96, 68, 80, 0.50);
+  --md-shape-2: rgba(76, 60, 65, 0.46);
+  --md-shape-3: rgba(86, 70, 62, 0.40);
   --shadow-soft: 0 28px 72px rgba(0, 0, 0, 0.42), 0 6px 20px rgba(0, 0, 0, 0.24);
   --shadow-float: 0 18px 44px rgba(0, 0, 0, 0.34);
   --spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -162,9 +166,9 @@ img { max-width: 100%; display: block; }
   padding: 0 12px 0 18px;
   border-radius: 999px;
   background: var(--md-glass);
-  backdrop-filter: blur(24px) saturate(1.25);
-  -webkit-backdrop-filter: blur(24px) saturate(1.25);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(28px) saturate(1.4);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  box-shadow: var(--glass-specular), 0 14px 36px rgba(0, 0, 0, 0.32);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -174,7 +178,7 @@ img { max-width: 100%; display: block; }
 
 .topbar.scrolled .topbar-pill {
   background: var(--md-glass-strong);
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--glass-specular), 0 20px 46px rgba(0, 0, 0, 0.46);
 }
 
 .nav-left {
@@ -246,42 +250,59 @@ img { max-width: 100%; display: block; }
   color: var(--md-primary);
 }
 
-/* Signature exteragram-inspired marquee Download pill in MD3E tonal palette */
-.marquee-cta {
+/* Static frosted MD3E Download button in Topbar (squircle -> pill + sheen) */
+.nav-dl-btn {
   position: relative;
-  width: 132px;
   height: 42px;
-  border-radius: 999px;
+  padding: 0 18px;
+  border-radius: 14px;
   background: var(--md-primary-container);
   color: var(--md-on-primary-container);
   overflow: hidden;
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   font-size: 14px;
   font-weight: 750;
-  transition: background-color 0.25s ease, color 0.25s ease, transform 0.3s var(--exd-spring);
+  box-shadow: var(--glass-specular), 0 8px 20px rgba(0, 0, 0, 0.22);
+  transition:
+    border-radius 0.36s var(--exd-spring),
+    background-color 0.28s ease,
+    color 0.28s ease,
+    transform 0.32s var(--exd-spring),
+    box-shadow 0.3s ease;
 }
 
-.marquee-cta:hover {
+.nav-dl-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.24) 50%, transparent 78%);
+  transform: translateX(-130%);
+  transition: transform 0.65s var(--spring);
+}
+
+.nav-dl-btn:hover {
+  border-radius: 999px;
   background: var(--md-primary);
   color: var(--md-on-primary);
-  transform: scale(1.04);
+  transform: translateY(-1px) scale(1.04);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.32);
 }
 
-.marquee-cta-track {
-  display: inline-flex;
-  white-space: nowrap;
-  will-change: transform;
-  animation: ctaMarquee 7.5s linear infinite;
+.nav-dl-btn:hover::before {
+  transform: translateX(130%);
 }
 
-.marquee-cta-track span {
-  padding-right: 20px;
+.nav-dl-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  transition: transform 0.32s var(--exd-spring);
 }
 
-@keyframes ctaMarquee {
-  from { transform: translateX(0); }
-  to   { transform: translateX(-50%); }
+.nav-dl-btn:hover svg {
+  transform: translateY(2px);
 }
 
 /* --------------------------------------------------------------------------
@@ -307,7 +328,12 @@ img { max-width: 100%; display: block; }
   margin: 0 auto 20px;
   display: grid;
   place-items: center;
-  animation: fadeUp 0.7s var(--spring) both;
+  animation: fadeUp 0.7s var(--spring) both, cookieFloat 5.5s ease-in-out 0.7s infinite alternate;
+}
+
+@keyframes cookieFloat {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-7px); }
 }
 
 .hero-icon-cookie svg {
@@ -364,6 +390,8 @@ img { max-width: 100%; display: block; }
 }
 
 .btn-primary {
+  position: relative;
+  overflow: hidden;
   height: 50px;
   padding: 0 28px;
   border-radius: 18px;
@@ -374,8 +402,17 @@ img { max-width: 100%; display: block; }
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
-  transition: border-radius 0.35s var(--exd-spring), transform 0.3s var(--exd-spring), background-color 0.35s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 14px 34px rgba(0, 0, 0, 0.32);
+  transition: border-radius 0.38s var(--exd-spring), transform 0.32s var(--exd-spring), background-color 0.35s ease;
+}
+
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.34) 50%, transparent 78%);
+  transform: translateX(-135%);
+  transition: transform 0.7s var(--spring);
 }
 
 .btn-primary:hover {
@@ -383,24 +420,32 @@ img { max-width: 100%; display: block; }
   transform: translateY(-2px) scale(1.03);
 }
 
+.btn-primary:hover::before { transform: translateX(135%); }
+
 .btn-primary svg {
   width: 18px;
   height: 18px;
   fill: currentColor;
+  transition: transform 0.32s var(--exd-spring);
 }
+
+.btn-primary:hover svg { transform: translateY(2px); }
 
 .version-chip {
   height: 50px;
   padding: 0 18px;
   border-radius: 999px;
-  background: var(--md-surface-container);
+  background: var(--md-glass-card);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  box-shadow: var(--glass-specular), 0 10px 26px rgba(0, 0, 0, 0.24);
   color: var(--md-text-2);
   font-size: 13.5px;
   font-weight: 650;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  transition: background-color 0.3s ease, color 0.3s ease, transform 0.3s var(--exd-spring);
 }
 
 .version-chip strong {
@@ -409,8 +454,9 @@ img { max-width: 100%; display: block; }
 }
 
 .version-chip:hover {
-  background: var(--md-surface-high);
+  background: var(--md-glass-strong);
   color: var(--md-text);
+  transform: translateY(-2px);
 }
 
 /* Live MD3E Seed Palette Switcher right under Hero actions */
@@ -420,10 +466,12 @@ img { max-width: 100%; display: block; }
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 14px;
+  padding: 8px 16px;
   border-radius: 999px;
-  background: var(--md-glass);
-  backdrop-filter: blur(18px);
+  background: var(--md-glass-card);
+  backdrop-filter: blur(24px) saturate(1.38);
+  -webkit-backdrop-filter: blur(24px) saturate(1.38);
+  box-shadow: var(--glass-specular), 0 10px 26px rgba(0, 0, 0, 0.24);
   animation: fadeUp 0.75s var(--spring) 0.22s both;
 }
 
@@ -470,10 +518,19 @@ img { max-width: 100%; display: block; }
   overflow: hidden;
   aspect-ratio: 1919 / 1034;
   background: var(--md-surface-deep);
-  box-shadow: 0 38px 100px rgba(0, 0, 0, 0.56), 0 12px 32px rgba(0, 0, 0, 0.34);
+  box-shadow: var(--glass-specular), 0 42px 108px rgba(0, 0, 0, 0.58), 0 12px 32px rgba(0, 0, 0, 0.34);
   cursor: zoom-in;
   will-change: transform;
-  transform: translateY(var(--mock-y, 0px)) scale(var(--mock-s, 0.97)) rotateX(var(--mock-rx, 5deg));
+  transform:
+    translateY(var(--mock-y, 0px))
+    scale(var(--mock-s, 0.97))
+    rotateX(calc(var(--mock-rx, 5deg) + var(--tilt-x, 0deg)))
+    rotateY(var(--tilt-y, 0deg));
+  transition: box-shadow 0.4s ease;
+}
+
+.desktop-window:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 46px 116px rgba(0, 0, 0, 0.64);
 }
 
 .desktop-window img {
@@ -521,14 +578,16 @@ img { max-width: 100%; display: block; }
 .dark-banner {
   position: relative;
   border-radius: 38px;
-  background: var(--md-surface-deep);
+  background: var(--md-glass-stage);
+  backdrop-filter: blur(30px) saturate(1.3);
+  -webkit-backdrop-filter: blur(30px) saturate(1.3);
   padding: 52px 48px 52px 54px;
   display: grid;
   grid-template-columns: 0.85fr 1.25fr;
   align-items: center;
   gap: 40px;
   margin-top: 48px;
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--glass-specular), var(--shadow-soft);
 }
 
 .dark-banner > * { min-width: 0; }
@@ -554,10 +613,33 @@ img { max-width: 100%; display: block; }
   position: relative;
   margin-top: -96px;
   border-radius: 32px;
-  background: var(--md-surface-container);
+  background: var(--md-glass-strong);
+  backdrop-filter: blur(32px) saturate(1.42);
+  -webkit-backdrop-filter: blur(32px) saturate(1.42);
   padding: 22px 22px 18px;
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--glass-specular), var(--shadow-soft);
+  transform: translateY(var(--card-y, 0px));
   transition: background-color 0.5s var(--spring);
+  overflow: hidden;
+}
+
+.protruding-card::before,
+.features-shell::before,
+.md3-playground::before,
+.store-pill::before,
+.bento-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--glare-a, 0);
+  background: radial-gradient(
+    360px circle at var(--gx, 50%) var(--gy, 50%),
+    rgba(255, 255, 255, 0.085),
+    transparent 65%
+  );
+  transition: opacity 0.35s ease;
 }
 
 .protruding-tabs {
@@ -605,12 +687,14 @@ img { max-width: 100%; display: block; }
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transform: scale(1.025);
-  transition: opacity 0.45s var(--spring), transform 0.6s var(--spring);
+  filter: blur(6px);
+  transform: scale(1.035);
+  transition: opacity 0.5s var(--spring), transform 0.65s var(--spring), filter 0.5s var(--spring);
 }
 
 .protruding-slide.active {
   opacity: 1;
+  filter: blur(0);
   transform: scale(1);
 }
 
@@ -653,13 +737,15 @@ img { max-width: 100%; display: block; }
    Compact Tonal Features Shell — REAL MawGram Client Elements (3 Zig-Zag Rows)
    -------------------------------------------------------------------------- */
 .features-shell {
+  position: relative;
+  overflow: hidden;
   margin-top: 32px;
   padding: 58px 54px;
   border-radius: 40px;
   background: var(--md-glass);
-  backdrop-filter: blur(26px) saturate(1.2);
-  -webkit-backdrop-filter: blur(26px) saturate(1.2);
-  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(30px) saturate(1.38);
+  -webkit-backdrop-filter: blur(30px) saturate(1.38);
+  box-shadow: var(--glass-specular), var(--shadow-soft);
   display: flex;
   flex-direction: column;
   gap: 68px;
@@ -823,10 +909,14 @@ img { max-width: 100%; display: block; }
 
 /* --- Visual 2: Real MD3E Controls (10-Petal Cookie Rail + Spring Toggles + Wavy MediaSlider) --- */
 .md3-playground {
+  position: relative;
+  overflow: hidden;
   border-radius: 28px;
   padding: 20px;
-  background: var(--md-surface-container);
-  box-shadow: var(--shadow-float);
+  background: var(--md-glass-card);
+  backdrop-filter: blur(26px) saturate(1.38);
+  -webkit-backdrop-filter: blur(26px) saturate(1.38);
+  box-shadow: var(--glass-specular), var(--shadow-float);
   display: grid;
   grid-template-columns: 62px 1fr;
   gap: 16px;
@@ -874,6 +964,10 @@ img { max-width: 100%; display: block; }
 .cookie-btn[aria-pressed="true"] .cookie-shape {
   opacity: 1;
   transform: scale(1) rotate(0deg);
+}
+
+.cookie-btn[aria-pressed="true"] .cookie-shape svg {
+  animation: shapeSpinSlow 18s linear infinite;
 }
 
 .cookie-btn svg.ic {
@@ -1006,9 +1100,14 @@ img { max-width: 100%; display: block; }
 }
 
 .bento-pill {
+  position: relative;
+  overflow: hidden;
   padding: 18px 20px;
   border-radius: 22px;
-  background: var(--md-surface-container);
+  background: var(--md-glass-card);
+  backdrop-filter: blur(24px) saturate(1.35);
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  box-shadow: var(--glass-specular), 0 12px 28px rgba(0, 0, 0, 0.22);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1018,7 +1117,7 @@ img { max-width: 100%; display: block; }
 
 .bento-pill:hover {
   transform: translateX(6px);
-  background: var(--md-surface-high);
+  background: var(--md-glass-strong);
 }
 
 .bento-pill.accent {
@@ -1040,12 +1139,17 @@ img { max-width: 100%; display: block; }
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  background: var(--md-surface-high);
+  background: var(--md-glass-pill);
   color: var(--md-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  transition: transform 0.36s var(--exd-spring);
+}
+
+.bento-pill:hover .bento-ic {
+  transform: scale(1.12) rotate(-5deg);
 }
 
 .bento-pill.accent .bento-ic {
@@ -1153,19 +1257,25 @@ img { max-width: 100%; display: block; }
 }
 
 .store-pill {
+  position: relative;
+  overflow: hidden;
   padding: 16px 18px;
   border-radius: 22px;
-  background: var(--md-surface-container);
+  background: var(--md-glass-card);
+  backdrop-filter: blur(24px) saturate(1.38);
+  -webkit-backdrop-filter: blur(24px) saturate(1.38);
+  box-shadow: var(--glass-specular), 0 12px 30px rgba(0, 0, 0, 0.24);
   display: flex;
   align-items: center;
   gap: 13px;
   text-align: left;
-  transition: transform 0.3s var(--exd-spring), background-color 0.28s ease;
+  transition: transform 0.32s var(--exd-spring), background-color 0.28s ease, box-shadow 0.3s ease;
 }
 
 .store-pill:hover {
-  transform: translateY(-4px);
-  background: var(--md-surface-high);
+  transform: translateY(-4px) scale(1.015);
+  background: var(--md-glass-strong);
+  box-shadow: var(--glass-specular), 0 18px 40px rgba(0, 0, 0, 0.36);
 }
 
 .store-pill.primary-dl {
@@ -1211,7 +1321,10 @@ img { max-width: 100%; display: block; }
   max-width: 760px;
   padding: 10px 12px 10px 18px;
   border-radius: 18px;
-  background: var(--md-surface-low);
+  background: var(--md-glass);
+  backdrop-filter: blur(24px) saturate(1.35);
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  box-shadow: var(--glass-specular), 0 10px 26px rgba(0, 0, 0, 0.22);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1251,7 +1364,10 @@ img { max-width: 100%; display: block; }
   margin-top: 38px;
   padding: 26px 28px;
   border-radius: 28px;
-  background: var(--md-surface-low);
+  background: var(--md-glass);
+  backdrop-filter: blur(26px) saturate(1.35);
+  -webkit-backdrop-filter: blur(26px) saturate(1.35);
+  box-shadow: var(--glass-specular), 0 14px 36px rgba(0, 0, 0, 0.24);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1340,17 +1456,38 @@ img { max-width: 100%; display: block; }
 
 .footer-links a:hover { color: var(--md-primary); }
 
-/* Scroll reveal */
+/* Scroll reveal + staggered spring children */
 .reveal {
   opacity: 0;
-  transform: translateY(28px);
-  transition: opacity 0.72s var(--spring), transform 0.8s var(--spring);
+  transform: translateY(32px) scale(0.985);
+  transition: opacity 0.78s var(--spring), transform 0.88s var(--spring);
 }
 
 .reveal.is-visible {
   opacity: 1;
   transform: none;
 }
+
+.store-grid .store-pill,
+.credits-section .credit-chip {
+  opacity: 0;
+  transform: translateY(18px) scale(0.96);
+  transition: opacity 0.6s var(--spring), transform 0.7s var(--exd-spring), background-color 0.28s ease, box-shadow 0.3s ease;
+}
+
+.store-grid.is-visible .store-pill,
+.credits-section.is-visible .credit-chip {
+  opacity: 1;
+  transform: none;
+}
+
+.store-grid.is-visible .store-pill:nth-child(2),
+.credits-section.is-visible .credit-chip:nth-child(2) { transition-delay: 0.06s; }
+.store-grid.is-visible .store-pill:nth-child(3),
+.credits-section.is-visible .credit-chip:nth-child(3) { transition-delay: 0.12s; }
+.store-grid.is-visible .store-pill:nth-child(4),
+.credits-section.is-visible .credit-chip:nth-child(4) { transition-delay: 0.18s; }
+.credits-section.is-visible .credit-chip:nth-child(5) { transition-delay: 0.24s; }
 
 /* Native Frosted <dialog> Lightbox */
 dialog.lightbox {
@@ -1444,5 +1581,5 @@ dialog.lightbox::backdrop {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .reveal { opacity: 1; transform: none; }
+  .reveal, .store-grid .store-pill, .credits-section .credit-chip { opacity: 1; transform: none; }
 }
