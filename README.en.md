@@ -4,6 +4,8 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-en-l-dark.svg"><img src="docs/readme/bar-en-l-light.svg" width="14.723%" alt=""></picture><a href="https://github.com/mawwki/MawGram/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-en-1-dark.svg"><img src="docs/readme/bar-en-1-light.svg" width="17.557%" alt="Releases"></picture></a><a href="https://github.com/metawka/exDesktop"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-en-2-dark.svg"><img src="docs/readme/bar-en-2-light.svg" width="19.015%" alt="exDesktop"></picture></a><a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-en-3-dark.svg"><img src="docs/readme/bar-en-3-light.svg" width="17.077%" alt="GPL-3.0"></picture></a><a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-en-4-dark.svg"><img src="docs/readme/bar-en-4-light.svg" width="16.905%" alt="Русский"></picture></a><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-en-r-dark.svg"><img src="docs/readme/bar-en-r-light.svg" width="14.723%" alt=""></picture>
 
+<a href="https://github.com/mawwki/MawGram/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/v/release/mawwki/MawGram?include_prereleases&style=for-the-badge&label=Release&labelColor=322825&color=723521"><img src="https://img.shields.io/github/v/release/mawwki/MawGram?include_prereleases&style=for-the-badge&label=Release&labelColor=f7e4df&color=8f4c36" alt="Release"></picture></a>&nbsp;<a href="https://github.com/mawwki/MawGram/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/downloads/mawwki/MawGram/total?style=for-the-badge&label=Downloads&labelColor=322825&color=723521"><img src="https://img.shields.io/github/downloads/mawwki/MawGram/total?style=for-the-badge&label=Downloads&labelColor=f7e4df&color=8f4c36" alt="Downloads"></picture></a>&nbsp;<a href="https://github.com/mawwki/MawGram/stargazers"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/stars/mawwki/MawGram?style=for-the-badge&label=Stars&labelColor=322825&color=723521"><img src="https://img.shields.io/github/stars/mawwki/MawGram?style=for-the-badge&label=Stars&labelColor=f7e4df&color=8f4c36" alt="Stars"></picture></a>&nbsp;<a href="https://github.com/mawwki/MawGram/actions/workflows/linux-build.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/actions/workflow/status/mawwki/MawGram/linux-build.yml?style=for-the-badge&label=Linux%20CI&labelColor=322825&color=723521"><img src="https://img.shields.io/github/actions/workflow/status/mawwki/MawGram/linux-build.yml?style=for-the-badge&label=Linux%20CI&labelColor=f7e4df&color=8f4c36" alt="Linux CI"></picture></a>
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/about-en-dark.svg"><img src="docs/readme/about-en-light.svg" width="100%" alt="Highlights"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-screens-en-dark.svg"><img src="docs/readme/hdr-screens-en-light.svg" width="100%" alt="Screenshots & UI modes"></picture>
@@ -23,6 +25,36 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/install-en-dark.svg"><img src="docs/readme/install-en-light.svg" width="100%" alt="Install MawGram"></picture>
 
 <a href="https://github.com/mawwki/MawGram/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/btn-download-en-dark.svg"><img src="docs/readme/btn-download-en-light.svg" width="auto" alt="Download for Windows"></picture></a>&nbsp;&nbsp;<a href="https://github.com/mawwki/MawGram/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/btn-releases-en-dark.svg"><img src="docs/readme/btn-releases-en-light.svg" width="auto" alt="All releases"></picture></a>
+
+</div>
+
+**One-line install on Linux (x86_64) & macOS:**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mawwki/MawGram/main/install.sh | sh
+```
+
+<details>
+<summary><b>Installer options & flags (<code>install.sh</code>)</b></summary>
+
+The script downloads the latest GitHub release, verifies its `SHA-256` digest, and **preserves** your user data on reinstall (`tdata/`, `extera_config.json`, `plugins/`, `log.txt`, `DebugLogs/`, `exd_crashes/`).
+
+- Non-interactive install using defaults:
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/mawwki/MawGram/main/install.sh | sh -s -- --yes
+  ```
+- Available flags:
+  - `--yes` (`-y`) — silent install with defaults
+  - `--prefix=DIR` — custom installation directory (default: `~/.local/share/MawGram/app` on Linux, `/Applications` on macOS)
+  - `--menu` / `--no-menu` — add or skip desktop application menu entry (Linux)
+  - `--ayu` / `--no-ayu` — enable or disable AyuGram features during setup
+  - `--tgws` / `--no-tgws` — install or skip `tg-ws-proxy` dependencies (macOS; Linux packages already ship bundled Python 3.11 with them)
+
+</details>
+
+<br>
+
+<div align="center">
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-build-en-dark.svg"><img src="docs/readme/hdr-build-en-light.svg" width="100%" alt="Build from source"></picture>
 
@@ -97,6 +129,42 @@ cmake --build out --config Release --target Telegram
 ```
 
 The `python` folder next to `MawGram.exe` is required for plugins.
+
+</details>
+
+<br>
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-faq-en-dark.svg"><img src="docs/readme/hdr-faq-en-light.svg" width="100%" alt="FAQ"></picture>
+
+</div>
+
+<details>
+<summary><b>How do I switch between UI modes (Glass + MD3E, MD3E, baseMD3, Telegram)?</b></summary>
+
+Open **Settings → MawGram Glass & MD3E** to switch instantaneously between all 4 UI modes and pick an accent color with automatic Material 3 Expressive tonal palette generation.
+
+</details>
+
+<details>
+<summary><b>Is <code>tdata</code> compatible with Telegram Desktop and exDesktop?</b></summary>
+
+Yes. Copy your `tdata/` folder next to `MawGram.exe` (portable build) or into the application data folder. MawGram-specific settings live separately in `extera_config.json` and will not conflict with the official client.
+
+</details>
+
+<details>
+<summary><b>Are auto-updates safe? Will my chats or plugins be wiped?</b></summary>
+
+Before applying an update, MawGram verifies the `SHA-256` checksum. Portable updates (and `install.sh` reinstalls) replace only the application files while keeping `tdata/`, `extera_config.json`, `plugins/`, `log.txt`, `DebugLogs/`, and `exd_crashes/` intact.
+
+</details>
+
+<details>
+<summary><b>How do plugins and PluginGuard work?</b></summary>
+
+MawGram runs a plugin runtime targeting `.plugin`, `.elyx`, and `.eaf` formats (in active development). Every plugin is scanned by the local **PluginGuard** vector security model before installation, with global permission controls and sandboxing.
 
 </details>
 
@@ -184,6 +252,8 @@ The `python` folder next to `MawGram.exe` is required for plugins.
 <br>
 
 <div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-en-l-dark.svg"><img src="docs/readme/comm-en-l-light.svg" width="12.363%" alt=""></picture><a href="https://t.me/MawGram"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-en-1-dark.svg"><img src="docs/readme/comm-en-1-light.svg" width="26.933%" alt="Telegram Channel"></picture></a><a href="https://t.me/MawGramChat"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-en-2-dark.svg"><img src="docs/readme/comm-en-2-light.svg" width="25.782%" alt="Community Chat"></picture></a><a href="https://github.com/mawwki/MawGram/issues"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-en-3-dark.svg"><img src="docs/readme/comm-en-3-light.svg" width="22.558%" alt="Report a Bug"></picture></a><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-en-r-dark.svg"><img src="docs/readme/comm-en-r-light.svg" width="12.363%" alt=""></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/wave-dark.svg"><img src="docs/readme/wave-light.svg" width="100%" alt=""></picture>
 

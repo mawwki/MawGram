@@ -84,6 +84,13 @@ ICONS_960 = {
     "balance": "M160-120v-80h280v-520q-27-9-43.5-32.5T380-804l-148 36 88 228q0 50-35 85t-85 35q-50 0-85-35t-35-85l88-228-48 12v-82l262-64q12-23 34.5-36.5T480-940q29 0 51.5 13.5T566-890l262 64v82l-48-12 88 228q0 50-35 85t-85 35q-50 0-85-35t-35-85l88-228-148-36q0 28-16.5 51.5T520-720v520h280v80H160Z",
     "person": "M372-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42ZM160-220v-34q0-38 19-65t49-41q67-30 128.5-45T480-420q62 0 123 15.5T731-360q31 14 50 41t19 65v34q0 25-17.5 42.5T740-160H220q-25 0-42.5-17.5T160-220Z",
     "archive": "M200-120q-33 0-56.5-23.5T120-200v-499q-18-11-29-29.5T80-770v-50q0-33 23.5-56.5T160-900h640q33 0 56.5 23.5T880-820v50q0 23-11 41.5T840-699v499q0 33-23.5 56.5T760-120H200Zm0-560v480h560v-480H200Zm-40-80h640v-60H160v60Zm200 280h240v-80H360v80Z",
+    "help": "M478-240q21 0 35.5-14.5T528-290q0-21-14.5-35.5T478-340q-21 0-35.5 14.5T428-290q0 21 14.5 35.5T478-240Zm-36-154h74q0-33 7.5-52t42.5-52q26-26 41-49.5t15-56.5q0-56-41-86t-97-30q-57 0-92.5 30T342-618l66 26q5-18 22.5-39t53.5-21q32 0 48 17.5t16 38.5q0 20-12 37.5T506-526q-44 39-54 59t-10 73Zm38 314q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Z",
+    "bug": "M480-120q-64 0-114.5-33T283-240l-95 54-40-69 103-60q-3-11-5-22.5t-4-22.5H120v-80h122q2-12 4-23.5t5-22.5l-103-60 40-69 94 55q8-14 18.5-27.5T322-612q-2-7-2-14v-14q0-24 7-46t19-41l-66-66 56-57 70 68q17-9 35.5-13.5T480-800q20 0 39 5t36 14l69-69 56 57-66 66q12 19 18.5 41t6.5 46v13.5q0 6.5-2 13.5 11 11 21.5 25t18.5 28l95-54 40 69-104 59q3 11 5.5 22.5T718-440h122v80H718q-2 12-4 23.5t-5 22.5l103 60-40 69-95-55q-32 54-82.5 87T480-120Zm-80-240h160v-80H400v80Zm0-160h160v-80H400v80Z",
+    "forum": "M280-240q-17 0-28.5-11.5T240-280v-80h520v-360h80q17 0 28.5 11.5T880-680v600L720-240H280ZM80-280v-560q0-17 11.5-28.5T120-880h520q17 0 28.5 11.5T680-840v360q0 17-11.5 28.5T640-440H240L80-280Z",
+}
+
+ICONS_24 = {
+    "telegram": "M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z",
 }
 
 # ---------------------------------------------------------------------------
@@ -155,6 +162,12 @@ def scallop_path(cx: float, cy: float, r_base: float, r_amp: float, petals: int,
 
 
 def icon_960(name: str, cx: float, cy: float, size: float, fill: str) -> str:
+    if name in ICONS_24:
+        d = ICONS_24[name]
+        scale = size / 24.0
+        tx = cx - size / 2.0
+        ty = cy - size / 2.0
+        return f'<path d="{d}" fill="{fill}" transform="translate({tx:.1f} {ty:.1f}) scale({scale:.4f})"/>'
     d = ICONS_960[name]
     scale = size / 960.0
     tx = cx - size / 2.0
@@ -342,6 +355,69 @@ def make_action_bar(lang: str, mode: str, g_b64: str, r_b64: str) -> tuple[dict[
         cap_w, 88, "", no_font_style, f'<rect x="-40" width="{cap_w + 40:.1f}" height="88" rx="32" fill="{p["card_bg"]}"/>'
     )
     meta.append((f"bar-{lang}-r", cap_w / 840.0 * 100.0))
+
+    return svgs, meta
+
+
+# ---------------------------------------------------------------------------
+# 2.5. Community & Feedback Pill Bar (sliced to 840 x 88, 100% seamless)
+# ---------------------------------------------------------------------------
+def make_community_bar(lang: str, mode: str, g_b64: str, r_b64: str) -> tuple[dict[str, str], list[tuple[str, float]]]:
+    p = PALETTES[mode]
+    items = (
+        [
+            ("telegram", "Канал MawGram"),
+            ("forum", "Чат MawGram"),
+            ("bug", "Сообщить о баге"),
+        ]
+        if lang == "ru"
+        else [
+            ("telegram", "Telegram Channel"),
+            ("forum", "Community Chat"),
+            ("bug", "Report a Bug"),
+        ]
+    )
+
+    widths = []
+    for ico, label in items:
+        tw = est_text_w(label, 15.5, 600)
+        pill_w = max(148.0, 48.0 + tw + 26.0)
+        widths.append(round(pill_w + 12.0, 2))
+
+    total_mid = sum(widths)
+    cap_w = round((840.0 - total_mid) / 2.0, 2)
+
+    svgs: dict[str, str] = {}
+    meta: list[tuple[str, float]] = []
+
+    no_font_style = build_style(g_b64, None, include_font=False)
+    svgs[f"comm-{lang}-l-{mode}.svg"] = svg_wrap(
+        cap_w, 88, "", no_font_style, f'<rect width="{cap_w + 40:.1f}" height="88" rx="32" fill="{p["card_bg"]}"/>'
+    )
+    meta.append((f"comm-{lang}-l", cap_w / 840.0 * 100.0))
+
+    for idx, ((ico, label), slice_w) in enumerate(zip(items, widths), start=1):
+        has_cyr = any("\u0400" <= c <= "\u04ff" for c in label)
+        st = build_style(g_b64, r_b64 if has_cyr else None, include_font=True)
+        pill_w = slice_w - 12.0
+        tw = est_text_w(label, 15.5, 600)
+        content_w = 21.0 + 9.0 + tw
+        start_x = max(18.0, (pill_w - content_w) / 2.0)
+        body = (
+            f'<rect x="-1" width="{slice_w + 2:.1f}" height="88" fill="{p["card_bg"]}"/>'
+            f'<g transform="translate(6 21)"><g class="pop" style="animation-delay:{(idx - 1) * 0.08:.2f}s">'
+            f'<rect width="{pill_w:.1f}" height="46" rx="23" fill="{p["secondary_container"]}"/>'
+            f'{icon_960(ico, start_x + 10.5, 23.0, 20.5, p["on_secondary_container"])}'
+            f'<text x="{start_x + 30.0:.1f}" y="28.6" fill="{p["on_secondary_container"]}" style="font-size:15.5px;font-weight:600;">{html.escape(label)}</text>'
+            f"</g></g>"
+        )
+        svgs[f"comm-{lang}-{idx}-{mode}.svg"] = svg_wrap(slice_w, 88, label, st, body)
+        meta.append((f"comm-{lang}-{idx}", slice_w / 840.0 * 100.0))
+
+    svgs[f"comm-{lang}-r-{mode}.svg"] = svg_wrap(
+        cap_w, 88, "", no_font_style, f'<rect x="-40" width="{cap_w + 40:.1f}" height="88" rx="32" fill="{p["card_bg"]}"/>'
+    )
+    meta.append((f"comm-{lang}-r", cap_w / 840.0 * 100.0))
 
     return svgs, meta
 
@@ -590,7 +666,7 @@ def make_wave(mode: str, g_b64: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 6. Install Card (840 x 200)
+# 6. Install Card (840 x 254)
 # ---------------------------------------------------------------------------
 def make_install(lang: str, mode: str, g_b64: str, r_b64: str) -> str:
     p = PALETTES[mode]
@@ -599,19 +675,21 @@ def make_install(lang: str, mode: str, g_b64: str, r_b64: str) -> str:
     title = "Установка MawGram" if lang == "ru" else "Install MawGram"
     rows = (
         [
-            ("desktop", "Windows", "установщик MawGram-setup-x64.exe или portable-архив MawGram-portable-x64.zip"),
-            ("terminal", "Linux / macOS", "сборка из исходного кода ниже · Gentoo: emerge net-im/mawgram"),
+            ("desktop", "Windows", "установщик MawGram-setup-x64.exe или portable-архив (автообновление + SHA-256)"),
+            ("terminal", "Linux / macOS", "быстрая установка одной командой через install.sh (curl | sh) + SHA-256"),
+            ("code", "Gentoo / Source", "emerge net-im/mawgram или сборка из исходного кода ниже"),
         ]
         if lang == "ru"
         else [
-            ("desktop", "Windows", "installer MawGram-setup-x64.exe or portable archive MawGram-portable-x64.zip"),
-            ("terminal", "Linux / macOS", "build from source below · Gentoo: emerge net-im/mawgram"),
+            ("desktop", "Windows", "MawGram-setup-x64.exe or portable archive (auto-updates + SHA-256)"),
+            ("terminal", "Linux / macOS", "one-line installer via install.sh (curl | sh) with SHA-256 verification"),
+            ("code", "Gentoo / Source", "emerge net-im/mawgram or build from source below"),
         ]
     )
 
     badge = scallop_path(48, 45.5, 18.6, 1.5, 9, phase=-math.pi / 2, steps=120)
     parts = [
-        f'<rect width="840" height="200" rx="32" fill="{p["card_bg"]}"/>',
+        f'<rect width="840" height="254" rx="32" fill="{p["card_bg"]}"/>',
         f'<path class="pop" d="{badge}" fill="{p["primary_container"]}"/>',
         f'<g class="pop" style="animation-delay:0.05s">{icon_960("download", 48.0, 45.5, 22.0, p["on_primary_container"])}</g>',
         f'<text x="82" y="53.5" fill="{p["on_surface"]}" style="font-size:24px;font-weight:600;" class="up">{html.escape(title)}</text>',
@@ -619,19 +697,19 @@ def make_install(lang: str, mode: str, g_b64: str, r_b64: str) -> str:
 
     for idx, (ico, plat, desc) in enumerate(rows):
         ry = 86 + idx * 54
-        plat_w = max(92.0, est_text_w(plat, 13.5, 600) + 22.0)
+        plat_w = max(116.0, est_text_w(plat, 13.0, 600) + 22.0)
         parts.append(
-            f'<g class="up" style="animation-delay:{0.12 + idx * 0.1:.2f}s">'
+            f'<g class="up" style="animation-delay:{0.12 + idx * 0.09:.2f}s">'
             f'<rect x="28" y="{ry}" width="784" height="46" rx="16" fill="{p["row_bg"]}"/>'
             f'<circle cx="54" cy="{ry + 23}" r="15" fill="{p["secondary_container"]}"/>'
             f'{icon_960(ico, 54.0, ry + 23.0, 18.0, p["on_secondary_container"])}'
             f'<rect x="78" y="{ry + 10}" width="{plat_w:.1f}" height="26" rx="9" fill="{p["chip_bg"]}"/>'
             f'<text x="{78 + plat_w / 2:.1f}" y="{ry + 27.6:.1f}" fill="{p["primary"]}" text-anchor="middle" style="font-size:13px;font-weight:600;">{html.escape(plat)}</text>'
-            f'<text x="{88 + plat_w:.1f}" y="{ry + 28.4:.1f}" fill="{p["on_surface_variant"]}" style="font-size:14.5px;font-weight:450;">{html.escape(desc)}</text>'
+            f'<text x="{88 + plat_w:.1f}" y="{ry + 28.4:.1f}" fill="{p["on_surface_variant"]}" style="font-size:14px;font-weight:450;">{html.escape(desc)}</text>'
             f"</g>"
         )
 
-    return svg_wrap(840, 200, title, style, "".join(parts))
+    return svg_wrap(840, 254, title, style, "".join(parts))
 
 
 # ---------------------------------------------------------------------------
@@ -661,7 +739,7 @@ def make_section_header(ico: str, title: str, subtitle: str, lang: str, mode: st
 # ---------------------------------------------------------------------------
 CREDITS = {
     "ru": [
-        ("fork", "exDesktop", "Исходный код клиента (материнский проект)", "GPL-3.0 · Parent", True),
+        ("fork", "exDesktop", "Исходный код клиента (материнский проект)", "GPL-3.0 · Основа", True),
         ("send", "Telegram Desktop", "Базовый клиент (основа exDesktop)", "GPL-3.0", False),
         ("extension", "exteraGram", "Функции и формат плагинов", "GPL-2.0", False),
         ("shield", "AyuGram Desktop", "Примеры реализации для компьютера", "GPL-3.0", False),
@@ -788,6 +866,7 @@ def main() -> None:
     g_b64, r_b64, logo_b64 = load_assets()
 
     bar_meta: dict[str, list[tuple[str, float]]] = {}
+    comm_meta: dict[str, list[tuple[str, float]]] = {}
 
     for mode in ("dark", "light"):
         # Wave divider
@@ -811,6 +890,12 @@ def main() -> None:
             bar_svgs, meta = make_action_bar(lang, mode, g_b64, r_b64)
             bar_meta[lang] = meta
             for fname, content in bar_svgs.items():
+                (OUT / fname).write_text(content, encoding="utf-8")
+
+            # Community & feedback bar
+            comm_svgs, cmeta = make_community_bar(lang, mode, g_b64, r_b64)
+            comm_meta[lang] = cmeta
+            for fname, content in comm_svgs.items():
                 (OUT / fname).write_text(content, encoding="utf-8")
 
             # About / Highlights
@@ -868,11 +953,23 @@ def main() -> None:
                 ),
                 encoding="utf-8",
             )
+            (OUT / f"hdr-faq-{lang}-{mode}.svg").write_text(
+                make_section_header(
+                    "help",
+                    "Частые вопросы" if lang == "ru" else "FAQ",
+                    "4 ответа" if lang == "ru" else "4 answers",
+                    lang,
+                    mode,
+                    g_b64,
+                    r_b64,
+                ),
+                encoding="utf-8",
+            )
             (OUT / f"hdr-credits-{lang}-{mode}.svg").write_text(
                 make_section_header(
                     "heart",
                     "Благодарности и исходный код" if lang == "ru" else "Credits & upstream",
-                    "GPL-3.0" if lang == "ru" else "GPL-3.0",
+                    "GPL-3.0",
                     lang,
                     mode,
                     g_b64,
@@ -890,6 +987,8 @@ def main() -> None:
     print("Generated SVGs in:", OUT)
     for lang, meta in bar_meta.items():
         print(f"Bar percentages ({lang}):", [(k, f"{v:.3f}%") for k, v in meta], "sum=", sum(v for _, v in meta))
+    for lang, meta in comm_meta.items():
+        print(f"Comm percentages ({lang}):", [(k, f"{v:.3f}%") for k, v in meta], "sum=", sum(v for _, v in meta))
 
 
 if __name__ == "__main__":

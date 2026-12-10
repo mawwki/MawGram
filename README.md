@@ -4,6 +4,8 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-l-dark.svg"><img src="docs/readme/bar-ru-l-light.svg" width="15.980%" alt=""></picture><a href="https://github.com/mawwki/MawGram/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-1-dark.svg"><img src="docs/readme/bar-ru-1-light.svg" width="15.849%" alt="Релизы"></picture></a><a href="https://github.com/metawka/exDesktop"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-2-dark.svg"><img src="docs/readme/bar-ru-2-light.svg" width="19.015%" alt="exDesktop"></picture></a><a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-3-dark.svg"><img src="docs/readme/bar-ru-3-light.svg" width="17.077%" alt="GPL-3.0"></picture></a><a href="README.en.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-4-dark.svg"><img src="docs/readme/bar-ru-4-light.svg" width="16.099%" alt="English"></picture></a><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/bar-ru-r-dark.svg"><img src="docs/readme/bar-ru-r-light.svg" width="15.980%" alt=""></picture>
 
+<a href="https://github.com/mawwki/MawGram/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/v/release/mawwki/MawGram?include_prereleases&style=for-the-badge&label=%D0%92%D0%B5%D1%80%D1%81%D0%B8%D1%8F&labelColor=322825&color=723521"><img src="https://img.shields.io/github/v/release/mawwki/MawGram?include_prereleases&style=for-the-badge&label=%D0%92%D0%B5%D1%80%D1%81%D0%B8%D1%8F&labelColor=f7e4df&color=8f4c36" alt="Версия"></picture></a>&nbsp;<a href="https://github.com/mawwki/MawGram/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/downloads/mawwki/MawGram/total?style=for-the-badge&label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&labelColor=322825&color=723521"><img src="https://img.shields.io/github/downloads/mawwki/MawGram/total?style=for-the-badge&label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&labelColor=f7e4df&color=8f4c36" alt="Загрузки"></picture></a>&nbsp;<a href="https://github.com/mawwki/MawGram/stargazers"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/stars/mawwki/MawGram?style=for-the-badge&label=%D0%97%D0%B2%D1%91%D0%B7%D0%B4%D1%8B&labelColor=322825&color=723521"><img src="https://img.shields.io/github/stars/mawwki/MawGram?style=for-the-badge&label=%D0%97%D0%B2%D1%91%D0%B7%D0%B4%D1%8B&labelColor=f7e4df&color=8f4c36" alt="Звёзды"></picture></a>&nbsp;<a href="https://github.com/mawwki/MawGram/actions/workflows/linux-build.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/actions/workflow/status/mawwki/MawGram/linux-build.yml?style=for-the-badge&label=Linux%20CI&labelColor=322825&color=723521"><img src="https://img.shields.io/github/actions/workflow/status/mawwki/MawGram/linux-build.yml?style=for-the-badge&label=Linux%20CI&labelColor=f7e4df&color=8f4c36" alt="Linux CI"></picture></a>
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/about-ru-dark.svg"><img src="docs/readme/about-ru-light.svg" width="100%" alt="Главное в MawGram"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-screens-ru-dark.svg"><img src="docs/readme/hdr-screens-ru-light.svg" width="100%" alt="Скриншоты и режимы стиля"></picture>
@@ -23,6 +25,36 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/install-ru-dark.svg"><img src="docs/readme/install-ru-light.svg" width="100%" alt="Установка MawGram"></picture>
 
 <a href="https://github.com/mawwki/MawGram/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/btn-download-ru-dark.svg"><img src="docs/readme/btn-download-ru-light.svg" width="auto" alt="Скачать для Windows"></picture></a>&nbsp;&nbsp;<a href="https://github.com/mawwki/MawGram/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/btn-releases-ru-dark.svg"><img src="docs/readme/btn-releases-ru-light.svg" width="auto" alt="Все релизы"></picture></a>
+
+</div>
+
+**Установка на Linux (x86_64) и macOS одной командой:**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mawwki/MawGram/main/install.sh | sh
+```
+
+<details>
+<summary><b>Параметры и флаги установщика <code>install.sh</code></b></summary>
+
+Скрипт скачивает последний релиз с GitHub, проверяет контрольную сумму `SHA-256` и при переустановке **сохраняет** пользовательские данные (`tdata/`, `extera_config.json`, `plugins/`, `log.txt`, `DebugLogs/`, `exd_crashes/`).
+
+- Тихая установка со значениями по умолчанию:
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/mawwki/MawGram/main/install.sh | sh -s -- --yes
+  ```
+- Доступные флаги:
+  - `--yes` (`-y`) — неинтерактивная установка без вопросов
+  - `--prefix=DIR` — указать каталог установки (по умолчанию `~/.local/share/MawGram/app` на Linux, `/Applications` на macOS)
+  - `--menu` / `--no-menu` — добавить или пропустить ярлык в меню приложений (Linux)
+  - `--ayu` / `--no-ayu` — включить или отключить функции AyuGram при установке
+  - `--tgws` / `--no-tgws` — установить или пропустить зависимости `tg-ws-proxy` (macOS; в Linux-сборке встроенный Python 3.11 уже включает их)
+
+</details>
+
+<br>
+
+<div align="center">
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-build-ru-dark.svg"><img src="docs/readme/hdr-build-ru-light.svg" width="100%" alt="Сборка из исходного кода"></picture>
 
@@ -97,6 +129,42 @@ cmake --build out --config Release --target Telegram
 ```
 
 Для работы плагинов нужна папка `python` рядом с `MawGram.exe`.
+
+</details>
+
+<br>
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-faq-ru-dark.svg"><img src="docs/readme/hdr-faq-ru-light.svg" width="100%" alt="Частые вопросы"></picture>
+
+</div>
+
+<details>
+<summary><b>Как переключить режим стиля (Glass + MD3E, MD3E, baseMD3, Telegram)?</b></summary>
+
+Откройте **Настройки → MawGram Glass & MD3E** — там можно мгновенно переключить любой из 4 режимов интерфейса и выбрать акцентный цвет с автоматической генерацией тональной палитры Material 3 Expressive.
+
+</details>
+
+<details>
+<summary><b>Можно ли перенести <code>tdata</code> из Telegram Desktop или exDesktop?</b></summary>
+
+Да. Просто скопируйте папку `tdata/` рядом с `MawGram.exe` (в портативной сборке) или в рабочий каталог данных. Настройки самого MawGram хранятся отдельно в `extera_config.json` и не конфликтуют со стандартным клиентом.
+
+</details>
+
+<details>
+<summary><b>Безопасны ли автообновления? Не сотрутся ли мои чаты и плагины?</b></summary>
+
+Перед установкой обновления клиент проверяет контрольную сумму `SHA-256`. При обновлении портативной версии (и через `install.sh`) файлы клиента заменяются поверх, при этом `tdata/`, `extera_config.json`, `plugins/`, `log.txt`, `DebugLogs/` и `exd_crashes/` остаются нетронутыми.
+
+</details>
+
+<details>
+<summary><b>Как работают плагины и защита PluginGuard?</b></summary>
+
+MawGram поддерживает движок плагинов форматов `.plugin`, `.elyx` и `.eaf` (в активной доработке). Перед установкой каждый плагин проверяется локальной векторной моделью **PluginGuard**, а его разрешения и песочница настраиваются глобально в настройках плагинов.
 
 </details>
 
@@ -184,6 +252,8 @@ cmake --build out --config Release --target Telegram
 <br>
 
 <div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-ru-l-dark.svg"><img src="docs/readme/comm-ru-l-light.svg" width="12.343%" alt=""></picture><a href="https://t.me/MawGram"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-ru-1-dark.svg"><img src="docs/readme/comm-ru-1-light.svg" width="25.687%" alt="Канал MawGram"></picture></a><a href="https://t.me/MawGramChat"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-ru-2-dark.svg"><img src="docs/readme/comm-ru-2-light.svg" width="23.575%" alt="Чат MawGram"></picture></a><a href="https://github.com/mawwki/MawGram/issues"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-ru-3-dark.svg"><img src="docs/readme/comm-ru-3-light.svg" width="26.051%" alt="Сообщить о баге"></picture></a><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/comm-ru-r-dark.svg"><img src="docs/readme/comm-ru-r-light.svg" width="12.343%" alt=""></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/wave-dark.svg"><img src="docs/readme/wave-light.svg" width="100%" alt=""></picture>
 
