@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="dark">
+<html lang="ru" data-theme="dark" data-mode="glass-md3e">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,9 +15,10 @@
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
-  <!-- Real Blurred Raindrop-Glass Ambient Backdrop -->
+  <!-- Ambient Rain-Bokeh Glass Stage -->
   <div class="ambient-bg" aria-hidden="true">
     <div class="ambient-photo"></div>
+    <div class="ambient-aura"></div>
     <div class="ambient-vignette"></div>
   </div>
 
@@ -26,11 +27,14 @@
     <defs>
       <symbol id="i-download" viewBox="0 -960 960 960"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol>
       <symbol id="i-terminal" viewBox="0 -960 960 960"><path d="M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H160v400Zm140-40-56-56 103-104-104-104 57-56 160 160-160 160Zm180 0v-80h240v80H480Z"/></symbol>
+      <symbol id="i-compare" viewBox="0 -960 960 960"><path d="M400-120H200q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h200v-80h80v880h-80v-80ZM200-240h200v-240L200-240Zm360 120v-360l200 240v-520H560v-80h200q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H560Z"/></symbol>
+      <symbol id="i-drag" viewBox="0 -960 960 960"><path d="M320-280 120-480l200-200 56 56-104 104h416L584-624l56-56 200 200-200 200-56-56 104-104H272l104 104-56 56Z"/></symbol>
       <symbol id="i-palette" viewBox="0 -960 960 960"><path d="M480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-84 32-157t87.5-127q55.5-54 130-85T489-880q79 0 150 26.5T763.5-780q53.5 47 85 111.5T880-527q0 108-63 170.5T650-294h-75q-18 0-31 14t-13 31q0 20 14.5 38t14.5 43q0 26-24.5 57T480-80Z"/></symbol>
       <symbol id="i-bolt" viewBox="0 -960 960 960"><path d="m422-232 207-248H469l29-227-185 267h139l-30 208ZM320-80l40-280H160l360-520h80l-40 320h240L400-80h-80Z"/></symbol>
       <symbol id="i-shield" viewBox="0 -960 960 960"><path d="M480-80q-139-35-229.5-159.5T160-516v-244l320-120 320 120v244q0 152-90.5 276.5T480-80Zm-42-260 226-226-56-58-170 170-84-84-56 56 140 142Z"/></symbol>
       <symbol id="i-chat" viewBox="0 -960 960 960"><path d="M240-400h320v-80H240v80Zm0-120h480v-80H240v80Zm0-120h480v-80H240v80ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Z"/></symbol>
       <symbol id="i-sparkle" viewBox="0 -960 960 960"><path d="M480-80q0-83-31.5-156T363-363q-54-54-127-85.5T80-480q83 0 156-31.5T363-597q54-54 85.5-127T480-880q0 83 31.5 156T597-597q54 54 127 85.5T880-480q-83 0-156 31.5T597-363q-54 54-85.5 127T480-80Z"/></symbol>
+      <symbol id="i-send" viewBox="0 -960 960 960"><path d="M120-160v-640l760 320-760 320Zm80-120 474-200-474-200v140l240 60-240 60v140Z"/></symbol>
       <symbol id="i-arrow" viewBox="0 -960 960 960"><path d="M654-658 263-267q-9 9-21 9t-21-9q-9-9-9-21t9-21l391-391H264q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h420q12.75 0 21.38 8.62Q714-742.75 714-730v420q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-348Z"/></symbol>
       <symbol id="i-zoom" viewBox="0 -960 960 960"><path d="M120-120v-240h80v104l124-124 56 56-124 124h104v80H120Zm480 0v-80h104L580-324l56-56 124 124v-104h80v240H600ZM324-580 200-704v104h-80v-240h240v80H256l124 124-56 56Zm312 0-56-56 124-124H600v-80h240v240h-80v-104L636-580Z"/></symbol>
       <symbol id="i-sun" viewBox="0 -960 960 960"><path d="M440-760v-160h80v160h-80Zm266 110-55-55 112-115 56 57-113 113Zm54 210v-80h160v80H760ZM440-40v-160h80v160h-80ZM254-652 140-763l57-56 113 113-56 54Zm508 512L651-255l54-54 114 110-57 59ZM40-440v-80h160v80H40Zm157 300-56-57 112-112 29 27 29 28-114 114Zm283-100q-100 0-170-70t-70-170q0-100 70-170t170-70q100 0 170 70t70 170q0 100-70 170t-170 70Z"/></symbol>
@@ -68,13 +72,17 @@
             <span data-i18n="nav_download">Скачать</span>
           </a>
         </div>
+        <div class="scroll-progress" aria-hidden="true"></div>
       </header>
     </div>
 
-    <!-- Centered Editorial Hero + Real App Window Showcase -->
+    <!-- Centered Editorial Hero + Interactive Pixel-Exact Split Comparison -->
     <section id="top" class="hero">
       <a class="hero-badge" href="https://github.com/mawwki/MawGram/releases/latest" target="_blank" rel="noopener">
-        <span id="badge-version" class="hero-badge-tag">v0.6.9.8</span>
+        <span class="hero-badge-tag">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="badge-version">v0.6.9.8</span>
+        </span>
         <span data-i18n="badge_text">Форк exDesktop · GPL-3.0</span>
       </a>
 
@@ -104,98 +112,169 @@
         <a href="https://github.com/metawka/exDesktop" target="_blank" rel="noopener">exDesktop</a>
       </div>
 
-      <!-- Real MawGram App Showcase -->
+      <!-- Interactive Split-Compare & 4-Mode App Window -->
       <div id="styles" class="showcase">
-        <div class="window-shell">
-          <div id="window-viewport" class="window-viewport" role="button" tabindex="0" aria-label="Open fullscreen">
-            <img id="stage-img" src="screenshots/glass-md3e.jpg" alt="Glass + MD3E">
-            <span class="window-zoom-pill">
+        <div id="window-shell" class="window-shell">
+          <div id="window-viewport" class="window-viewport is-compare" style="--split:54%">
+            <img id="stage-base" src="screenshots/telegram.jpg" alt="Telegram" fetchpriority="high">
+            <img id="stage-top" class="compare-top" src="screenshots/glass-md3e.jpg" alt="Glass + MD3E" fetchpriority="high">
+
+            <span id="cmp-left" class="compare-label left">Glass + MD3E</span>
+            <span id="cmp-right" class="compare-label right">Telegram</span>
+
+            <div id="compare-handle" class="compare-handle" aria-hidden="true">
+              <div class="compare-knob"><svg><use href="#i-drag"/></svg></div>
+            </div>
+
+            <button id="window-zoom-btn" class="window-zoom-btn" type="button">
               <svg><use href="#i-zoom"/></svg>
               <span data-i18n="zoom_hint">Во весь экран</span>
-            </span>
+            </button>
+
+            <span id="cat-runner" class="cat-runner" aria-hidden="true">🐱</span>
           </div>
         </div>
 
         <div class="mode-dock" role="tablist" aria-label="UI modes">
-          <button class="mode-btn" role="tab" aria-selected="true">Glass + MD3E</button>
-          <button class="mode-btn" role="tab" aria-selected="false">MD3E</button>
-          <button class="mode-btn" role="tab" aria-selected="false">baseMD3</button>
-          <button class="mode-btn" role="tab" aria-selected="false">Telegram</button>
+          <button class="mode-btn" role="tab" data-view="compare" aria-selected="true">
+            <svg><use href="#i-compare"/></svg>
+            <span data-i18n="tab_compare">Сравнить</span>
+          </button>
+          <button class="mode-btn" role="tab" data-view="0" aria-selected="false">Glass + MD3E</button>
+          <button class="mode-btn" role="tab" data-view="1" aria-selected="false">MD3E</button>
+          <button class="mode-btn" role="tab" data-view="2" aria-selected="false">baseMD3</button>
+          <button class="mode-btn" role="tab" data-view="3" aria-selected="false">Telegram</button>
         </div>
 
         <p id="mode-caption" class="mode-caption"></p>
       </div>
     </section>
 
-    <!-- Asymmetric Bento Features Grid -->
+    <!-- Interactive Bento Grid -->
     <section id="features" class="section reveal">
       <div class="section-header">
         <span class="section-kicker" data-i18n="feat_kicker">Возможности</span>
         <h2 data-i18n="feat_title">Продумано до каждого пикселя</h2>
-        <p data-i18n="feat_sub">Визуальная эстетика Liquid Glass в сочетании с мощью десктопного клиента.</p>
+        <p data-i18n="feat_sub"></p>
       </div>
 
       <div class="bento">
+        <!-- Tile 1: Live Dynamic Accent & Spring Controls Playground -->
         <article class="bento-card featured span-7">
           <div>
             <div class="bento-top">
               <span class="bento-icon"><svg><use href="#i-palette"/></svg></span>
               <span class="bento-tag">Glass + MD3E</span>
             </div>
-            <h3 style="margin-top:18px" data-i18n="b1_title">Liquid Glass и 4 режима интерфейса</h3>
+            <h3 data-i18n="b1_title">Liquid Glass и динамическая палитра MD3E</h3>
             <p class="bento-lead" data-i18n="b1_lead"></p>
           </div>
-          <svg class="mini-wave" viewBox="0 0 600 16" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M0 8 Q 20 1, 40 8 T 80 8 T 120 8 T 160 8 T 200 8 T 240 8 T 280 8 T 320 8 T 360 8 T 400 8 T 440 8 T 480 8 T 520 8 T 560 8 T 600 8" fill="none" stroke="currentColor" stroke-width="1.5"/>
-          </svg>
+
+          <div class="md3-playground">
+            <div class="play-top">
+              <div class="play-swatches" role="group" aria-label="Accent colors">
+                <button class="swatch" type="button" data-palette="mauve" aria-pressed="true" style="background:#cbb5bd" title="Mauve #A6979C"></button>
+                <button class="swatch" type="button" data-palette="peach" aria-pressed="false" style="background:#ffb59e" title="Terracotta Peach"></button>
+                <button class="swatch" type="button" data-palette="sky" aria-pressed="false" style="background:#9bc4ff" title="Glass Sky"></button>
+                <button class="swatch" type="button" data-palette="sage" aria-pressed="false" style="background:#b8d49c" title="Sage"></button>
+                <button class="swatch" type="button" data-palette="orchid" aria-pressed="false" style="background:#dfbee8" title="Orchid"></button>
+              </div>
+              <button id="spring-toggle" class="spring-toggle" type="button" role="switch" aria-checked="true" aria-label="MD3E Spring Toggle">
+                <span class="spring-thumb"></span>
+              </button>
+            </div>
+            <div class="play-chat">
+              <div class="mini-bubble" data-i18n="play_msg">Палитра пересчитана мгновенно ✨</div>
+              <span class="mini-fab" title="MD3E Squircle FAB"><svg><use href="#i-send"/></svg></span>
+            </div>
+            <div class="squiggly-row" aria-hidden="true">
+              <div class="squiggly-track">
+                <svg width="100%" height="16" viewBox="0 0 320 16" preserveAspectRatio="none">
+                  <path class="squiggly-wave" d="M0 8 Q 7 2, 14 8 T 28 8 T 42 8 T 56 8 T 70 8 T 84 8 T 98 8 T 112 8 T 126 8 T 140 8 T 154 8 T 168 8 T 182 8 T 196 8 T 210 8 T 224 8 T 238 8 T 252 8 T 266 8 T 280 8 T 294 8 T 308 8 T 322 8 T 336 8 T 350 8"/>
+                </svg>
+              </div>
+              <span class="squiggly-time">0:42</span>
+            </div>
+          </div>
+
           <div id="b1-pills" class="bento-pills"></div>
         </article>
 
+        <!-- Tile 2: PluginGuard Live Vector Scanner -->
         <article class="bento-card span-5">
           <div>
             <div class="bento-top">
               <span class="bento-icon"><svg><use href="#i-bolt"/></svg></span>
               <span class="bento-tag">PluginGuard</span>
             </div>
-            <h3 style="margin-top:18px" data-i18n="b2_title">Плагины и защита PluginGuard</h3>
+            <h3 data-i18n="b2_title">Плагины и защита PluginGuard</h3>
             <p class="bento-lead" data-i18n="b2_lead"></p>
           </div>
+
+          <div class="guard-card">
+            <div class="guard-head">
+              <span>custom_theme.plugin</span>
+              <span class="guard-status" data-i18n="guard_safe">Безопасно ✓</span>
+            </div>
+            <div class="guard-bar"><div class="guard-fill"></div></div>
+            <div class="guard-meta">
+              <span data-i18n="guard_score">Vector score: 0.02</span>
+              <span data-i18n="guard_sandbox">Песочница: активна</span>
+            </div>
+          </div>
+
           <div id="b2-pills" class="bento-pills"></div>
         </article>
 
+        <!-- Tile 3: Privacy & AyuGram -->
         <article class="bento-card span-4">
           <div>
             <div class="bento-top">
               <span class="bento-icon"><svg><use href="#i-shield"/></svg></span>
               <span class="bento-tag">AyuGram</span>
             </div>
-            <h3 style="margin-top:18px" data-i18n="b3_title">Приватность и AyuGram</h3>
+            <h3 data-i18n="b3_title">Приватность и AyuGram</h3>
             <p class="bento-lead" data-i18n="b3_lead"></p>
           </div>
-          <div id="b3-pills" class="bento-pills"></div>
+          <div class="mini-toggles">
+            <div class="mini-toggle-row"><span data-i18n="priv_1">Режим призрака</span><span class="pill-dot"></span></div>
+            <div class="mini-toggle-row"><span data-i18n="priv_2">Удалённые и история правок</span><span class="pill-dot"></span></div>
+            <div class="mini-toggle-row"><span data-i18n="priv_3">Streamer Mode и защита паролей</span><span class="pill-dot"></span></div>
+          </div>
         </article>
 
+        <!-- Tile 4: Messages & Quick Chats Dock -->
         <article class="bento-card span-4">
           <div>
             <div class="bento-top">
               <span class="bento-icon"><svg><use href="#i-chat"/></svg></span>
               <span class="bento-tag">Messaging</span>
             </div>
-            <h3 style="margin-top:18px" data-i18n="b4_title">Сообщения и быстрый доступ</h3>
+            <h3 data-i18n="b4_title">Сообщения и быстрый доступ</h3>
             <p class="bento-lead" data-i18n="b4_lead"></p>
+          </div>
+          <div class="mini-dock" aria-hidden="true">
+            <span class="mini-dock-item"><span class="mini-dock-ava" style="background:#5c92f5"></span>MawGram</span>
+            <span class="mini-dock-item"><span class="mini-dock-ava" style="background:#46c49a"></span>Saved</span>
+            <span class="mini-dock-item"><span class="mini-dock-ava" style="background:#d96bb6"></span>Chat</span>
           </div>
           <div id="b4-pills" class="bento-pills"></div>
         </article>
 
+        <!-- Tile 5: Network, Media & Fun Stuff -->
         <article class="bento-card span-4">
           <div>
             <div class="bento-top">
               <span class="bento-icon"><svg><use href="#i-sparkle"/></svg></span>
               <span class="bento-tag">tg-ws-proxy</span>
             </div>
-            <h3 style="margin-top:18px" data-i18n="b5_title">Сеть, медиа и «Смешнявки»</h3>
+            <h3 data-i18n="b5_title">Сеть, медиа и «Смешнявки»</h3>
             <p class="bento-lead" data-i18n="b5_lead"></p>
           </div>
+          <button id="cat-toggle" class="cat-btn" type="button" aria-pressed="false">
+            <span>🐱</span>
+            <span id="cat-label" data-i18n="cat_btn">Запустить кота в шапке</span>
+          </button>
           <div id="b5-pills" class="bento-pills"></div>
         </article>
       </div>
@@ -210,12 +289,10 @@
       </div>
 
       <div class="glass-panel">
-        <div class="panel-top">
-          <div class="os-dock" role="tablist">
-            <button class="os-tab" role="tab" data-os="win" aria-selected="true" data-i18n="tab_win">Windows</button>
-            <button class="os-tab" role="tab" data-os="unix" aria-selected="false" data-i18n="tab_unix">Linux / macOS</button>
-            <button class="os-tab" role="tab" data-os="src" aria-selected="false" data-i18n="tab_src">Gentoo / Исходники</button>
-          </div>
+        <div class="os-dock" role="tablist">
+          <button class="os-tab" role="tab" data-os="win" aria-selected="true" data-i18n="tab_win">Windows</button>
+          <button class="os-tab" role="tab" data-os="unix" aria-selected="false" data-i18n="tab_unix">Linux / macOS</button>
+          <button class="os-tab" role="tab" data-os="src" aria-selected="false" data-i18n="tab_src">Gentoo / Исходники</button>
         </div>
 
         <div class="os-panel" data-os="win">
@@ -224,7 +301,7 @@
               <div>
                 <h3 data-i18n="win_setup_title">Установщик Windows</h3>
                 <p data-i18n="win_setup_desc"></p>
-                <span class="dl-meta">MawGram-setup-x64.exe · SHA-256</span>
+                <span id="setup-meta" class="dl-meta">MawGram-setup-x64.exe · SHA-256</span>
               </div>
               <a id="dl-win-setup" class="btn btn-primary" href="https://github.com/mawwki/MawGram/releases/latest">
                 <svg><use href="#i-download"/></svg>
@@ -236,7 +313,7 @@
               <div>
                 <h3 data-i18n="win_port_title">Портативная сборка</h3>
                 <p data-i18n="win_port_desc"></p>
-                <span class="dl-meta">MawGram-portable-x64.zip · SHA-256</span>
+                <span id="port-meta" class="dl-meta">MawGram-portable-x64.zip · SHA-256</span>
               </div>
               <a id="dl-win-portable" class="btn btn-glass" href="https://github.com/mawwki/MawGram/releases/latest">
                 <svg><use href="#i-download"/></svg>
@@ -274,7 +351,7 @@ cmake --build build --target Telegram</pre>
       </div>
     </section>
 
-    <!-- FAQ -->
+    <!-- Native Exclusive Accordion FAQ -->
     <section id="faq" class="section reveal">
       <div class="section-header">
         <span class="section-kicker" data-i18n="faq_kicker">FAQ</span>
@@ -298,7 +375,7 @@ cmake --build build --target Telegram</pre>
               <h3>exDesktop</h3>
               <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
             </div>
-            <p style="margin-top:8px" data-i18n="c1_desc">Исходный код клиента (материнский проект)</p>
+            <p data-i18n="c1_desc">Исходный код клиента (материнский проект)</p>
           </div>
           <span class="credit-badge" data-i18n="c1_badge">GPL-3.0 · Основа</span>
         </a>
@@ -309,7 +386,7 @@ cmake --build build --target Telegram</pre>
               <h3>Telegram Desktop</h3>
               <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
             </div>
-            <p style="margin-top:8px" data-i18n="c2_desc">Базовый клиент (основа exDesktop)</p>
+            <p data-i18n="c2_desc">Базовый клиент (основа exDesktop)</p>
           </div>
           <span class="credit-badge">GPL-3.0</span>
         </a>
@@ -320,7 +397,7 @@ cmake --build build --target Telegram</pre>
               <h3>exteraGram</h3>
               <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
             </div>
-            <p style="margin-top:8px" data-i18n="c3_desc">Функции и формат плагинов</p>
+            <p data-i18n="c3_desc">Функции и формат плагинов</p>
           </div>
           <span class="credit-badge">GPL-2.0</span>
         </a>
@@ -331,7 +408,7 @@ cmake --build build --target Telegram</pre>
               <h3>AyuGram Desktop</h3>
               <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
             </div>
-            <p style="margin-top:8px" data-i18n="c4_desc">Примеры реализации для ПК</p>
+            <p data-i18n="c4_desc">Примеры реализации для ПК</p>
           </div>
           <span class="credit-badge">GPL-3.0</span>
         </a>
@@ -342,7 +419,7 @@ cmake --build build --target Telegram</pre>
               <h3>tg-ws-proxy</h3>
               <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
             </div>
-            <p style="margin-top:8px" data-i18n="c5_desc">Встроенный WebSocket-прокси</p>
+            <p data-i18n="c5_desc">Встроенный WebSocket-прокси</p>
           </div>
           <span class="credit-badge">MIT</span>
         </a>
@@ -353,7 +430,7 @@ cmake --build build --target Telegram</pre>
               <h3>Kangel Plugins Manager</h3>
               <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
             </div>
-            <p style="margin-top:8px" data-i18n="c6_desc">Проверка плагинов и PluginGuard</p>
+            <p data-i18n="c6_desc">Проверка плагинов и PluginGuard</p>
           </div>
           <span class="credit-badge">Security</span>
         </a>
@@ -373,8 +450,8 @@ cmake --build build --target Telegram</pre>
     </footer>
   </div>
 
-  <!-- Fullscreen Lightbox -->
-  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+  <!-- Native Modal Lightbox with light-dismiss & @starting-style -->
+  <dialog id="lightbox" class="lightbox" closedby="any" aria-label="Screenshot preview">
     <div class="lightbox-inner">
       <img id="lb-img" src="screenshots/glass-md3e.jpg" alt="Preview">
       <div class="lightbox-bar">
@@ -384,7 +461,7 @@ cmake --build build --target Telegram</pre>
         <button id="lb-close" type="button" data-i18n="lb_close">Закрыть</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <script src="site.js"></script>
 </body>

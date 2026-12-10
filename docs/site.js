@@ -1,5 +1,7 @@
 /* ==========================================================================
-   MawGram Product Site — Smoked Liquid Glass Interactive Controller
+   MawGram Flagship Site Controller
+   Split-Compare Drag Slider, MD3E Dynamic Accent Playground, Native <dialog>,
+   View Transitions API, Interactive install.sh Flag Builder, GitHub Hydration
    ========================================================================== */
 
 (() => {
@@ -17,23 +19,29 @@
       hero_dl_unix: "Linux / macOS",
       meta_platforms: "Windows · Linux · macOS",
       zoom_hint: "Во весь экран",
+      tab_compare: "Сравнить",
+      compare_caption: "Потяните ползунок влево или вправо — сравните Liquid Glass + MD3E и классический Telegram пиксель в пиксель.",
       modes: [
         {
+          id: "glass-md3e",
           name: "Glass + MD3E",
           img: "screenshots/glass-md3e.jpg",
           desc: "Полупрозрачное дымчатое стекло, размытый фон, парящие пузыри сообщений и мягкие блики."
         },
         {
+          id: "md3e",
           name: "MD3E",
           img: "screenshots/md3e.jpg",
           desc: "Material Design 3 Expressive: разделение слоёв только тональными поверхностями, живые фигуры на фоне и 10-лепестковая навигация."
         },
         {
+          id: "base-md3",
           name: "baseMD3",
           img: "screenshots/base-md3.jpg",
           desc: "Спокойный скруглённый Material 3 стиль из беты 0.5 с нейтральной графитовой палитрой."
         },
         {
+          id: "telegram",
           name: "Telegram",
           img: "screenshots/telegram.jpg",
           desc: "Привычный классический Telegram Desktop со всеми инструментами MawGram, AyuGram и плагинами."
@@ -41,22 +49,30 @@
       ],
       feat_kicker: "Возможности",
       feat_title: "Продумано до каждого пикселя",
-      feat_sub: "Визуальная эстетика Liquid Glass в сочетании с мощью десктопного клиента.",
-      b1_title: "Liquid Glass и 4 режима интерфейса",
-      b1_lead: "Переключайтесь на лету между Glass + MD3E, MD3E, baseMD3 и классическим Telegram с динамической палитрой из любого акцентного цвета.",
-      b1_pills: ["Smooth Scrolling", "Глобальные анимации", "7 иконок приложения", "Окно звонка Glass", "Splash screen"],
+      feat_sub: "Попробуйте живые элементы MawGram прямо здесь — динамическая палитра, пружинные контролы и защита плагинов.",
+      b1_title: "Liquid Glass и динамическая палитра MD3E",
+      b1_lead: "Выберите любой акцентный цвет — все поверхности, пузыри, пружинные переключатели и волнистый слайдер перестроятся на лету.",
+      play_msg: "Палитра пересчитана мгновенно ✨",
+      b1_pills: ["Smooth Scrolling", "Глобальные анимации", "7 иконок приложения", "Окно звонка Glass"],
       b2_title: "Плагины и защита PluginGuard",
       b2_lead: "Локальная векторная модель проверяет каждый плагин до установки, а песочница ограничивает права доступа.",
-      b2_pills: [".plugin / .elyx / .eaf", "Песочница", "ИИ-портирование", "AI Chat [бета]"],
+      guard_safe: "Безопасно ✓",
+      guard_score: "Vector score: 0.02",
+      guard_sandbox: "Песочница: активна",
+      b2_pills: [".plugin / .elyx / .eaf", "ИИ-портирование", "AI Chat [бета]"],
       b3_title: "Приватность и AyuGram",
-      b3_lead: "Режим призрака, сохранение удалённых сообщений и истории правок, Streamer Mode и предупреждение при вставке паролей.",
-      b3_pills: ["Без лимита аккаунтов", "Скрытие номера", "ID и дата рег."],
+      b3_lead: "Полный контроль над видимостью, историей сообщений и секретными данными.",
+      priv_1: "Режим призрака",
+      priv_2: "Удалённые и история правок",
+      priv_3: "Streamer Mode и защита паролей",
       b4_title: "Сообщения и быстрый доступ",
       b4_lead: "Нижняя панель быстрых чатов, QuoteReply, перевод с сохранением форматирования и пересылка с других аккаунтов.",
-      b4_pills: ["Панель быстрых чатов", "QuoteReply", "Макс. отложка"],
+      b4_pills: ["QuoteReply", "Макс. отложка", "Счётчик знаков"],
       b5_title: "Сеть, медиа и «Смешнявки»",
-      b5_lead: "Встроенный tg-ws-proxy, ускорение загрузок, кружки из видео, MD3E-уведомления, бегающие коты и «Кот-почтальон».",
-      b5_pills: ["tg-ws-proxy", "Локальный Premium", "SHA-256 обновления"],
+      b5_lead: "Встроенный tg-ws-proxy, ускорение загрузок, кружки из видео, MD3E-уведомления и бегающие коты.",
+      cat_btn: "Запустить кота в шапке",
+      cat_btn_on: "Кот бежит!",
+      b5_pills: ["tg-ws-proxy", "Локальный Premium", "SHA-256"],
       install_kicker: "Установка",
       install_title: "Готово за минуту",
       install_sub: "Установщик и портативная сборка для Windows, скрипт install.sh для Linux / macOS и сборка из исходников.",
@@ -123,23 +139,29 @@
       hero_dl_unix: "Linux / macOS",
       meta_platforms: "Windows · Linux · macOS",
       zoom_hint: "Fullscreen",
+      tab_compare: "Compare",
+      compare_caption: "Drag the glass slider left or right to compare Liquid Glass + MD3E against classic Telegram pixel-for-pixel.",
       modes: [
         {
+          id: "glass-md3e",
           name: "Glass + MD3E",
           img: "screenshots/glass-md3e.jpg",
           desc: "Smoked translucent glass panels, blurred atmospheric wallpaper, floating message bubbles and soft specular highlights."
         },
         {
+          id: "md3e",
           name: "MD3E",
           img: "screenshots/md3e.jpg",
           desc: "Material Design 3 Expressive: borderless tonal surfaces, animated background shapes and a 10-petal scalloped navigation tab."
         },
         {
+          id: "base-md3",
           name: "baseMD3",
           img: "screenshots/base-md3.jpg",
           desc: "Clean rounded Material 3 style from beta 0.5 with a calm neutral dark graphite palette."
         },
         {
+          id: "telegram",
           name: "Telegram",
           img: "screenshots/telegram.jpg",
           desc: "Classic Telegram Desktop look enhanced with all MawGram, AyuGram, Streamer Mode and plugin capabilities."
@@ -147,22 +169,30 @@
       ],
       feat_kicker: "Features",
       feat_title: "Crafted down to every pixel",
-      feat_sub: "Tactile Liquid Glass aesthetics paired with the full power of a desktop client.",
-      b1_title: "Liquid Glass & 4 UI modes",
-      b1_lead: "Switch seamlessly between Glass + MD3E, MD3E, baseMD3 and classic Telegram with a dynamic tonal palette from any accent color.",
-      b1_pills: ["Smooth Scrolling", "Global animations", "7 app icons", "Glass call window", "Splash screen"],
+      feat_sub: "Try live MawGram elements right here — dynamic tonal palettes, spring controls and plugin protection.",
+      b1_title: "Liquid Glass & dynamic MD3E palette",
+      b1_lead: "Pick any accent color and watch tonal surfaces, bubbles, spring toggles and the squiggly slider adapt live.",
+      play_msg: "Tonal palette updated live ✨",
+      b1_pills: ["Smooth Scrolling", "Global animations", "7 app icons", "Glass call window"],
       b2_title: "Plugins & PluginGuard security",
       b2_lead: "A local vector model scans every plugin before installation while sandboxing keeps permissions under your control.",
-      b2_pills: [".plugin / .elyx / .eaf", "Sandbox", "AI porting", "AI Chat [beta]"],
+      guard_safe: "Verified ✓",
+      guard_score: "Vector score: 0.02",
+      guard_sandbox: "Sandbox: active",
+      b2_pills: [".plugin / .elyx / .eaf", "AI porting", "AI Chat [beta]"],
       b3_title: "Privacy & AyuGram",
-      b3_lead: "Ghost mode, saved deleted messages and edit history, Streamer Mode, and warnings when pasting passwords or API keys.",
-      b3_pills: ["Unlimited accounts", "Hide phone", "IDs & reg dates"],
+      b3_lead: "Full control over visibility, message history and accidental secret pastes.",
+      priv_1: "Ghost Mode",
+      priv_2: "Deleted & edit history",
+      priv_3: "Streamer Mode & secret guard",
       b4_title: "Messages & quick access",
       b4_lead: "Bottom quick chats bar, built-in QuoteReply, formatting-preserving translation and cross-account forwarding.",
-      b4_pills: ["Quick chats bar", "QuoteReply", "Max schedule"],
+      b4_pills: ["QuoteReply", "Max schedule", "Char counter"],
       b5_title: "Network, media & «Fun stuff»",
-      b5_lead: "Built-in tg-ws-proxy, faster downloads, video circles from files, MD3E alerts, running cats and «Cat messenger».",
-      b5_pills: ["tg-ws-proxy", "Local Premium", "SHA-256 updates"],
+      b5_lead: "Built-in tg-ws-proxy, faster downloads, video circles from files, MD3E alerts and running cats.",
+      cat_btn: "Run cat in showcase",
+      cat_btn_on: "Cat running!",
+      b5_pills: ["tg-ws-proxy", "Local Premium", "SHA-256"],
       install_kicker: "Install",
       install_title: "Ready in a minute",
       install_sub: "Installer and portable builds for Windows, one-line install.sh for Linux / macOS, or build from source.",
@@ -218,54 +248,159 @@
     }
   };
 
+  // Dynamic MD3E playground tonal palettes (inspired by style::ComputeMd3Palette)
+  const PALETTES = {
+    mauve:  { accent: "#cbb5bd", surface: "#221d1f", bubble: "#45373d", on: "#1f1519" },
+    peach:  { accent: "#ffb59e", surface: "#241b19", bubble: "#563226", on: "#3f170b" },
+    sky:    { accent: "#9bc4ff", surface: "#1a2029", bubble: "#2a3e5e", on: "#0b2242" },
+    sage:   { accent: "#b8d49c", surface: "#1c2119", bubble: "#354728", on: "#1c2d0e" },
+    orchid: { accent: "#dfbee8", surface: "#211c24", bubble: "#483350", on: "#2b1633" }
+  };
+
   let lang = localStorage.getItem("maw_lang") || ((navigator.language || "ru").toLowerCase().startsWith("ru") ? "ru" : "en");
-  let theme = localStorage.getItem("maw_v3_theme") || "dark";
-  let activeMode = 0;
+  let theme = localStorage.getItem("maw_v4_theme") || "dark";
+  let viewState = "compare"; // "compare" | 0 | 1 | 2 | 3
+  let lbIndex = 0;
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
+  function withViewTransition(fn) {
+    if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.startViewTransition(fn);
+    } else {
+      fn();
+    }
+  }
+
   function applyTheme(t) {
     theme = t;
     document.documentElement.dataset.theme = t;
-    localStorage.setItem("maw_v3_theme", t);
+    localStorage.setItem("maw_v4_theme", t);
     $("#icon-sun").style.display = t === "dark" ? "block" : "none";
     $("#icon-moon").style.display = t === "light" ? "block" : "none";
   }
 
-  function renderMode(idx) {
-    activeMode = idx;
-    const m = I18N[lang].modes[idx];
-    const img = $("#stage-img");
-    if (img.getAttribute("src") !== m.img) {
-      img.style.opacity = "0.25";
-      setTimeout(() => {
-        img.src = m.img;
-        img.alt = m.name;
-        img.style.opacity = "1";
-      }, 100);
-    }
-    $("#mode-caption").textContent = m.desc;
-    $$(".mode-btn").forEach((b, i) => b.setAttribute("aria-selected", String(i === idx)));
-    if ($("#lightbox").classList.contains("open")) {
-      $("#lb-img").src = m.img;
-      $("#lb-title").textContent = m.name;
+  function renderShowcase(state) {
+    viewState = state;
+    const vp = $("#window-viewport");
+    const baseImg = $("#stage-base");
+    const topImg = $("#stage-top");
+    const handle = $("#compare-handle");
+    const lblL = $("#cmp-left");
+    const lblR = $("#cmp-right");
+    const modes = I18N[lang].modes;
+
+    $$(".mode-btn").forEach(btn => {
+      btn.setAttribute("aria-selected", String(btn.dataset.view === String(state)));
+    });
+
+    if (state === "compare") {
+      document.documentElement.dataset.mode = "glass-md3e";
+      vp.classList.add("is-compare");
+      vp.classList.remove("is-single");
+      baseImg.src = modes[3].img; // Telegram underneath
+      baseImg.alt = modes[3].name;
+      topImg.src = modes[0].img;  // Glass + MD3E on top
+      topImg.alt = modes[0].name;
+      topImg.hidden = false;
+      handle.hidden = false;
+      lblL.hidden = false;
+      lblR.hidden = false;
+      $("#mode-caption").textContent = I18N[lang].compare_caption;
+      lbIndex = 0;
+    } else {
+      const idx = Number(state);
+      const m = modes[idx];
+      lbIndex = idx;
+      document.documentElement.dataset.mode = m.id;
+      vp.classList.remove("is-compare");
+      vp.classList.add("is-single");
+      baseImg.src = m.img;
+      baseImg.alt = m.name;
+      topImg.hidden = true;
+      handle.hidden = true;
+      lblL.hidden = true;
+      lblR.hidden = true;
+      $("#mode-caption").textContent = m.desc;
     }
   }
 
-  function openLightbox() {
-    const m = I18N[lang].modes[activeMode];
+  /* ---- Interactive Split-Compare Dragging ---- */
+  function initCompareSlider() {
+    const vp = $("#window-viewport");
+    let dragging = false;
+
+    function setSplit(clientX) {
+      const rect = vp.getBoundingClientRect();
+      const pct = Math.max(6, Math.min(94, ((clientX - rect.left) / rect.width) * 100));
+      vp.style.setProperty("--split", `${pct.toFixed(2)}%`);
+    }
+
+    vp.addEventListener("pointerdown", e => {
+      if (e.target.closest(".window-zoom-btn")) return;
+      if (viewState !== "compare") {
+        openLightbox(lbIndex);
+        return;
+      }
+      dragging = true;
+      vp.setPointerCapture(e.pointerId);
+      setSplit(e.clientX);
+    });
+
+    vp.addEventListener("pointermove", e => {
+      if (!dragging) return;
+      setSplit(e.clientX);
+    });
+
+    const stop = () => { dragging = false; };
+    vp.addEventListener("pointerup", stop);
+    vp.addEventListener("pointercancel", stop);
+  }
+
+  /* ---- Subtle 3D Tilt on Window Shell ---- */
+  function initWindowTilt() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const shell = $("#window-shell");
+    shell.addEventListener("pointermove", e => {
+      if (e.buttons) return;
+      const r = shell.getBoundingClientRect();
+      const nx = (e.clientX - r.left) / r.width - 0.5;
+      const ny = (e.clientY - r.top) / r.height - 0.5;
+      shell.style.transform = `rotateX(${(-ny * 2.2).toFixed(2)}deg) rotateY(${(nx * 2.6).toFixed(2)}deg)`;
+    });
+    shell.addEventListener("pointerleave", () => {
+      shell.style.transform = "none";
+    });
+  }
+
+  /* ---- Native <dialog> Lightbox ---- */
+  function openLightbox(idx) {
+    lbIndex = idx;
+    const m = I18N[lang].modes[idx];
+    const dlg = $("#lightbox");
     $("#lb-img").src = m.img;
     $("#lb-title").textContent = m.name;
-    $("#lightbox").classList.add("open");
-    document.body.style.overflow = "hidden";
+    if (!dlg.open) dlg.showModal();
   }
 
-  function closeLightbox() {
-    $("#lightbox").classList.remove("open");
-    document.body.style.overflow = "";
+  function stepLightbox(delta) {
+    openLightbox((lbIndex + delta + 4) % 4);
   }
 
+  /* ---- Live MD3E Dynamic Accent Playground ---- */
+  function applyPlaygroundPalette(key) {
+    const p = PALETTES[key];
+    if (!p) return;
+    const root = document.documentElement.style;
+    root.setProperty("--play-accent", p.accent);
+    root.setProperty("--play-surface", p.surface);
+    root.setProperty("--play-bubble", p.bubble);
+    root.setProperty("--play-on-accent", p.on);
+    $$(".swatch").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.palette === key)));
+  }
+
+  /* ---- Language ---- */
   function applyLang(l) {
     lang = l;
     localStorage.setItem("maw_lang", l);
@@ -279,46 +414,38 @@
       if (d[k] !== undefined) el.textContent = d[k];
     });
 
-    for (let n = 1; n <= 5; n++) {
+    for (const n of [1, 2, 4, 5]) {
       const box = $(`#b${n}-pills`);
       if (box && d[`b${n}_pills`]) {
         box.innerHTML = d[`b${n}_pills`].map(t => `<span>${t}</span>`).join("");
       }
     }
 
+    const catBtn = $("#cat-toggle");
+    if (catBtn) {
+      const on = catBtn.getAttribute("aria-pressed") === "true";
+      $("#cat-label").textContent = on ? d.cat_btn_on : d.cat_btn;
+    }
+
+    // Native exclusive <details name="maw-faq">
     const faqEl = $("#faq-sheet");
     if (faqEl) {
-      const openIdx = $$(".faq-item").findIndex(el => el.classList.contains("open"));
+      const openIdx = $$(".faq-details", faqEl).findIndex(el => el.open);
       const activeFaq = openIdx >= 0 ? openIdx : 0;
       faqEl.innerHTML = d.faq.map((item, idx) => `
-        <div class="faq-item ${idx === activeFaq ? "open" : ""}">
-          <button class="faq-trigger" type="button" aria-expanded="${idx === activeFaq}">
+        <details class="faq-details" name="maw-faq" ${idx === activeFaq ? "open" : ""}>
+          <summary>
             <span>${item.q}</span>
             <span class="faq-plus" aria-hidden="true">
               <svg viewBox="0 -960 960 960"><path d="M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z"/></svg>
             </span>
-          </button>
-          <div class="faq-body"><div class="faq-body-inner"><p>${item.a}</p></div></div>
-        </div>
+          </summary>
+          <p class="faq-answer">${item.a}</p>
+        </details>
       `).join("");
-
-      $$(".faq-trigger", faqEl).forEach(btn => {
-        btn.addEventListener("click", () => {
-          const item = btn.closest(".faq-item");
-          const willOpen = !item.classList.contains("open");
-          $$(".faq-item", faqEl).forEach(o => {
-            o.classList.remove("open");
-            $(".faq-trigger", o).setAttribute("aria-expanded", "false");
-          });
-          if (willOpen) {
-            item.classList.add("open");
-            btn.setAttribute("aria-expanded", "true");
-          }
-        });
-      });
     }
 
-    renderMode(activeMode);
+    renderShowcase(viewState);
   }
 
   function updateUnixCmd() {
@@ -363,8 +490,12 @@
           if (setup) {
             $("#hero-dl-win").href = setup.browser_download_url;
             $("#dl-win-setup").href = setup.browser_download_url;
+            if (setup.size) $("#setup-meta").textContent = `${setup.name} · ${(setup.size / 1048576).toFixed(1)} MB · SHA-256`;
           }
-          if (portable) $("#dl-win-portable").href = portable.browser_download_url;
+          if (portable) {
+            $("#dl-win-portable").href = portable.browser_download_url;
+            if (portable.size) $("#port-meta").textContent = `${portable.name} · ${(portable.size / 1048576).toFixed(1)} MB · SHA-256`;
+          }
         }
       }
     } catch {}
@@ -400,25 +531,62 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     applyTheme(theme);
+    applyPlaygroundPalette("mauve");
     applyLang(lang);
+    initCompareSlider();
+    initWindowTilt();
     initSpotlight();
     initReveal();
     hydrateGitHub();
 
-    $("#theme-toggle").addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark"));
-    $("#lang-toggle").addEventListener("click", () => applyLang(lang === "ru" ? "en" : "ru"));
+    $("#theme-toggle").addEventListener("click", () => {
+      withViewTransition(() => applyTheme(theme === "dark" ? "light" : "dark"));
+    });
+    $("#lang-toggle").addEventListener("click", () => {
+      withViewTransition(() => applyLang(lang === "ru" ? "en" : "ru"));
+    });
 
-    $$(".mode-btn").forEach((b, i) => b.addEventListener("click", () => renderMode(i)));
-    $("#window-viewport").addEventListener("click", openLightbox);
-    $("#lb-close").addEventListener("click", closeLightbox);
-    $("#lb-prev").addEventListener("click", () => renderMode((activeMode + 3) % 4));
-    $("#lb-next").addEventListener("click", () => renderMode((activeMode + 1) % 4));
-    $("#lightbox").addEventListener("click", e => { if (e.target.id === "lightbox") closeLightbox(); });
-    document.addEventListener("keydown", e => {
-      if (!$("#lightbox").classList.contains("open")) return;
-      if (e.key === "Escape") closeLightbox();
-      if (e.key === "ArrowLeft") renderMode((activeMode + 3) % 4);
-      if (e.key === "ArrowRight") renderMode((activeMode + 1) % 4);
+    $$(".mode-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const v = btn.dataset.view;
+        renderShowcase(v === "compare" ? "compare" : Number(v));
+      });
+    });
+
+    $("#window-zoom-btn").addEventListener("click", e => {
+      e.stopPropagation();
+      openLightbox(lbIndex);
+    });
+
+    const dlg = $("#lightbox");
+    $("#lb-close").addEventListener("click", () => dlg.close());
+    $("#lb-prev").addEventListener("click", () => stepLightbox(-1));
+    $("#lb-next").addEventListener("click", () => stepLightbox(1));
+    // Backdrop click fallback for browsers without closedby="any"
+    dlg.addEventListener("click", e => {
+      if (e.target === dlg) dlg.close();
+    });
+    dlg.addEventListener("keydown", e => {
+      if (e.key === "ArrowLeft") stepLightbox(-1);
+      if (e.key === "ArrowRight") stepLightbox(1);
+    });
+
+    // Playground swatches & spring toggle
+    $$(".swatch").forEach(b => b.addEventListener("click", () => applyPlaygroundPalette(b.dataset.palette)));
+    const springToggle = $("#spring-toggle");
+    springToggle.addEventListener("click", () => {
+      const checked = springToggle.getAttribute("aria-checked") === "true";
+      springToggle.setAttribute("aria-checked", String(!checked));
+    });
+
+    // Cute running cat Easter egg toggle
+    $("#cat-toggle").addEventListener("click", () => {
+      const btn = $("#cat-toggle");
+      const active = btn.getAttribute("aria-pressed") !== "true";
+      btn.setAttribute("aria-pressed", String(active));
+      $("#cat-runner").classList.toggle("active", active);
+      $("#cat-label").textContent = active ? I18N[lang].cat_btn_on : I18N[lang].cat_btn;
+      if (active) $("#styles").scrollIntoView({ behavior: "smooth", block: "center" });
     });
 
     $$(".os-tab").forEach(tab => {
