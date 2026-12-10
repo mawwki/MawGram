@@ -712,6 +712,52 @@ def make_credit_card(idx: int, lang: str, mode: str, g_b64: str, r_b64: str) -> 
 
 
 # ---------------------------------------------------------------------------
+# 8.5. Clickable Screenshot Showcase Cards (412 x 296, 2x2 grid)
+# ---------------------------------------------------------------------------
+SCREENSHOTS = {
+    "ru": [
+        ("glass-md3e", "Glass + MD3E", "Прозрачное стекло и живой фон"),
+        ("md3e", "MD3E", "Тональные поверхности и фигуры"),
+        ("base-md3", "baseMD3", "Стиль Material 3 из беты 0.5"),
+        ("telegram", "Telegram", "Классический вид Telegram"),
+    ],
+    "en": [
+        ("glass-md3e", "Glass + MD3E", "Translucent glass & backdrop"),
+        ("md3e", "MD3E", "Tonal surfaces & live shapes"),
+        ("base-md3", "baseMD3", "Material 3 style from beta 0.5"),
+        ("telegram", "Telegram", "Classic Telegram Desktop look"),
+    ],
+}
+
+
+def load_screenshot_b64(slug: str) -> str:
+    thumb = CACHE / f"shot_{slug}.jpg"
+    raw = thumb.read_bytes() if thumb.exists() else (ROOT / "docs" / "screenshots" / f"{slug}.jpg").read_bytes()
+    return base64.b64encode(raw).decode("ascii")
+
+
+def make_screenshot_card(idx: int, lang: str, mode: str, g_b64: str, r_b64: str) -> str:
+    p = PALETTES[mode]
+    slug, title, desc = SCREENSHOTS[lang][idx]
+    style = build_style(g_b64, r_b64 if lang == "ru" else None)
+    img_b64 = load_screenshot_b64(slug)
+
+    body = (
+        f'<rect width="412" height="296" rx="28" fill="{p["card_bg"]}"/>'
+        f'<clipPath id="sc"><rect x="14" y="14" width="384" height="207" rx="18"/></clipPath>'
+        f'<g class="fade" clip-path="url(#sc)">'
+        f'<image href="data:image/jpeg;base64,{img_b64}" x="14" y="14" width="384" height="207" preserveAspectRatio="xMidYMid slice"/>'
+        f"</g>"
+        f'<rect x="14" y="14" width="384" height="207" rx="18" fill="none" stroke="{p["outline"]}" stroke-opacity="0.35" stroke-width="1"/>'
+        f'<text x="22" y="251" fill="{p["on_surface"]}" style="font-size:18.5px;font-weight:650;animation-delay:0.08s;" class="up">{html.escape(title)}</text>'
+        f'<text x="22" y="274" fill="{p["on_surface_variant"]}" style="font-size:13.5px;font-weight:450;animation-delay:0.14s;" class="up">{html.escape(desc)}</text>'
+        f'<circle cx="376" cy="258" r="18" fill="{p["chip_bg"]}"/>'
+        f'{icon_960("arrow_ne", 376.0, 258.0, 20.0, p["on_surface_variant"])}'
+    )
+    return svg_wrap(412, 296, title, style, body)
+
+
+# ---------------------------------------------------------------------------
 # 9. Standalone Pill CTA Buttons (height 56, rx 28)
 # ---------------------------------------------------------------------------
 def make_pill_button(ico: str, label: str, primary: bool, mode: str, g_b64: str, r_b64: str) -> str:
@@ -771,6 +817,24 @@ def main() -> None:
             (OUT / f"about-{lang}-{mode}.svg").write_text(
                 make_about(lang, mode, g_b64, r_b64), encoding="utf-8"
             )
+
+            # Screenshots section header & 4 clickable style cards
+            (OUT / f"hdr-screens-{lang}-{mode}.svg").write_text(
+                make_section_header(
+                    "media",
+                    "Скриншоты и режимы стиля" if lang == "ru" else "Screenshots & UI modes",
+                    "4 стиля · клик для увеличения" if lang == "ru" else "4 styles · click to zoom",
+                    lang,
+                    mode,
+                    g_b64,
+                    r_b64,
+                ),
+                encoding="utf-8",
+            )
+            for i in range(4):
+                (OUT / f"shot-{i + 1}-{lang}-{mode}.svg").write_text(
+                    make_screenshot_card(i, lang, mode, g_b64, r_b64), encoding="utf-8"
+                )
 
             # 6 Feature cards
             for i in range(6):

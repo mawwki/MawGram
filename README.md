@@ -6,6 +6,12 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/about-ru-dark.svg"><img src="docs/readme/about-ru-light.svg" width="100%" alt="Главное в MawGram"></picture>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-screens-ru-dark.svg"><img src="docs/readme/hdr-screens-ru-light.svg" width="100%" alt="Скриншоты и режимы стиля"></picture>
+
+<a href="docs/screenshots/glass-md3e.jpg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/shot-1-ru-dark.svg"><img src="docs/readme/shot-1-ru-light.svg" width="49%" alt="Glass + MD3E"></picture></a>&nbsp;<a href="docs/screenshots/md3e.jpg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/shot-2-ru-dark.svg"><img src="docs/readme/shot-2-ru-light.svg" width="49%" alt="MD3E"></picture></a>
+
+<a href="docs/screenshots/base-md3.jpg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/shot-3-ru-dark.svg"><img src="docs/readme/shot-3-ru-light.svg" width="49%" alt="baseMD3"></picture></a>&nbsp;<a href="docs/screenshots/telegram.jpg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/shot-4-ru-dark.svg"><img src="docs/readme/shot-4-ru-light.svg" width="49%" alt="Telegram"></picture></a>
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-1-ru-dark.svg"><img src="docs/readme/feat-1-ru-light.svg" width="49%" alt="Визуал"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-2-ru-dark.svg"><img src="docs/readme/feat-2-ru-light.svg" width="49%" alt="Сообщения"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-3-ru-dark.svg"><img src="docs/readme/feat-3-ru-light.svg" width="49%" alt="Ввод и медиа"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-4-ru-dark.svg"><img src="docs/readme/feat-4-ru-light.svg" width="49%" alt="Приватность"></picture>

@@ -6,6 +6,12 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/about-en-dark.svg"><img src="docs/readme/about-en-light.svg" width="100%" alt="Highlights"></picture>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hdr-screens-en-dark.svg"><img src="docs/readme/hdr-screens-en-light.svg" width="100%" alt="Screenshots & UI modes"></picture>
+
+<a href="docs/screenshots/glass-md3e.jpg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/shot-1-en-dark.svg"><img src="docs/readme/shot-1-en-light.svg" width="49%" alt="Glass + MD3E"></picture></a>&nbsp;<a href="docs/screenshots/md3e.jpg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/shot-2-en-dark.svg"><img src="docs/readme/shot-2-en-light.svg" width="49%" alt="MD3E"></picture></a>
+
+<a href="docs/screenshots/base-md3.jpg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/shot-3-en-dark.svg"><img src="docs/readme/shot-3-en-light.svg" width="49%" alt="baseMD3"></picture></a>&nbsp;<a href="docs/screenshots/telegram.jpg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/shot-4-en-dark.svg"><img src="docs/readme/shot-4-en-light.svg" width="49%" alt="Telegram"></picture></a>
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-1-en-dark.svg"><img src="docs/readme/feat-1-en-light.svg" width="49%" alt="Appearance"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-2-en-dark.svg"><img src="docs/readme/feat-2-en-light.svg" width="49%" alt="Messages"></picture>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-3-en-dark.svg"><img src="docs/readme/feat-3-en-light.svg" width="49%" alt="Input & media"></picture>&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/feat-4-en-dark.svg"><img src="docs/readme/feat-4-en-light.svg" width="49%" alt="Privacy"></picture>
