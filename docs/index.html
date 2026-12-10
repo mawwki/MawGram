@@ -1,458 +1,406 @@
 <!doctype html>
-<html lang="ru" data-theme="dark" data-mode="glass-md3e">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MawGram — Liquid Glass &amp; MD3 Expressive Telegram Client</title>
-  <meta name="description" content="MawGram — форк exDesktop с Liquid Glass, Material Design 3 Expressive, плавными анимациями, PluginGuard, tg-ws-proxy и функциями AyuGram / exteraGram.">
-  <meta property="og:title" content="MawGram — Liquid Glass &amp; MD3 Expressive">
-  <meta property="og:description" content="Настоящий Liquid Glass и Material Design 3 Expressive поверх полного функционала exDesktop, AyuGram и exteraGram.">
+  <title>MawGram — Клиент Telegram для ПК с Liquid Glass и MD3E</title>
+  <meta name="description" content="MawGram — модифицированный клиент Telegram для ПК на основе exDesktop с Liquid Glass, Material Design 3 Expressive, плагинами PluginGuard и tg-ws-proxy.">
+  <meta property="og:title" content="MawGram — Liquid Glass &amp; MD3E">
+  <meta property="og:description" content="Модифицированный клиент Telegram на основе exDesktop. 4 режима стиля, плагины, tg-ws-proxy и автообновления.">
   <meta property="og:image" content="screenshots/glass-md3e.jpg">
   <link rel="icon" type="image/png" href="logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
-  <!-- Living Parallax Ambient Rain-Bokeh Backdrop -->
-  <div class="ambient-bg" aria-hidden="true">
-    <div class="ambient-photo"></div>
-    <div class="ambient-aura"></div>
-    <div class="ambient-vignette"></div>
-  </div>
-
   <!-- Icon Sprite -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
-      <symbol id="i-download" viewBox="0 -960 960 960"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol>
-      <symbol id="i-terminal" viewBox="0 -960 960 960"><path d="M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H160v400Zm140-40-56-56 103-104-104-104 57-56 160 160-160 160Zm180 0v-80h240v80H480Z"/></symbol>
       <symbol id="i-palette" viewBox="0 -960 960 960"><path d="M480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-84 32-157t87.5-127q55.5-54 130-85T489-880q79 0 150 26.5T763.5-780q53.5 47 85 111.5T880-527q0 108-63 170.5T650-294h-75q-18 0-31 14t-13 31q0 20 14.5 38t14.5 43q0 26-24.5 57T480-80Z"/></symbol>
+      <symbol id="i-apps" viewBox="0 -960 960 960"><path d="M240-160q-33 0-56.5-23.5T160-240q0-33 23.5-56.5T240-320q33 0 56.5 23.5T320-240q0 33-23.5 56.5T240-160Zm240 0q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm240 0q-33 0-56.5-23.5T640-240q0-33 23.5-56.5T720-320q33 0 56.5 23.5T800-240q0 33-23.5 56.5T720-160ZM240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400ZM240-640q-33 0-56.5-23.5T160-720q0-33 23.5-56.5T240-800q33 0 56.5 23.5T320-720q0 33-23.5 56.5T240-640Zm240 0q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Zm240 0q-33 0-56.5-23.5T640-720q0-33 23.5-56.5T720-800q33 0 56.5 23.5T800-720q0 33-23.5 56.5T720-640Z"/></symbol>
       <symbol id="i-bolt" viewBox="0 -960 960 960"><path d="m422-232 207-248H469l29-227-185 267h139l-30 208ZM320-80l40-280H160l360-520h80l-40 320h240L400-80h-80Z"/></symbol>
       <symbol id="i-shield" viewBox="0 -960 960 960"><path d="M480-80q-139-35-229.5-159.5T160-516v-244l320-120 320 120v244q0 152-90.5 276.5T480-80Zm-42-260 226-226-56-58-170 170-84-84-56 56 140 142Z"/></symbol>
+      <symbol id="i-download" viewBox="0 -960 960 960"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol>
+      <symbol id="i-key" viewBox="0 -960 960 960"><path d="M280-240q-100 0-170-70T40-480q0-100 70-170t170-70q67 0 121.5 33t86.5 87h352l120 120-180 180-80-60-80 60-85-60h-47q-32 54-86.5 87T280-240Zm0-160q33 0 56.5-23.5T360-480q0-33-23.5-56.5T280-560q-33 0-56.5 23.5T200-480q0 33 23.5 56.5T280-400Z"/></symbol>
+      <symbol id="i-lock" viewBox="0 -960 960 960"><path d="M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm240-200q33 0 56.5-23.5T560-360q0-33-23.5-56.5T480-440q-33 0-56.5 23.5T400-360q0 33 23.5 56.5T480-280ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80Z"/></symbol>
       <symbol id="i-chat" viewBox="0 -960 960 960"><path d="M240-400h320v-80H240v80Zm0-120h480v-80H240v80Zm0-120h480v-80H240v80ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Z"/></symbol>
-      <symbol id="i-sparkle" viewBox="0 -960 960 960"><path d="M480-80q0-83-31.5-156T363-363q-54-54-127-85.5T80-480q83 0 156-31.5T363-597q54-54 85.5-127T480-880q0 83 31.5 156T597-597q54 54 127 85.5T880-480q-83 0-156 31.5T597-363q-54 54-85.5 127T480-80Z"/></symbol>
+      <symbol id="i-fork" viewBox="0 -960 960 960"><path d="M680-160q-50 0-85-35t-35-85q0-39 22.5-69.5T640-392v-88q0-33-23.5-56.5T560-560H400q-33 0-56.5 23.5T320-480v88q35 12 57.5 42.5T400-280q0 50-35 85t-85 35q-50 0-85-35t-35-85q0-39 22.5-69.5T240-392v-176q-35-12-57.5-42.5T160-680q0-50 35-85t85-35q50 0 85 35t35 85q0 39-22.5 69.5T320-568v40q19-16 42.5-24t49.5-8h148q66 0 113 47t47 113v8q35 12 57.5 42.5T800-280q0 50-35 85t-85 35Z"/></symbol>
       <symbol id="i-send" viewBox="0 -960 960 960"><path d="M120-160v-640l760 320-760 320Zm80-120 474-200-474-200v140l240 60-240 60v140Z"/></symbol>
-      <symbol id="i-arrow" viewBox="0 -960 960 960"><path d="M654-658 263-267q-9 9-21 9t-21-9q-9-9-9-21t9-21l391-391H264q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h420q12.75 0 21.38 8.62Q714-742.75 714-730v420q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-348Z"/></symbol>
-      <symbol id="i-zoom" viewBox="0 -960 960 960"><path d="M120-120v-240h80v104l124-124 56 56-124 124h104v80H120Zm480 0v-80h104L580-324l56-56 124 124v-104h80v240H600ZM324-580 200-704v104h-80v-240h240v80H256l124 124-56 56Zm312 0-56-56 124-124H600v-80h240v240h-80v-104L636-580Z"/></symbol>
-      <symbol id="i-sun" viewBox="0 -960 960 960"><path d="M440-760v-160h80v160h-80Zm266 110-55-55 112-115 56 57-113 113Zm54 210v-80h160v80H760ZM440-40v-160h80v160h-80ZM254-652 140-763l57-56 113 113-56 54Zm508 512L651-255l54-54 114 110-57 59ZM40-440v-80h160v80H40Zm157 300-56-57 112-112 29 27 29 28-114 114Zm283-100q-100 0-170-70t-70-170q0-100 70-170t170-70q100 0 170 70t70 170q0 100-70 170t-170 70Z"/></symbol>
-      <symbol id="i-moon" viewBox="0 -960 960 960"><path d="M480-120q-150 0-255-105T120-480q0-150 105-255t255-105q14 0 27.5 1t26.5 3q-41 29-65.5 75.5T444-660q0 90 63 153t153 63q55 0 101-24.5t75-65.5q2 13 3 26.5t1 27.5q0 150-105 255T480-120Z"/></symbol>
+      <symbol id="i-ext" viewBox="0 -960 960 960"><path d="M380-120H200q-33 0-56.5-23.5T120-200v-180q45-4 77.5-35.5T230-490q0-43-32.5-74.5T120-600v-180q0-33 23.5-56.5T200-860h160q4-42 35-71t75-29q44 0 75 29t35 71h160q33 0 56.5 23.5T820-780v160q42 4 71 35t29 75q0 44-29 75t-71 35v160q0 33-23.5 56.5T740-120H560q-4-45-35.5-77.5T450-230q-43 0-74.5 32.5T340-120h40Z"/></symbol>
+      <symbol id="i-desktop" viewBox="0 -960 960 960"><path d="M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-480H160v480Zm160 160v-40h320v40H320Z"/></symbol>
+      <symbol id="i-archive" viewBox="0 -960 960 960"><path d="M200-120q-33 0-56.5-23.5T120-200v-499q-18-11-29-29.5T80-770v-50q0-33 23.5-56.5T160-900h640q33 0 56.5 23.5T880-820v50q0 23-11 41.5T840-699v499q0 33-23.5 56.5T760-120H200Zm0-560v480h560v-480H200Zm-40-80h640v-60H160v60Zm200 280h240v-80H360v80Z"/></symbol>
+      <symbol id="i-terminal" viewBox="0 -960 960 960"><path d="M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H160v400Zm140-40-56-56 103-104-104-104 57-56 160 160-160 160Zm180 0v-80h240v80H480Z"/></symbol>
       <symbol id="i-telegram" viewBox="0 0 24 24"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></symbol>
-      <symbol id="i-code" viewBox="0 -960 960 960"><path d="M320-240 80-480l240-240 57 57-184 184 183 183-56 56Zm320 0-57-57 184-184-183-183 56-56 240 240-240 240Z"/></symbol>
     </defs>
   </svg>
 
-  <div class="container">
-    <!-- Floating Smoked Glass Navbar -->
-    <div class="nav-wrap">
-      <header id="navbar" class="navbar">
-        <a class="brand" href="#top">
-          <img src="logo.png" alt="MawGram">
-          <span>MawGram</span>
-        </a>
+  <!-- Minimal Top Header (exact exteragram.app/ru composition) -->
+  <header id="topbar" class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+        <span class="lang-sep" aria-hidden="true"></span>
+        <button class="lang-btn" type="button" data-lang="ru" aria-pressed="true">RU</button>
+      </div>
+
+      <div class="nav-right">
         <nav class="nav-links" aria-label="Main navigation">
-          <a href="#styles" data-i18n="nav_styles">Стили</a>
-          <a href="#features" data-i18n="nav_features">Возможности</a>
-          <a href="#install" data-i18n="nav_install">Установка</a>
-          <a href="#faq" data-i18n="nav_faq">FAQ</a>
-          <a href="#credits" data-i18n="nav_credits">Исходники</a>
+          <a href="#credits" data-i18n="nav_credits">Команда и код</a>
+          <a href="#features" data-i18n="nav_features">Функции</a>
         </nav>
-        <div class="nav-right">
-          <button id="theme-toggle" class="nav-icon-btn" type="button" aria-label="Toggle theme">
-            <svg id="icon-sun"><use href="#i-sun"/></svg>
-            <svg id="icon-moon" style="display:none"><use href="#i-moon"/></svg>
-          </button>
-          <button id="lang-toggle" class="nav-icon-btn" type="button" aria-label="Switch language">
-            <span id="lang-label">EN</span>
-          </button>
-          <a class="nav-cta" href="#install">
-            <svg><use href="#i-download"/></svg>
-            <span data-i18n="nav_download">Скачать</span>
-          </a>
-        </div>
-        <div class="scroll-progress" aria-hidden="true"></div>
-      </header>
+        <a class="marquee-cta" href="#download" aria-label="Download MawGram">
+          <div class="marquee-cta-track">
+            <span>Скачать</span><span>Скачать</span><span>Скачать</span><span>Скачать</span>
+          </div>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Centered Airy Hero + Floating Parallax Icons + Desktop Client Mockup -->
+  <section class="hero">
+    <div class="float-layer" aria-hidden="true">
+      <span class="float-item float-circle f1"></span>
+      <span class="float-item f2"><svg><use href="#i-chat"/></svg></span>
+      <span class="float-item f3"><svg><use href="#i-key"/></svg></span>
+      <span class="float-item float-circle f4"></span>
+      <span class="float-item f5"><svg><use href="#i-lock"/></svg></span>
+      <span class="float-item float-circle f6"></span>
+      <span class="float-item f7"><svg><use href="#i-bolt"/></svg></span>
     </div>
 
-    <!-- ACT I: Editorial Hero -->
-    <section id="top" class="hero">
-      <a class="hero-badge hero-enter" href="https://github.com/mawwki/MawGram/releases/latest" target="_blank" rel="noopener">
-        <span class="hero-badge-tag">
-          <span class="live-dot" aria-hidden="true"></span>
-          <span id="badge-version">v0.6.9.8</span>
-        </span>
-        <span data-i18n="badge_text">Форк exDesktop · GPL-3.0</span>
-      </a>
-
-      <h1 class="hero-enter d1">MawGram</h1>
-
-      <p class="hero-sub hero-enter d2" data-i18n="hero_sub">
-        Настоящий Liquid Glass и Material Design 3 Expressive поверх полного функционала exDesktop, AyuGram и exteraGram.
-      </p>
-
-      <div class="hero-actions hero-enter d3">
-        <a id="hero-dl-win" class="btn btn-primary" href="https://github.com/mawwki/MawGram/releases/latest">
-          <svg><use href="#i-download"/></svg>
-          <span data-i18n="hero_dl_win">Скачать для Windows</span>
-        </a>
-        <a class="btn btn-glass" href="#install">
-          <svg><use href="#i-terminal"/></svg>
-          <span data-i18n="hero_dl_unix">Linux / macOS</span>
-        </a>
-      </div>
-
-      <div class="hero-meta hero-enter d4">
-        <span data-i18n="meta_platforms">Windows · Linux · macOS</span>
-        <span id="meta-downloads" hidden></span>
-        <span id="meta-stars" hidden></span>
-        <a href="https://github.com/mawwki/MawGram" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://t.me/MawGram" target="_blank" rel="noopener">Telegram</a>
-        <a href="https://github.com/metawka/exDesktop" target="_blank" rel="noopener">exDesktop</a>
-      </div>
-
-      <div class="scroll-cue hero-enter d4">
-        <span class="scroll-cue-mouse" aria-hidden="true"></span>
-        <span data-i18n="scroll_cue">Листайте, чтобы увидеть 4 режима в действии</span>
-      </div>
-    </section>
-
-    <!-- ACT II: Sticky Scroll-Choreographed 4-Mode App Showcase -->
-    <section id="styles" class="story-track" aria-label="4 UI style modes">
-      <div class="story-sticky">
-        <div id="window-shell" class="window-shell">
-          <div class="window-sheen" aria-hidden="true"></div>
-          <div id="window-viewport" class="window-viewport" role="button" tabindex="0" aria-label="Open fullscreen preview">
-            <img class="stage-slide is-active" src="screenshots/glass-md3e.jpg" alt="Glass + MD3E" fetchpriority="high">
-            <img class="stage-slide" src="screenshots/md3e.jpg" alt="MD3E">
-            <img class="stage-slide" src="screenshots/base-md3.jpg" alt="baseMD3">
-            <img class="stage-slide" src="screenshots/telegram.jpg" alt="Telegram">
-
-            <div class="stage-badge">
-              <span id="stage-badge-num" class="stage-badge-num">01 / 04</span>
-              <span id="stage-badge-name">Glass + MD3E</span>
-            </div>
-
-            <button id="window-zoom-btn" class="window-zoom-btn" type="button">
-              <svg><use href="#i-zoom"/></svg>
-              <span data-i18n="zoom_hint">Во весь экран</span>
-            </button>
-
-            <span id="cat-runner" class="cat-runner" aria-hidden="true">🐱</span>
-          </div>
-        </div>
-
-        <div class="story-controls">
-          <div class="mode-dock" role="tablist" aria-label="UI modes">
-            <button class="mode-btn" role="tab" aria-selected="true">Glass + MD3E</button>
-            <button class="mode-btn" role="tab" aria-selected="false">MD3E</button>
-            <button class="mode-btn" role="tab" aria-selected="false">baseMD3</button>
-            <button class="mode-btn" role="tab" aria-selected="false">Telegram</button>
-          </div>
-          <div class="story-progress-bar" aria-hidden="true">
-            <div class="story-progress-fill"></div>
-          </div>
-          <p id="mode-caption" class="mode-caption"></p>
+    <div class="wrap">
+      <div class="hero-head">
+        <h1 class="hero-title">MawGram</h1>
+        <p class="hero-sub" data-i18n="hero_sub">
+          Модифицированный клиент Telegram для ПК на основе exDesktop с Liquid Glass и Material 3 Expressive.
+        </p>
+        <div class="hero-version-row">
+          <span id="hero-version" class="hero-version-pill">v0.6.9.8-beta</span>
+          <span data-i18n="hero_fork">Форк exDesktop · GPL-3.0</span>
         </div>
       </div>
-    </section>
 
-    <!-- ACT III: Interactive Staggered Bento Grid -->
-    <section id="features" class="section">
-      <div class="section-header reveal">
-        <span class="section-kicker" data-i18n="feat_kicker">Возможности</span>
-        <h2 data-i18n="feat_title">Продумано до каждого пикселя</h2>
-        <p data-i18n="feat_sub"></p>
+      <div class="hero-mockup-wrap">
+        <div id="desktop-frame" class="desktop-frame">
+          <div class="desktop-bar">
+            <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="desktop-title">MawGram — Glass + MD3E</span>
+            <span style="width:44px"></span>
+          </div>
+          <div id="desktop-screen" class="desktop-screen" role="button" tabindex="0" aria-label="Open full screenshot">
+            <img src="screenshots/glass-md3e.jpg" alt="MawGram Glass + MD3E" fetchpriority="high">
+          </div>
+        </div>
       </div>
+    </div>
+  </section>
 
-      <div class="bento">
-        <article id="bento-md3" class="bento-card featured span-7 reveal" style="--delay:0ms">
-          <div>
-            <div class="bento-top">
-              <span class="bento-icon"><svg><use href="#i-palette"/></svg></span>
-              <span class="bento-tag">Glass + MD3E</span>
-            </div>
-            <h3 data-i18n="b1_title">Liquid Glass и динамическая палитра MD3E</h3>
-            <p class="bento-lead" data-i18n="b1_lead"></p>
+  <!-- Black Rounded Showcase Banner with Protruding Interactive Style Card -->
+  <section id="features" class="stage-section">
+    <div class="wrap">
+      <div class="dark-banner reveal">
+        <div class="dark-banner-copy">
+          <h2 data-i18n="stage_title">Функции</h2>
+          <p data-i18n="stage_sub">Посмотрите на 4 режима интерфейса и возможности, которые делают MawGram особенным!</p>
+        </div>
+
+        <div class="protruding-card">
+          <div class="protruding-tabs" role="tablist">
+            <button class="protruding-tab" role="tab" aria-selected="true">Glass + MD3E</button>
+            <button class="protruding-tab" role="tab" aria-selected="false">MD3E</button>
+            <button class="protruding-tab" role="tab" aria-selected="false">baseMD3</button>
+            <button class="protruding-tab" role="tab" aria-selected="false">Telegram</button>
           </div>
 
-          <div class="md3-playground">
-            <div class="play-top">
-              <div class="play-swatches" role="group" aria-label="Accent colors">
-                <button class="swatch" type="button" data-palette="mauve" aria-pressed="true" style="background:#cbb5bd" title="Mauve #A6979C"></button>
-                <button class="swatch" type="button" data-palette="peach" aria-pressed="false" style="background:#ffb59e" title="Terracotta Peach"></button>
-                <button class="swatch" type="button" data-palette="sky" aria-pressed="false" style="background:#9bc4ff" title="Glass Sky"></button>
-                <button class="swatch" type="button" data-palette="sage" aria-pressed="false" style="background:#b8d49c" title="Sage"></button>
-                <button class="swatch" type="button" data-palette="orchid" aria-pressed="false" style="background:#dfbee8" title="Orchid"></button>
+          <div id="protruding-viewport" class="protruding-viewport" role="button" tabindex="0" aria-label="Zoom preview">
+            <img class="protruding-slide active" src="screenshots/glass-md3e.jpg" alt="Glass + MD3E">
+            <img class="protruding-slide" src="screenshots/md3e.jpg" alt="MD3E" loading="lazy">
+            <img class="protruding-slide" src="screenshots/base-md3.jpg" alt="baseMD3" loading="lazy">
+            <img class="protruding-slide" src="screenshots/telegram.jpg" alt="Telegram" loading="lazy">
+          </div>
+
+          <p id="protruding-desc" class="protruding-desc"></p>
+
+          <div class="protruding-dots" aria-label="Slides">
+            <button class="p-dot" type="button" aria-selected="true" aria-label="Glass + MD3E"></button>
+            <button class="p-dot" type="button" aria-selected="false" aria-label="MD3E"></button>
+            <button class="p-dot" type="button" aria-selected="false" aria-label="baseMD3"></button>
+            <button class="p-dot" type="button" aria-selected="false" aria-label="Telegram"></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Giant Rounded White Features Container (Zig-Zag Floating UI Cards) -->
+      <div class="features-shell">
+        <!-- Row 1: Visual Left / Text Right -->
+        <div class="feature-row reveal">
+          <div class="feature-visual">
+            <div class="ui-stage">
+              <div class="v1-backdrop">
+                <img src="screenshots/glass-md3e.jpg" alt="" loading="lazy">
+                <div class="v1-palette-pill" role="group" aria-label="Accent color">
+                  <button class="v1-swatch" type="button" data-color="#e05a47" aria-pressed="true" style="background:#e05a47" title="Coral"></button>
+                  <button class="v1-swatch" type="button" data-color="#8c6d78" aria-pressed="false" style="background:#8c6d78" title="Mauve"></button>
+                  <button class="v1-swatch" type="button" data-color="#4d7ce0" aria-pressed="false" style="background:#4d7ce0" title="Glass Blue"></button>
+                  <button class="v1-swatch" type="button" data-color="#4e8a5c" aria-pressed="false" style="background:#4e8a5c" title="Sage"></button>
+                </div>
               </div>
-              <button id="spring-toggle" class="spring-toggle" type="button" role="switch" aria-checked="true" aria-label="MD3E Spring Toggle">
-                <span class="spring-thumb"></span>
-              </button>
-            </div>
-            <div class="play-chat">
-              <div class="mini-bubble" data-i18n="play_msg">Палитра пересчитана мгновенно ✨</div>
-              <span class="mini-fab" title="MD3E Squircle FAB"><svg><use href="#i-send"/></svg></span>
-            </div>
-            <div class="squiggly-row" aria-hidden="true">
-              <div class="squiggly-track">
-                <svg width="100%" height="16" viewBox="0 0 320 16" preserveAspectRatio="none">
-                  <path class="squiggly-wave" d="M0 8 Q 7 2, 14 8 T 28 8 T 42 8 T 56 8 T 70 8 T 84 8 T 98 8 T 112 8 T 126 8 T 140 8 T 154 8 T 168 8 T 182 8 T 196 8 T 210 8 T 224 8 T 238 8 T 252 8 T 266 8 T 280 8 T 294 8 T 308 8 T 322 8 T 336 8 T 350 8"/>
-                </svg>
+              <div class="ui-card v1-chat-card tilt-r">
+                <div class="v1-msg-in" data-i18n="v1_in">Доброе утро! Попробуй сменить цвет ↑</div>
+                <div class="v1-msg-out" data-i18n="v1_out">Палитра обновилась на лету ✨</div>
               </div>
-              <span class="squiggly-time">0:42</span>
             </div>
           </div>
-
-          <div id="b1-pills" class="bento-pills"></div>
-        </article>
-
-        <article class="bento-card span-5 reveal" style="--delay:110ms">
-          <div>
-            <div class="bento-top">
-              <span class="bento-icon"><svg><use href="#i-bolt"/></svg></span>
-              <span class="bento-tag">PluginGuard</span>
-            </div>
-            <h3 data-i18n="b2_title">Плагины и защита PluginGuard</h3>
-            <p class="bento-lead" data-i18n="b2_lead"></p>
+          <div class="feature-copy">
+            <span class="feat-icon-circle"><svg><use href="#i-palette"/></svg></span>
+            <span class="feat-note" data-i18n="f1_note">*4 режима стиля на выбор</span>
+            <h3 data-i18n="f1_title">Динамическая тема и Glass</h3>
+            <p data-i18n="f1_desc"></p>
           </div>
-
-          <div class="guard-card">
-            <div class="guard-head">
-              <span>custom_theme.plugin</span>
-              <span class="guard-status" data-i18n="guard_safe">Безопасно ✓</span>
-            </div>
-            <div class="guard-bar"><div class="guard-fill"></div></div>
-            <div class="guard-meta">
-              <span data-i18n="guard_score">Vector score: 0.02</span>
-              <span data-i18n="guard_sandbox">Песочница: активна</span>
-            </div>
-          </div>
-
-          <div id="b2-pills" class="bento-pills"></div>
-        </article>
-
-        <article class="bento-card span-4 reveal" style="--delay:60ms">
-          <div>
-            <div class="bento-top">
-              <span class="bento-icon"><svg><use href="#i-shield"/></svg></span>
-              <span class="bento-tag">AyuGram</span>
-            </div>
-            <h3 data-i18n="b3_title">Приватность и AyuGram</h3>
-            <p class="bento-lead" data-i18n="b3_lead"></p>
-          </div>
-          <div class="mini-toggles">
-            <div class="mini-toggle-row"><span data-i18n="priv_1">Режим призрака</span><span class="pill-dot"></span></div>
-            <div class="mini-toggle-row"><span data-i18n="priv_2">Удалённые и история правок</span><span class="pill-dot"></span></div>
-            <div class="mini-toggle-row"><span data-i18n="priv_3">Streamer Mode и защита паролей</span><span class="pill-dot"></span></div>
-          </div>
-        </article>
-
-        <article class="bento-card span-4 reveal" style="--delay:160ms">
-          <div>
-            <div class="bento-top">
-              <span class="bento-icon"><svg><use href="#i-chat"/></svg></span>
-              <span class="bento-tag">Messaging</span>
-            </div>
-            <h3 data-i18n="b4_title">Сообщения и быстрый доступ</h3>
-            <p class="bento-lead" data-i18n="b4_lead"></p>
-          </div>
-          <div class="mini-dock" aria-hidden="true">
-            <span class="mini-dock-item"><span class="mini-dock-ava" style="background:#5c92f5"></span>MawGram</span>
-            <span class="mini-dock-item"><span class="mini-dock-ava" style="background:#46c49a"></span>Saved</span>
-            <span class="mini-dock-item"><span class="mini-dock-ava" style="background:#d96bb6"></span>Chat</span>
-          </div>
-          <div id="b4-pills" class="bento-pills"></div>
-        </article>
-
-        <article class="bento-card span-4 reveal" style="--delay:260ms">
-          <div>
-            <div class="bento-top">
-              <span class="bento-icon"><svg><use href="#i-sparkle"/></svg></span>
-              <span class="bento-tag">tg-ws-proxy</span>
-            </div>
-            <h3 data-i18n="b5_title">Сеть, медиа и «Смешнявки»</h3>
-            <p class="bento-lead" data-i18n="b5_lead"></p>
-          </div>
-          <button id="cat-toggle" class="cat-btn" type="button" aria-pressed="false">
-            <span>🐱</span>
-            <span id="cat-label" data-i18n="cat_btn">Запустить кота в окне</span>
-          </button>
-          <div id="b5-pills" class="bento-pills"></div>
-        </article>
-      </div>
-    </section>
-
-    <!-- ACT IV: Install Hub -->
-    <section id="install" class="section">
-      <div class="section-header reveal">
-        <span class="section-kicker" data-i18n="install_kicker">Установка</span>
-        <h2 data-i18n="install_title">Готово за минуту</h2>
-        <p data-i18n="install_sub"></p>
-      </div>
-
-      <div class="glass-panel reveal" style="--delay:80ms">
-        <div class="os-dock" role="tablist">
-          <button class="os-tab" role="tab" data-os="win" aria-selected="true" data-i18n="tab_win">Windows</button>
-          <button class="os-tab" role="tab" data-os="unix" aria-selected="false" data-i18n="tab_unix">Linux / macOS</button>
-          <button class="os-tab" role="tab" data-os="src" aria-selected="false" data-i18n="tab_src">Gentoo / Исходники</button>
         </div>
 
-        <div class="os-panel" data-os="win">
-          <div class="dl-grid">
-            <div class="dl-tile">
-              <div>
-                <h3 data-i18n="win_setup_title">Установщик Windows</h3>
-                <p data-i18n="win_setup_desc"></p>
-                <span id="setup-meta" class="dl-meta">MawGram-setup-x64.exe · SHA-256</span>
+        <!-- Row 2: Text Left / Visual Right -->
+        <div class="feature-row reverse reveal">
+          <div class="feature-visual">
+            <div class="ui-stage">
+              <div class="v2-stack">
+                <div class="ui-card v2-panel">
+                  <div class="v2-row">
+                    <div><span data-i18n="v2_r1">Liquid Glass и блюр</span><small data-i18n="v2_r1_sub">Прозрачные панели и пузыри</small></div>
+                    <button class="md3-switch" type="button" role="switch" aria-checked="true"><span></span></button>
+                  </div>
+                  <div class="v2-row">
+                    <div><span data-i18n="v2_r2">Smooth Scrolling</span><small data-i18n="v2_r2_sub">Плавная прокрутка 120 Гц</small></div>
+                    <button class="md3-switch" type="button" role="switch" aria-checked="true"><span></span></button>
+                  </div>
+                  <div class="v2-row">
+                    <div><span data-i18n="v2_r3">Панель быстрых чатов</span><small data-i18n="v2_r3_sub">Мгновенный переход снизу окна</small></div>
+                    <button class="md3-switch" type="button" role="switch" aria-checked="true"><span></span></button>
+                  </div>
+                  <div class="v2-row">
+                    <div><span data-i18n="v2_r4">«Кот-почтальон» и коты</span><small data-i18n="v2_r4_sub">Вкладка «Смешнявки»</small></div>
+                    <button class="md3-switch" type="button" role="switch" aria-checked="false"><span></span></button>
+                  </div>
+                </div>
               </div>
-              <a id="dl-win-setup" class="btn btn-primary" href="https://github.com/mawwki/MawGram/releases/latest">
-                <svg><use href="#i-download"/></svg>
-                <span data-i18n="win_setup_btn">Скачать Setup</span>
-              </a>
             </div>
+          </div>
+          <div class="feature-copy">
+            <span class="feat-icon-circle"><svg><use href="#i-apps"/></svg></span>
+            <h3 data-i18n="f2_title">Обновлённый интерфейс</h3>
+            <p data-i18n="f2_desc"></p>
+          </div>
+        </div>
 
-            <div class="dl-tile">
-              <div>
-                <h3 data-i18n="win_port_title">Портативная сборка</h3>
-                <p data-i18n="win_port_desc"></p>
-                <span id="port-meta" class="dl-meta">MawGram-portable-x64.zip · SHA-256</span>
+        <!-- Row 3: Visual Left / Text Right -->
+        <div class="feature-row reveal">
+          <div class="feature-visual">
+            <div class="ui-stage">
+              <div class="ui-card v3-card">
+                <div class="v3-header">
+                  <span class="v3-file">custom_theme.plugin</span>
+                  <span class="v3-safe" data-i18n="v3_safe">Безопасно ✓</span>
+                </div>
+                <div class="v3-bar"><div class="v3-bar-fill"></div></div>
+                <div class="v3-chips">
+                  <span>.plugin</span>
+                  <span>.elyx</span>
+                  <span>.eaf</span>
+                  <span>PluginGuard</span>
+                  <span>AI Chat</span>
+                </div>
               </div>
-              <a id="dl-win-portable" class="btn btn-glass" href="https://github.com/mawwki/MawGram/releases/latest">
-                <svg><use href="#i-download"/></svg>
-                <span data-i18n="win_port_btn">Скачать Portable</span>
-              </a>
             </div>
+          </div>
+          <div class="feature-copy">
+            <span class="feat-icon-circle"><svg><use href="#i-bolt"/></svg></span>
+            <h3 data-i18n="f3_title">Плагины и PluginGuard</h3>
+            <p data-i18n="f3_desc"></p>
           </div>
         </div>
 
-        <div class="os-panel" data-os="unix" hidden>
-          <div class="terminal-bar">
-            <code id="unix-cmd">curl -fsSL https://raw.githubusercontent.com/mawwki/MawGram/main/install.sh | sh</code>
-            <button id="copy-unix" class="copy-btn" type="button" data-i18n="copy">Копировать</button>
+        <!-- Row 4: Text Left / Visual Right -->
+        <div class="feature-row reverse reveal">
+          <div class="feature-visual">
+            <div class="ui-stage">
+              <div class="ui-card v4-card">
+                <div class="v4-item"><span data-i18n="v4_1">Режим призрака</span><span class="v4-badge" data-i18n="v4_1_b">AyuGram</span></div>
+                <div class="v4-item"><span data-i18n="v4_2">Удалённые и история правок</span><span class="v4-badge" data-i18n="v4_2_b">Локально</span></div>
+                <div class="v4-item"><span data-i18n="v4_3">Streamer Mode и защита ключей</span><span class="v4-badge" data-i18n="v4_3_b">Активно</span></div>
+              </div>
+            </div>
           </div>
-          <div class="flag-row">
-            <span class="flag-row-label" data-i18n="unix_flags_label">Флаги:</span>
-            <button class="flag-chip" type="button" data-flag="--yes" aria-pressed="false">--yes</button>
-            <button class="flag-chip" type="button" data-flag="--ayu" aria-pressed="false">--ayu</button>
-            <button class="flag-chip" type="button" data-flag="--no-menu" aria-pressed="false">--no-menu</button>
-            <button class="flag-chip" type="button" data-flag="--tgws" aria-pressed="false">--tgws</button>
+          <div class="feature-copy">
+            <span class="feat-icon-circle"><svg><use href="#i-shield"/></svg></span>
+            <h3 data-i18n="f4_title">Приватность и AyuGram</h3>
+            <p data-i18n="f4_desc"></p>
           </div>
-          <p class="panel-note" data-i18n="unix_note"></p>
         </div>
 
-        <div class="os-panel" data-os="src" hidden>
-          <div class="terminal-bar">
-            <code id="gentoo-cmd">emerge net-im/mawgram</code>
-            <button id="copy-gentoo" class="copy-btn" type="button" data-i18n="copy">Копировать</button>
+        <!-- Row 5: Visual Left / Text Right -->
+        <div class="feature-row reveal">
+          <div class="feature-visual">
+            <div class="ui-stage">
+              <div class="ui-card v5-card">
+                <div class="v5-label" data-i18n="v5_label">Увеличение скорости загрузки</div>
+                <div>
+                  <div class="v5-stops">
+                    <span data-i18n="v5_s0">Откл.</span>
+                    <span data-i18n="v5_s1">Быстро</span>
+                    <span class="active" data-i18n="v5_s2">Ультра</span>
+                  </div>
+                  <input id="speed-slider" class="v5-slider" type="range" min="0" max="2" value="2" aria-label="Download speed boost">
+                </div>
+                <div class="v5-proxy-row">
+                  <span data-i18n="v5_proxy">Встроенный tg-ws-proxy</span>
+                  <span class="v5-tag">SHA-256</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <pre class="source-pre">cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DQT_VERSION_MAJOR=6 \
-  -DTDESKTOP_API_ID="YOUR_API_ID" -DTDESKTOP_API_HASH="YOUR_API_HASH"
-cmake --build build --target Telegram</pre>
-          <p class="panel-note" data-i18n="src_note"></p>
+          <div class="feature-copy">
+            <span class="feat-icon-circle"><svg><use href="#i-download"/></svg></span>
+            <h3 data-i18n="f5_title">Увеличение скорости и прокси</h3>
+            <p data-i18n="f5_desc"></p>
+          </div>
+        </div>
+
+        <!-- "И ещё многое другое" -->
+        <div class="more-block reveal">
+          <h3 data-i18n="more_title">И ещё многое другое</h3>
+          <p data-i18n="more_sub"></p>
+          <a class="soft-btn" href="#download" data-i18n="more_btn">Скачать</a>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- FAQ -->
-    <section id="faq" class="section">
-      <div class="section-header reveal">
-        <span class="section-kicker" data-i18n="faq_kicker">FAQ</span>
-        <h2 data-i18n="faq_title">Частые вопросы</h2>
-      </div>
-      <div id="faq-sheet" class="faq-sheet reveal" style="--delay:80ms"></div>
-    </section>
-
-    <!-- Credits & Open Source -->
-    <section id="credits" class="section">
-      <div class="section-header reveal">
-        <span class="section-kicker" data-i18n="credits_kicker">Open Source · GPL-3.0</span>
-        <h2 data-i18n="credits_title">Благодарности и исходный код</h2>
-        <p data-i18n="credits_sub"></p>
-      </div>
-
-      <div class="credits-grid">
-        <a class="credit-tile parent reveal" style="--delay:0ms" href="https://github.com/metawka/exDesktop" target="_blank" rel="noopener">
-          <div>
-            <div class="credit-top">
-              <h3>exDesktop</h3>
-              <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
-            </div>
-            <p data-i18n="c1_desc">Исходный код клиента (материнский проект)</p>
-          </div>
-          <span class="credit-badge" data-i18n="c1_badge">GPL-3.0 · Основа</span>
-        </a>
-
-        <a class="credit-tile reveal" style="--delay:70ms" href="https://github.com/telegramdesktop/tdesktop" target="_blank" rel="noopener">
-          <div>
-            <div class="credit-top">
-              <h3>Telegram Desktop</h3>
-              <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
-            </div>
-            <p data-i18n="c2_desc">Базовый клиент (основа exDesktop)</p>
-          </div>
-          <span class="credit-badge">GPL-3.0</span>
-        </a>
-
-        <a class="credit-tile reveal" style="--delay:140ms" href="https://github.com/exteraSquad/exteraGram" target="_blank" rel="noopener">
-          <div>
-            <div class="credit-top">
-              <h3>exteraGram</h3>
-              <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
-            </div>
-            <p data-i18n="c3_desc">Функции и формат плагинов</p>
-          </div>
-          <span class="credit-badge">GPL-2.0</span>
-        </a>
-
-        <a class="credit-tile reveal" style="--delay:70ms" href="https://github.com/AyuGram/AyuGramDesktop" target="_blank" rel="noopener">
-          <div>
-            <div class="credit-top">
-              <h3>AyuGram Desktop</h3>
-              <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
-            </div>
-            <p data-i18n="c4_desc">Примеры реализации для ПК</p>
-          </div>
-          <span class="credit-badge">GPL-3.0</span>
-        </a>
-
-        <a class="credit-tile reveal" style="--delay:140ms" href="https://github.com/Flowseal/tg-ws-proxy" target="_blank" rel="noopener">
-          <div>
-            <div class="credit-top">
-              <h3>tg-ws-proxy</h3>
-              <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
-            </div>
-            <p data-i18n="c5_desc">Встроенный WebSocket-прокси</p>
-          </div>
-          <span class="credit-badge">MIT</span>
-        </a>
-
-        <a class="credit-tile reveal" style="--delay:210ms" href="https://git.kangel.xyz/KangelPlugins/PluginManager" target="_blank" rel="noopener">
-          <div>
-            <div class="credit-top">
-              <h3>Kangel Plugins Manager</h3>
-              <span class="credit-arrow"><svg><use href="#i-arrow"/></svg></span>
-            </div>
-            <p data-i18n="c6_desc">Проверка плагинов и PluginGuard</p>
-          </div>
-          <span class="credit-badge">Security</span>
-        </a>
-      </div>
-    </section>
-
-    <!-- Minimal Glass Footer -->
-    <footer class="footer">
-      <span data-i18n="foot_note">MawGram · GNU GPL v3.0 · форк exDesktop</span>
-      <div class="footer-links">
-        <a href="https://t.me/MawGram" target="_blank" rel="noopener"><svg><use href="#i-telegram"/></svg><span data-i18n="foot_channel">Канал</span></a>
-        <a href="https://t.me/MawGramChat" target="_blank" rel="noopener"><svg><use href="#i-telegram"/></svg><span data-i18n="foot_chat">Чат</span></a>
-        <a href="https://github.com/mawwki/MawGram/issues" target="_blank" rel="noopener"><span data-i18n="foot_issues">Issues</span></a>
-        <a href="https://github.com/mawwki/MawGram" target="_blank" rel="noopener"><svg><use href="#i-code"/></svg>GitHub</a>
-        <a href="https://github.com/mawwki/MawGram/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0</a>
-      </div>
-    </footer>
+  <!-- Signature Diagonal Dual-Row Marquee -->
+  <div class="diagonal-marquee" aria-hidden="true">
+    <div class="dm-row solid">
+      <span>Liquid Glass</span><span>Expressive</span><span>Handy</span><span>Modern</span><span>Private</span>
+      <span>Liquid Glass</span><span>Expressive</span><span>Handy</span><span>Modern</span><span>Private</span>
+    </div>
+    <div class="dm-row outline">
+      <span>Liquid Glass</span><span>Expressive</span><span>Handy</span><span>Modern</span><span>Private</span>
+      <span>Liquid Glass</span><span>Expressive</span><span>Handy</span><span>Modern</span><span>Private</span>
+    </div>
   </div>
 
+  <!-- Team & Open Source Credits -->
+  <section id="credits" class="center-section">
+    <div class="wrap">
+      <h2 class="reveal" data-i18n="team_title">Команда и исходный код</h2>
+      <div class="team-grid">
+        <a class="team-card reveal" href="https://github.com/mawwki" target="_blank" rel="noopener">
+          <span class="team-ava"><img src="logo.png" alt="mawwki"></span>
+          <h3>mawwki</h3>
+          <p data-i18n="t1_role">Автор и разработчик MawGram</p>
+          <span class="team-license">GitHub</span>
+        </a>
+
+        <a class="team-card parent reveal" href="https://github.com/metawka/exDesktop" target="_blank" rel="noopener">
+          <span class="team-ava"><svg><use href="#i-fork"/></svg></span>
+          <h3>exDesktop</h3>
+          <p data-i18n="t2_role">Материнский проект (исходный код)</p>
+          <span class="team-license" data-i18n="t2_lic">GPL-3.0 · Основа</span>
+        </a>
+
+        <a class="team-card reveal" href="https://github.com/telegramdesktop/tdesktop" target="_blank" rel="noopener">
+          <span class="team-ava"><svg><use href="#i-send"/></svg></span>
+          <h3>Telegram Desktop</h3>
+          <p data-i18n="t3_role">Базовый клиент (основа exDesktop)</p>
+          <span class="team-license">GPL-3.0</span>
+        </a>
+
+        <a class="team-card reveal" href="https://github.com/exteraSquad/exteraGram" target="_blank" rel="noopener">
+          <span class="team-ava"><svg><use href="#i-ext"/></svg></span>
+          <h3>exteraGram</h3>
+          <p data-i18n="t4_role">Функции и формат плагинов</p>
+          <span class="team-license">GPL-2.0</span>
+        </a>
+
+        <a class="team-card reveal" href="https://github.com/AyuGram/AyuGramDesktop" target="_blank" rel="noopener">
+          <span class="team-ava"><svg><use href="#i-shield"/></svg></span>
+          <h3>AyuGram Desktop</h3>
+          <p data-i18n="t5_role">Режим призрака и примеры для ПК</p>
+          <span class="team-license">GPL-3.0</span>
+        </a>
+
+        <a class="team-card reveal" href="https://github.com/Flowseal/tg-ws-proxy" target="_blank" rel="noopener">
+          <span class="team-ava"><svg><use href="#i-bolt"/></svg></span>
+          <h3>tg-ws-proxy &amp; PluginGuard</h3>
+          <p data-i18n="t6_role">Встроенный WebSocket-прокси и защита</p>
+          <span class="team-license">MIT · Security</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- "Скачайте" Store-Style Pills + Linux/macOS One-Liner -->
+  <section id="download" class="download-section">
+    <div class="wrap">
+      <h2 class="reveal" data-i18n="dl_title">Скачайте</h2>
+
+      <div class="store-grid reveal">
+        <a id="dl-setup" class="store-pill" href="https://github.com/mawwki/MawGram/releases/latest">
+          <svg><use href="#i-desktop"/></svg>
+          <div>
+            <small id="dl-setup-sub" data-i18n="dl_win_s_sub">Установщик Windows</small>
+            <strong data-i18n="dl_win_s_name">Setup x64</strong>
+          </div>
+        </a>
+
+        <a id="dl-portable" class="store-pill" href="https://github.com/mawwki/MawGram/releases/latest">
+          <svg><use href="#i-archive"/></svg>
+          <div>
+            <small id="dl-portable-sub" data-i18n="dl_win_p_sub">Портативная версия</small>
+            <strong data-i18n="dl_win_p_name">Portable ZIP</strong>
+          </div>
+        </a>
+
+        <a id="dl-unix-pill" class="store-pill" href="#unix-box">
+          <svg><use href="#i-terminal"/></svg>
+          <div>
+            <small data-i18n="dl_unix_sub">Linux и macOS</small>
+            <strong data-i18n="dl_unix_name">install.sh</strong>
+          </div>
+        </a>
+
+        <a class="store-pill" href="https://t.me/MawGram" target="_blank" rel="noopener">
+          <svg><use href="#i-telegram"/></svg>
+          <div>
+            <small data-i18n="dl_tg_sub">Откройте в</small>
+            <strong data-i18n="dl_tg_name">Telegram</strong>
+          </div>
+        </a>
+      </div>
+
+      <div id="unix-box" class="unix-box reveal">
+        <code id="unix-cmd">curl -fsSL https://raw.githubusercontent.com/mawwki/MawGram/main/install.sh | sh</code>
+        <button id="copy-unix" class="copy-pill" type="button" data-i18n="copy">Копировать</button>
+      </div>
+
+      <p class="dl-caption reveal" data-i18n="dl_caption"></p>
+
+      <footer class="footer">
+        <span data-i18n="foot_note">MawGram · GNU General Public License v3.0 · форк exDesktop</span>
+        <div class="footer-links">
+          <a href="https://t.me/MawGram" target="_blank" rel="noopener" data-i18n="foot_channel">Канал</a>
+          <a href="https://t.me/MawGramChat" target="_blank" rel="noopener" data-i18n="foot_chat">Чат</a>
+          <a href="https://github.com/mawwki/MawGram/issues" target="_blank" rel="noopener" data-i18n="foot_issues">Баги (Issues)</a>
+          <a href="https://github.com/mawwki/MawGram" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/mawwki/MawGram/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0</a>
+        </div>
+      </footer>
+    </div>
+  </section>
+
   <!-- Native Modal Lightbox -->
-  <dialog id="lightbox" class="lightbox" closedby="any" aria-label="Screenshot preview">
+  <dialog id="lightbox" class="lightbox" closedby="any" aria-label="Preview">
     <div class="lightbox-inner">
       <img id="lb-img" src="screenshots/glass-md3e.jpg" alt="Preview">
       <div class="lightbox-bar">
