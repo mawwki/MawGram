@@ -1,7 +1,7 @@
 /* ==========================================================================
-   MawGram Flagship Site Controller
-   Split-Compare Drag Slider, MD3E Dynamic Accent Playground, Native <dialog>,
-   View Transitions API, Interactive install.sh Flag Builder, GitHub Hydration
+   MawGram Living Scrollytelling Engine
+   60fps damped scroll choreography: 3D hero lift, sticky 4-mode morph,
+   ambient parallax, auto-cycling MD3E playground, active nav spy, count-up
    ========================================================================== */
 
 (() => {
@@ -18,30 +18,33 @@
       hero_dl_win: "Скачать для Windows",
       hero_dl_unix: "Linux / macOS",
       meta_platforms: "Windows · Linux · macOS",
+      scroll_cue: "Листайте, чтобы увидеть 4 режима в действии",
       zoom_hint: "Во весь экран",
-      tab_compare: "Сравнить",
-      compare_caption: "Потяните ползунок влево или вправо — сравните Liquid Glass + MD3E и классический Telegram пиксель в пиксель.",
       modes: [
         {
           id: "glass-md3e",
+          num: "01 / 04",
           name: "Glass + MD3E",
           img: "screenshots/glass-md3e.jpg",
           desc: "Полупрозрачное дымчатое стекло, размытый фон, парящие пузыри сообщений и мягкие блики."
         },
         {
           id: "md3e",
+          num: "02 / 04",
           name: "MD3E",
           img: "screenshots/md3e.jpg",
           desc: "Material Design 3 Expressive: разделение слоёв только тональными поверхностями, живые фигуры на фоне и 10-лепестковая навигация."
         },
         {
           id: "base-md3",
+          num: "03 / 04",
           name: "baseMD3",
           img: "screenshots/base-md3.jpg",
           desc: "Спокойный скруглённый Material 3 стиль из беты 0.5 с нейтральной графитовой палитрой."
         },
         {
           id: "telegram",
+          num: "04 / 04",
           name: "Telegram",
           img: "screenshots/telegram.jpg",
           desc: "Привычный классический Telegram Desktop со всеми инструментами MawGram, AyuGram и плагинами."
@@ -49,7 +52,7 @@
       ],
       feat_kicker: "Возможности",
       feat_title: "Продумано до каждого пикселя",
-      feat_sub: "Попробуйте живые элементы MawGram прямо здесь — динамическая палитра, пружинные контролы и защита плагинов.",
+      feat_sub: "Живая динамическая палитра, пружинные контролы, защита плагинов и полный комфорт на десктопе.",
       b1_title: "Liquid Glass и динамическая палитра MD3E",
       b1_lead: "Выберите любой акцентный цвет — все поверхности, пузыри, пружинные переключатели и волнистый слайдер перестроятся на лету.",
       play_msg: "Палитра пересчитана мгновенно ✨",
@@ -70,7 +73,7 @@
       b4_pills: ["QuoteReply", "Макс. отложка", "Счётчик знаков"],
       b5_title: "Сеть, медиа и «Смешнявки»",
       b5_lead: "Встроенный tg-ws-proxy, ускорение загрузок, кружки из видео, MD3E-уведомления и бегающие коты.",
-      cat_btn: "Запустить кота в шапке",
+      cat_btn: "Запустить кота в окне",
       cat_btn_on: "Кот бежит!",
       b5_pills: ["tg-ws-proxy", "Локальный Premium", "SHA-256"],
       install_kicker: "Установка",
@@ -138,30 +141,33 @@
       hero_dl_win: "Download for Windows",
       hero_dl_unix: "Linux / macOS",
       meta_platforms: "Windows · Linux · macOS",
+      scroll_cue: "Scroll to experience all 4 UI styles",
       zoom_hint: "Fullscreen",
-      tab_compare: "Compare",
-      compare_caption: "Drag the glass slider left or right to compare Liquid Glass + MD3E against classic Telegram pixel-for-pixel.",
       modes: [
         {
           id: "glass-md3e",
+          num: "01 / 04",
           name: "Glass + MD3E",
           img: "screenshots/glass-md3e.jpg",
           desc: "Smoked translucent glass panels, blurred atmospheric wallpaper, floating message bubbles and soft specular highlights."
         },
         {
           id: "md3e",
+          num: "02 / 04",
           name: "MD3E",
           img: "screenshots/md3e.jpg",
           desc: "Material Design 3 Expressive: borderless tonal surfaces, animated background shapes and a 10-petal scalloped navigation tab."
         },
         {
           id: "base-md3",
+          num: "03 / 04",
           name: "baseMD3",
           img: "screenshots/base-md3.jpg",
           desc: "Clean rounded Material 3 style from beta 0.5 with a calm neutral dark graphite palette."
         },
         {
           id: "telegram",
+          num: "04 / 04",
           name: "Telegram",
           img: "screenshots/telegram.jpg",
           desc: "Classic Telegram Desktop look enhanced with all MawGram, AyuGram, Streamer Mode and plugin capabilities."
@@ -169,7 +175,7 @@
       ],
       feat_kicker: "Features",
       feat_title: "Crafted down to every pixel",
-      feat_sub: "Try live MawGram elements right here — dynamic tonal palettes, spring controls and plugin protection.",
+      feat_sub: "Dynamic tonal palettes, tactile spring controls, local plugin protection and desktop-first polish.",
       b1_title: "Liquid Glass & dynamic MD3E palette",
       b1_lead: "Pick any accent color and watch tonal surfaces, bubbles, spring toggles and the squiggly slider adapt live.",
       play_msg: "Tonal palette updated live ✨",
@@ -248,7 +254,7 @@
     }
   };
 
-  // Dynamic MD3E playground tonal palettes (inspired by style::ComputeMd3Palette)
+  const PALETTE_KEYS = ["mauve", "peach", "sky", "sage", "orchid"];
   const PALETTES = {
     mauve:  { accent: "#cbb5bd", surface: "#221d1f", bubble: "#45373d", on: "#1f1519" },
     peach:  { accent: "#ffb59e", surface: "#241b19", bubble: "#563226", on: "#3f170b" },
@@ -259,14 +265,17 @@
 
   let lang = localStorage.getItem("maw_lang") || ((navigator.language || "ru").toLowerCase().startsWith("ru") ? "ru" : "en");
   let theme = localStorage.getItem("maw_v4_theme") || "dark";
-  let viewState = "compare"; // "compare" | 0 | 1 | 2 | 3
-  let lbIndex = 0;
+  let activeMode = 0;
+  let userPickedPalette = false;
+  let paletteTimer = null;
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function withViewTransition(fn) {
-    if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (document.startViewTransition && !reducedMotion()) {
       document.startViewTransition(fn);
     } else {
       fn();
@@ -281,114 +290,137 @@
     $("#icon-moon").style.display = t === "light" ? "block" : "none";
   }
 
-  function renderShowcase(state) {
-    viewState = state;
-    const vp = $("#window-viewport");
-    const baseImg = $("#stage-base");
-    const topImg = $("#stage-top");
-    const handle = $("#compare-handle");
-    const lblL = $("#cmp-left");
-    const lblR = $("#cmp-right");
-    const modes = I18N[lang].modes;
+  /* ---- Mode switching (used both by sticky scroll choreography & dock clicks) ---- */
+  function setActiveMode(idx, animateCaption = true) {
+    const m = I18N[lang].modes[idx];
+    const changed = idx !== activeMode;
+    activeMode = idx;
 
-    $$(".mode-btn").forEach(btn => {
-      btn.setAttribute("aria-selected", String(btn.dataset.view === String(state)));
-    });
+    document.documentElement.dataset.mode = m.id;
+    $$(".stage-slide").forEach((img, i) => img.classList.toggle("is-active", i === idx));
+    $$(".mode-btn").forEach((b, i) => b.setAttribute("aria-selected", String(i === idx)));
+    $("#stage-badge-num").textContent = m.num;
+    $("#stage-badge-name").textContent = m.name;
 
-    if (state === "compare") {
-      document.documentElement.dataset.mode = "glass-md3e";
-      vp.classList.add("is-compare");
-      vp.classList.remove("is-single");
-      baseImg.src = modes[3].img; // Telegram underneath
-      baseImg.alt = modes[3].name;
-      topImg.src = modes[0].img;  // Glass + MD3E on top
-      topImg.alt = modes[0].name;
-      topImg.hidden = false;
-      handle.hidden = false;
-      lblL.hidden = false;
-      lblR.hidden = false;
-      $("#mode-caption").textContent = I18N[lang].compare_caption;
-      lbIndex = 0;
+    const cap = $("#mode-caption");
+    if (changed && animateCaption && !reducedMotion()) {
+      cap.classList.add("swapping");
+      setTimeout(() => {
+        cap.textContent = m.desc;
+        cap.classList.remove("swapping");
+      }, 140);
     } else {
-      const idx = Number(state);
-      const m = modes[idx];
-      lbIndex = idx;
-      document.documentElement.dataset.mode = m.id;
-      vp.classList.remove("is-compare");
-      vp.classList.add("is-single");
-      baseImg.src = m.img;
-      baseImg.alt = m.name;
-      topImg.hidden = true;
-      handle.hidden = true;
-      lblL.hidden = true;
-      lblR.hidden = true;
-      $("#mode-caption").textContent = m.desc;
+      cap.textContent = m.desc;
     }
   }
 
-  /* ---- Interactive Split-Compare Dragging ---- */
-  function initCompareSlider() {
-    const vp = $("#window-viewport");
-    let dragging = false;
-
-    function setSplit(clientX) {
-      const rect = vp.getBoundingClientRect();
-      const pct = Math.max(6, Math.min(94, ((clientX - rect.left) / rect.width) * 100));
-      vp.style.setProperty("--split", `${pct.toFixed(2)}%`);
-    }
-
-    vp.addEventListener("pointerdown", e => {
-      if (e.target.closest(".window-zoom-btn")) return;
-      if (viewState !== "compare") {
-        openLightbox(lbIndex);
-        return;
-      }
-      dragging = true;
-      vp.setPointerCapture(e.pointerId);
-      setSplit(e.clientX);
-    });
-
-    vp.addEventListener("pointermove", e => {
-      if (!dragging) return;
-      setSplit(e.clientX);
-    });
-
-    const stop = () => { dragging = false; };
-    vp.addEventListener("pointerup", stop);
-    vp.addEventListener("pointercancel", stop);
-  }
-
-  /* ---- Subtle 3D Tilt on Window Shell ---- */
-  function initWindowTilt() {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  /* ---- Living 60fps Damped Scrollytelling Engine ---- */
+  function initScrollChoreography() {
+    const root = document.documentElement;
+    const navbar = $("#navbar");
+    const hero = $("#top");
+    const track = $("#styles");
     const shell = $("#window-shell");
-    shell.addEventListener("pointermove", e => {
-      if (e.buttons) return;
-      const r = shell.getBoundingClientRect();
-      const nx = (e.clientX - r.left) / r.width - 0.5;
-      const ny = (e.clientY - r.top) / r.height - 0.5;
-      shell.style.transform = `rotateX(${(-ny * 2.2).toFixed(2)}deg) rotateY(${(nx * 2.6).toFixed(2)}deg)`;
-    });
-    shell.addEventListener("pointerleave", () => {
-      shell.style.transform = "none";
-    });
+    const navLinks = $$(".nav-links a");
+    const spySections = ["styles", "features", "install", "faq", "credits"]
+      .map(id => document.getElementById(id))
+      .filter(Boolean);
+
+    let smoothY = window.scrollY;
+    let rafId = null;
+
+    function tick() {
+      const targetY = window.scrollY;
+      smoothY += (targetY - smoothY) * (reducedMotion() ? 1 : 0.16);
+      if (Math.abs(targetY - smoothY) < 0.25) smoothY = targetY;
+
+      const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const globalP = clamp(smoothY / docH, 0, 1);
+
+      // 1. Top navbar compact + progress hairline + ambient backdrop parallax
+      navbar.classList.toggle("scrolled", smoothY > 36);
+      root.style.setProperty("--scroll-p", globalP.toFixed(4));
+      if (!reducedMotion()) {
+        root.style.setProperty("--bg-y", `${(-globalP * 90).toFixed(1)}px`);
+        root.style.setProperty("--bg-scale", (1.08 + globalP * 0.06).toFixed(3));
+        root.style.setProperty("--aura-shift", `${(Math.sin(globalP * Math.PI * 2) * 14).toFixed(1)}%`);
+
+        // 2. Hero depth recede as you scroll into the showcase
+        const heroP = clamp(smoothY / 420, 0, 1);
+        hero.style.setProperty("--hero-y", `${(-heroP * 32).toFixed(1)}px`);
+        hero.style.setProperty("--hero-s", (1 - heroP * 0.045).toFixed(4));
+        hero.style.setProperty("--hero-o", (1 - heroP * 0.65).toFixed(3));
+      }
+
+      // 3. Sticky 4-Mode App Showcase choreography (desktop)
+      const isDesktopSticky = window.innerWidth > 760 && !reducedMotion();
+      if (isDesktopSticky && track) {
+        const rect = track.getBoundingClientRect();
+        const scrollable = Math.max(1, track.offsetHeight - window.innerHeight);
+        // Entrance progress before sticking (tilts window from 11deg upright to 0deg!)
+        const enterP = clamp((window.innerHeight - rect.top) / (window.innerHeight * 0.85), 0, 1);
+        const rx = (1 - enterP) * 10.5;
+        const sc = 0.92 + enterP * 0.08;
+        shell.style.setProperty("--win-rx", `${rx.toFixed(2)}deg`);
+        shell.style.setProperty("--win-s", sc.toFixed(4));
+
+        // Progress through the sticky track [0..1]
+        const rawP = clamp(-rect.top / scrollable, 0, 1);
+        root.style.setProperty("--story-p", Math.max(0.06, rawP).toFixed(4));
+        shell.style.setProperty("--sheen-x", `${(-55 + rawP * 110).toFixed(1)}%`);
+
+        if (rect.top <= 120 && rect.bottom >= window.innerHeight * 0.45) {
+          const modeIdx = Math.min(3, Math.floor(rawP * 4));
+          if (modeIdx !== activeMode) setActiveMode(modeIdx, true);
+        }
+      }
+
+      // 4. Active navbar link spy
+      let currentId = "";
+      const marker = window.innerHeight * 0.34;
+      for (const sec of spySections) {
+        const r = sec.getBoundingClientRect();
+        if (r.top <= marker && r.bottom >= marker * 0.4) {
+          currentId = sec.id;
+        }
+      }
+      navLinks.forEach(a => {
+        a.classList.toggle("active", a.getAttribute("href") === `#${currentId}`);
+      });
+
+      if (Math.abs(targetY - smoothY) >= 0.25) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = null;
+      }
+    }
+
+    function onScroll() {
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    tick();
   }
 
   /* ---- Native <dialog> Lightbox ---- */
   function openLightbox(idx) {
-    lbIndex = idx;
     const m = I18N[lang].modes[idx];
     const dlg = $("#lightbox");
     $("#lb-img").src = m.img;
     $("#lb-title").textContent = m.name;
+    dlg.dataset.idx = String(idx);
     if (!dlg.open) dlg.showModal();
   }
 
   function stepLightbox(delta) {
-    openLightbox((lbIndex + delta + 4) % 4);
+    const dlg = $("#lightbox");
+    const cur = Number(dlg.dataset.idx || activeMode);
+    openLightbox((cur + delta + 4) % 4);
   }
 
-  /* ---- Live MD3E Dynamic Accent Playground ---- */
+  /* ---- Live MD3E Playground (auto-cycles smoothly when visible!) ---- */
   function applyPlaygroundPalette(key) {
     const p = PALETTES[key];
     if (!p) return;
@@ -398,6 +430,38 @@
     root.setProperty("--play-bubble", p.bubble);
     root.setProperty("--play-on-accent", p.on);
     $$(".swatch").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.palette === key)));
+  }
+
+  function startPlaygroundAutoCycle() {
+    if (reducedMotion() || paletteTimer) return;
+    let idx = 0;
+    paletteTimer = setInterval(() => {
+      if (userPickedPalette) {
+        clearInterval(paletteTimer);
+        paletteTimer = null;
+        return;
+      }
+      idx = (idx + 1) % PALETTE_KEYS.length;
+      applyPlaygroundPalette(PALETTE_KEYS[idx]);
+    }, 2600);
+  }
+
+  /* ---- Smooth Count-Up Animation for Live GitHub Numbers ---- */
+  function animateNumber(el, target, prefix = "", suffix = "") {
+    if (!el) return;
+    if (reducedMotion()) {
+      el.textContent = `${prefix}${target}${suffix}`;
+      return;
+    }
+    const start = performance.now();
+    const dur = 950;
+    function step(now) {
+      const t = clamp((now - start) / dur, 0, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = `${prefix}${Math.round(target * eased)}${suffix}`;
+      if (t < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
   }
 
   /* ---- Language ---- */
@@ -427,7 +491,6 @@
       $("#cat-label").textContent = on ? d.cat_btn_on : d.cat_btn;
     }
 
-    // Native exclusive <details name="maw-faq">
     const faqEl = $("#faq-sheet");
     if (faqEl) {
       const openIdx = $$(".faq-details", faqEl).findIndex(el => el.open);
@@ -445,7 +508,7 @@
       `).join("");
     }
 
-    renderShowcase(viewState);
+    setActiveMode(activeMode, false);
   }
 
   function updateUnixCmd() {
@@ -474,7 +537,9 @@
       if (repoRes.ok) {
         const repo = await repoRes.json();
         if (typeof repo.stargazers_count === "number") {
-          $("#meta-stars").textContent = `★ ${repo.stargazers_count}`;
+          const el = $("#meta-stars");
+          el.hidden = false;
+          animateNumber(el, repo.stargazers_count, "★ ");
         }
       }
       if (relRes.ok) {
@@ -484,7 +549,11 @@
           if (latest.tag_name) $("#badge-version").textContent = latest.tag_name;
           let dl = 0;
           releases.forEach(r => (r.assets || []).forEach(a => { dl += a.download_count || 0; }));
-          if (dl > 0) $("#meta-downloads").textContent = `${dl} ↓`;
+          if (dl > 0) {
+            const dlEl = $("#meta-downloads");
+            dlEl.hidden = false;
+            animateNumber(dlEl, dl, "", " ↓");
+          }
           const setup = (latest.assets || []).find(a => /setup.*\.exe$/i.test(a.name));
           const portable = (latest.assets || []).find(a => /portable.*\.zip$/i.test(a.name));
           if (setup) {
@@ -502,7 +571,7 @@
   }
 
   function initSpotlight() {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (reducedMotion()) return;
     $$(".bento-card").forEach(card => {
       card.addEventListener("pointermove", e => {
         const r = card.getBoundingClientRect();
@@ -522,10 +591,11 @@
       entries.forEach(ent => {
         if (ent.isIntersecting) {
           ent.target.classList.add("is-visible");
+          if (ent.target.id === "bento-md3") startPlaygroundAutoCycle();
           io.unobserve(ent.target);
         }
       });
-    }, { threshold: 0.08 });
+    }, { threshold: 0.14 });
     els.forEach(e => io.observe(e));
   }
 
@@ -533,8 +603,7 @@
     applyTheme(theme);
     applyPlaygroundPalette("mauve");
     applyLang(lang);
-    initCompareSlider();
-    initWindowTilt();
+    initScrollChoreography();
     initSpotlight();
     initReveal();
     hydrateGitHub();
@@ -546,33 +615,41 @@
       withViewTransition(() => applyLang(lang === "ru" ? "en" : "ru"));
     });
 
-    $$(".mode-btn").forEach(btn => {
+    // Clicking a mode button either scrolls smoothly to that chapter in the sticky track (desktop) or switches directly (mobile)
+    $$(".mode-btn").forEach((btn, idx) => {
       btn.addEventListener("click", () => {
-        const v = btn.dataset.view;
-        renderShowcase(v === "compare" ? "compare" : Number(v));
+        setActiveMode(idx, true);
+        const track = $("#styles");
+        if (window.innerWidth > 760 && !reducedMotion() && track) {
+          const trackTop = track.getBoundingClientRect().top + window.scrollY;
+          const scrollable = Math.max(1, track.offsetHeight - window.innerHeight);
+          const targetScroll = trackTop + scrollable * ((idx + 0.15) / 4);
+          window.scrollTo({ top: targetScroll, behavior: "smooth" });
+        }
       });
     });
 
+    $("#window-viewport").addEventListener("click", () => openLightbox(activeMode));
     $("#window-zoom-btn").addEventListener("click", e => {
       e.stopPropagation();
-      openLightbox(lbIndex);
+      openLightbox(activeMode);
     });
 
     const dlg = $("#lightbox");
     $("#lb-close").addEventListener("click", () => dlg.close());
     $("#lb-prev").addEventListener("click", () => stepLightbox(-1));
     $("#lb-next").addEventListener("click", () => stepLightbox(1));
-    // Backdrop click fallback for browsers without closedby="any"
-    dlg.addEventListener("click", e => {
-      if (e.target === dlg) dlg.close();
-    });
+    dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
     dlg.addEventListener("keydown", e => {
       if (e.key === "ArrowLeft") stepLightbox(-1);
       if (e.key === "ArrowRight") stepLightbox(1);
     });
 
     // Playground swatches & spring toggle
-    $$(".swatch").forEach(b => b.addEventListener("click", () => applyPlaygroundPalette(b.dataset.palette)));
+    $$(".swatch").forEach(b => b.addEventListener("click", () => {
+      userPickedPalette = true;
+      applyPlaygroundPalette(b.dataset.palette);
+    }));
     const springToggle = $("#spring-toggle");
     springToggle.addEventListener("click", () => {
       const checked = springToggle.getAttribute("aria-checked") === "true";
@@ -586,7 +663,7 @@
       btn.setAttribute("aria-pressed", String(active));
       $("#cat-runner").classList.toggle("active", active);
       $("#cat-label").textContent = active ? I18N[lang].cat_btn_on : I18N[lang].cat_btn;
-      if (active) $("#styles").scrollIntoView({ behavior: "smooth", block: "center" });
+      if (active) $("#styles").scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     $$(".os-tab").forEach(tab => {
