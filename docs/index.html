@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="dark" data-accent="peach">
+<html lang="ru" data-theme="dark" data-accent="rain">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,13 +15,14 @@
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
-  <!-- Hidden SVG symbol library -->
+  <!-- Atmospheric Raindrop & City Bokeh Glass Backdrop -->
+  <div class="backdrop" aria-hidden="true">
+    <canvas id="rain-canvas"></canvas>
+  </div>
+
+  <!-- SVG Icon Sprite -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
-      <symbol id="s-cookie9" viewBox="0 0 100 100"><path d="M94.0 50.0 L95.9 53.0 L96.9 56.2 L96.6 59.3 L95.0 62.0 L92.3 64.4 L89.4 66.3 L86.8 68.1 L85.0 70.2 L84.1 72.8 L83.8 75.9 L83.6 79.5 L82.9 82.9 L81.3 85.7 L78.8 87.5 L75.6 88.2 L72.0 88.1 L68.6 87.7 L65.6 87.6 L63.0 88.3 L60.7 90.0 L58.4 92.5 L55.9 95.0 L53.1 96.9 L50.0 97.6 L46.9 96.9 L44.1 95.0 L41.6 92.5 L39.3 90.0 L37.0 88.3 L34.4 87.6 L31.4 87.7 L28.0 88.1 L24.4 88.2 L21.2 87.5 L18.7 85.7 L17.1 82.9 L16.4 79.5 L16.2 75.9 L15.9 72.8 L15.0 70.2 L13.2 68.1 L10.6 66.3 L7.7 64.4 L5.0 62.0 L3.4 59.3 L3.1 56.2 L4.1 53.0 L6.0 50.0 L8.1 47.3 L9.7 44.7 L10.3 42.1 L10.0 39.3 L9.0 36.1 L8.1 32.6 L7.9 29.2 L8.8 26.2 L10.9 23.9 L14.0 22.4 L17.4 21.5 L20.7 20.7 L23.3 19.6 L25.2 17.7 L26.7 15.1 L28.0 11.9 L29.7 8.7 L31.9 6.3 L34.7 5.0 L38.0 5.0 L41.3 6.2 L44.4 7.7 L47.3 9.1 L50.0 9.6 L52.7 9.1 L55.6 7.7 L58.7 6.2 L62.0 5.0 L65.3 5.0 L68.1 6.3 L70.3 8.7 L72.0 11.9 L73.3 15.1 L74.8 17.7 L76.7 19.6 L79.3 20.7 L82.6 21.5 L86.0 22.4 L89.1 23.9 L91.2 26.2 L92.1 29.2 L91.9 32.6 L91.0 36.1 L90.0 39.3 L89.7 42.1 L90.3 44.7 L91.9 47.3 Z"/></symbol>
-      <symbol id="s-cookie4" viewBox="0 0 100 100"><path d="M92.0 50.0 L94.0 53.5 L95.4 57.2 L96.2 61.1 L96.1 65.0 L95.1 68.7 L93.2 72.0 L90.5 74.8 L87.2 77.0 L83.5 78.6 L79.7 79.7 L75.9 80.3 L72.3 80.7 L69.1 81.1 L66.1 81.7 L63.5 82.5 L61.0 83.8 L58.5 85.5 L55.9 87.5 L53.1 89.8 L50.0 92.0 L46.5 94.0 L42.8 95.4 L38.9 96.2 L35.0 96.1 L31.3 95.1 L28.0 93.2 L25.2 90.5 L23.0 87.2 L21.4 83.5 L20.3 79.7 L19.7 75.9 L19.3 72.3 L18.9 69.1 L18.3 66.1 L17.5 63.5 L16.2 61.0 L14.5 58.5 L12.5 55.9 L10.2 53.1 L8.0 50.0 L6.0 46.5 L4.6 42.8 L3.8 38.9 L3.9 35.0 L4.9 31.3 L6.8 28.0 L9.5 25.2 L12.8 23.0 L16.5 21.4 L20.3 20.3 L24.1 19.7 L27.7 19.3 L30.9 18.9 L33.9 18.3 L36.5 17.5 L39.0 16.2 L41.5 14.5 L44.1 12.5 L46.9 10.2 L50.0 8.0 L53.5 6.0 L57.2 4.6 L61.1 3.8 L65.0 3.9 L68.7 4.9 L72.0 6.8 L74.8 9.5 L77.0 12.8 L78.6 16.5 L79.7 20.3 L80.3 24.1 L80.7 27.7 L81.1 30.9 L81.7 33.9 L82.5 36.5 L83.8 39.0 L85.5 41.5 L87.5 44.1 L89.8 46.9 Z"/></symbol>
-      <symbol id="s-cookie8" viewBox="0 0 100 100"><path d="M94.0 50.0 L95.9 53.0 L97.1 56.2 L97.1 59.4 L95.8 62.3 L93.6 64.8 L90.7 66.8 L87.7 68.6 L85.1 70.3 L83.3 72.2 L82.2 74.7 L81.6 77.7 L81.1 81.1 L80.3 84.6 L78.9 87.7 L76.7 89.9 L73.7 91.1 L70.3 91.3 L66.8 90.7 L63.5 89.8 L60.5 89.2 L57.8 89.2 L55.3 90.2 L52.7 91.9 L50.0 94.0 L47.0 95.9 L43.8 97.1 L40.6 97.1 L37.7 95.8 L35.2 93.6 L33.2 90.7 L31.4 87.7 L29.7 85.1 L27.8 83.3 L25.3 82.2 L22.3 81.6 L18.9 81.1 L15.4 80.3 L12.3 78.9 L10.1 76.7 L8.9 73.7 L8.7 70.3 L9.3 66.8 L10.2 63.5 L10.8 60.5 L10.8 57.8 L9.8 55.3 L8.1 52.7 L6.0 50.0 L4.1 47.0 L2.9 43.8 L2.9 40.6 L4.2 37.7 L6.4 35.2 L9.3 33.2 L12.3 31.4 L14.9 29.7 L16.7 27.8 L17.8 25.3 L18.4 22.3 L18.9 18.9 L19.7 15.4 L21.1 12.3 L23.3 10.1 L26.3 8.9 L29.7 8.7 L33.2 9.3 L36.5 10.2 L39.5 10.8 L42.2 10.8 L44.7 9.8 L47.3 8.1 L50.0 6.0 L53.0 4.1 L56.2 2.9 L59.4 2.9 L62.3 4.2 L64.8 6.4 L66.8 9.3 L68.6 12.3 L70.3 14.9 L72.2 16.7 L74.7 17.8 L77.7 18.4 L81.1 18.9 L84.6 19.7 L87.7 21.1 L89.9 23.3 L91.1 26.3 L91.3 29.7 L90.7 33.2 L89.8 36.5 L89.2 39.5 L89.2 42.2 L90.2 44.7 L91.9 47.3 Z"/></symbol>
-      <symbol id="s-cookie10" viewBox="0 0 100 100"><path d="M98.4 50.0 L97.4 53.1 L94.8 55.9 L91.5 58.3 L88.8 60.4 L87.5 62.7 L87.8 65.6 L88.9 69.2 L90.0 73.1 L90.0 76.7 L88.3 79.4 L85.1 80.8 L81.1 81.1 L77.2 81.1 L74.2 81.5 L72.2 83.2 L70.9 86.2 L69.7 90.0 L68.0 93.5 L65.5 95.8 L62.4 96.2 L58.9 94.8 L55.6 92.5 L52.6 90.4 L50.0 89.6 L47.4 90.4 L44.4 92.5 L41.1 94.8 L37.6 96.2 L34.5 95.8 L32.0 93.5 L30.3 90.0 L29.1 86.2 L27.8 83.2 L25.8 81.5 L22.8 81.1 L18.9 81.1 L14.9 80.8 L11.7 79.4 L10.0 76.7 L10.0 73.1 L11.1 69.2 L12.2 65.6 L12.5 62.7 L11.2 60.4 L8.5 58.3 L5.2 55.9 L2.6 53.1 L1.6 50.0 L2.6 46.9 L5.2 44.1 L8.5 41.7 L11.2 39.6 L12.5 37.3 L12.2 34.4 L11.1 30.8 L10.0 26.9 L10.0 23.3 L11.7 20.6 L14.9 19.2 L18.9 18.9 L22.8 18.9 L25.8 18.5 L27.8 16.8 L29.1 13.8 L30.3 10.0 L32.0 6.5 L34.5 4.2 L37.6 3.8 L41.1 5.2 L44.4 7.5 L47.4 9.6 L50.0 10.4 L52.6 9.6 L55.6 7.5 L58.9 5.2 L62.4 3.8 L65.5 4.2 L68.0 6.5 L69.7 10.0 L70.9 13.8 L72.2 16.8 L74.2 18.5 L77.2 18.9 L81.1 18.9 L85.1 19.2 L88.3 20.6 L90.0 23.3 L90.0 26.9 L88.9 30.8 L87.8 34.4 L87.5 37.3 L88.8 39.6 L91.5 41.7 L94.8 44.1 L97.4 46.9 Z"/></symbol>
       <symbol id="i-download" viewBox="0 -960 960 960"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z"/></symbol>
       <symbol id="i-code" viewBox="0 -960 960 960"><path d="M320-240 80-480l240-240 57 57-184 184 183 183-56 56Zm320 0-57-57 184-184-183-183 56-56 240 240-240 240Z"/></symbol>
       <symbol id="i-palette" viewBox="0 -960 960 960"><path d="M480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-84 32-157t87.5-127q55.5-54 130-85T489-880q79 0 150 26.5T763.5-780q53.5 47 85 111.5T880-527q0 108-63 170.5T650-294h-75q-18 0-31 14t-13 31q0 20 14.5 38t14.5 43q0 26-24.5 57T480-80ZM282-469q15-15 15-35t-15-35q-15-15-35-15t-35 15q-15 15-15 35t15 35q15 15 35 15t35-15Zm126-170q15-15 15-35t-15-35q-15-15-35-15t-35 15q-15 15-15 35t15 35q15 15 35 15t35-15Zm214 0q15-15 15-35t-15-35q-15-15-35-15t-35 15q-15 15-15 35t15 35q15 15 35 15t35-15Zm131 170q15-15 15-35t-15-35q-15-15-35-15t-35 15q-15 15-15 35t15 35q15 15 35 15t35-15Z"/></symbol>
@@ -54,7 +55,7 @@
   </svg>
 
   <main class="page">
-    <!-- Sticky Floating Pill Navbar -->
+    <!-- Floating Liquid Glass Navbar -->
     <header class="topbar">
       <a class="brand" href="#top">
         <span class="brand-mark"><img src="logo.png" alt="MawGram"></span>
@@ -68,11 +69,11 @@
         <a href="#credits" data-i18n="nav_credits">Исходный код</a>
       </nav>
       <div class="nav-controls">
-        <div class="accent-dots" role="group" aria-label="MD3E Accent">
-          <button class="accent-dot dot-peach" data-accent="peach" aria-pressed="true" title="Terracotta Peach"></button>
+        <div class="accent-dots" role="group" aria-label="Glass Accent">
+          <button class="accent-dot dot-rain" data-accent="rain" aria-pressed="true" title="Rain Glass"></button>
           <button class="accent-dot dot-mauve" data-accent="mauve" aria-pressed="false" title="MawGram Mauve"></button>
-          <button class="accent-dot dot-sage" data-accent="sage" aria-pressed="false" title="Sage Olive"></button>
-          <button class="accent-dot dot-sky" data-accent="sky" aria-pressed="false" title="Sky Glass"></button>
+          <button class="accent-dot dot-amber" data-accent="amber" aria-pressed="false" title="Amber Bokeh"></button>
+          <button class="accent-dot dot-mint" data-accent="mint" aria-pressed="false" title="Mint Glass"></button>
         </div>
         <button id="theme-toggle" class="icon-pill" type="button" aria-label="Toggle theme">
           <svg id="icon-sun"><use href="#i-sun"/></svg>
@@ -88,40 +89,29 @@
       </div>
     </header>
 
-    <!-- 1. Hero Card -->
-    <section id="top" class="card hero reveal is-visible">
-      <div class="hero-shapes" aria-hidden="true">
-        <svg viewBox="0 0 920 340" preserveAspectRatio="xMaxYMid slice">
-          <path class="spin" d="M974.0 32.0 L985.8 38.5 L995.7 46.0 L1002.5 54.0 L1005.0 61.9 L1003.0 69.2 L996.5 75.2 L986.4 79.6 L973.9 82.3 L960.4 83.5 L947.4 83.7 L936.4 83.9 L928.2 84.7 L923.5 87.1 L922.2 91.8 L924.0 99.0 L927.8 108.7 L932.5 120.4 L936.8 133.2 L939.6 146.0 L940.1 157.5 L937.8 166.6 L932.5 172.2 L924.8 173.9 L915.1 171.6 L904.5 166.0 L893.9 158.0 L883.9 149.0 L875.2 140.4 L868.1 133.8 L862.4 130.3 L857.9 130.7 L854.0 135.1 L850.0 143.2 L845.5 153.9 L840.0 166.0 L833.5 177.8 L826.0 187.7 L818.0 194.5 L810.1 197.0 L802.8 195.0 L796.8 188.5 L792.4 178.4 L789.7 165.9 L788.5 152.4 L788.3 139.4 L788.1 128.4 L787.3 120.2 L784.9 115.5 L780.2 114.2 L773.0 116.0 L763.3 119.8 L751.6 124.5 L738.8 128.8 L726.0 131.6 L714.5 132.1 L705.4 129.8 L699.8 124.5 L698.1 116.8 L700.4 107.1 L706.0 96.5 L714.0 85.9 L723.0 75.9 L731.6 67.2 L738.2 60.1 L741.7 54.4 L741.3 49.9 L736.9 46.0 L728.8 42.0 L718.1 37.5 L706.0 32.0 L694.2 25.5 L684.3 18.0 L677.5 10.0 L675.0 2.1 L677.0 -5.2 L683.5 -11.2 L693.6 -15.6 L706.1 -18.3 L719.6 -19.5 L732.6 -19.7 L743.6 -19.9 L751.8 -20.7 L756.5 -23.1 L757.8 -27.8 L756.0 -35.0 L752.2 -44.7 L747.5 -56.4 L743.2 -69.2 L740.4 -82.0 L739.9 -93.5 L742.2 -102.6 L747.5 -108.2 L755.2 -109.9 L764.9 -107.6 L775.5 -102.0 L786.1 -94.0 L796.1 -85.0 L804.8 -76.4 L811.9 -69.8 L817.6 -66.3 L822.1 -66.7 L826.0 -71.1 L830.0 -79.2 L834.5 -89.9 L840.0 -102.0 L846.5 -113.8 L854.0 -123.7 L862.0 -130.5 L869.9 -133.0 L877.2 -131.0 L883.2 -124.5 L887.6 -114.4 L890.3 -101.9 L891.5 -88.4 L891.7 -75.4 L891.9 -64.4 L892.7 -56.2 L895.1 -51.5 L899.8 -50.2 L907.0 -52.0 L916.7 -55.8 L928.4 -60.5 L941.2 -64.8 L954.0 -67.6 L965.5 -68.1 L974.6 -65.8 L980.2 -60.5 L981.9 -52.8 L979.6 -43.1 L974.0 -32.5 L966.0 -21.9 L957.0 -11.9 L948.4 -3.2 L941.8 3.9 L938.3 9.6 L938.7 14.1 L943.1 18.0 L951.2 22.0 L961.9 26.5 Z" fill="var(--primary-container)"/>
-          <path class="bob" d="M804.0 312.0 L807.9 315.6 L811.2 319.7 L813.8 324.2 L815.4 328.8 L815.8 333.4 L815.1 337.8 L813.1 341.7 L810.0 345.0 L806.0 347.5 L801.3 349.3 L796.1 350.2 L790.8 350.3 L785.6 349.9 L780.7 349.1 L776.2 348.1 L772.3 347.2 L769.0 346.6 L766.3 346.6 L764.0 347.4 L762.0 348.9 L760.1 351.2 L758.1 354.3 L755.8 357.9 L753.1 361.9 L750.0 366.0 L746.4 369.9 L742.3 373.2 L737.8 375.8 L733.2 377.4 L728.6 377.8 L724.2 377.1 L720.3 375.1 L717.0 372.0 L714.5 368.0 L712.7 363.3 L711.8 358.1 L711.7 352.8 L712.1 347.6 L712.9 342.7 L713.9 338.2 L714.8 334.3 L715.4 331.0 L715.4 328.3 L714.6 326.0 L713.1 324.0 L710.8 322.1 L707.7 320.1 L704.1 317.8 L700.1 315.1 L696.0 312.0 L692.1 308.4 L688.8 304.3 L686.2 299.8 L684.6 295.2 L684.2 290.6 L684.9 286.2 L686.9 282.3 L690.0 279.0 L694.0 276.5 L698.7 274.7 L703.9 273.8 L709.2 273.7 L714.4 274.1 L719.3 274.9 L723.8 275.9 L727.7 276.8 L731.0 277.4 L733.7 277.4 L736.0 276.6 L738.0 275.1 L739.9 272.8 L741.9 269.7 L744.2 266.1 L746.9 262.1 L750.0 258.0 L753.6 254.1 L757.7 250.8 L762.2 248.2 L766.8 246.6 L771.4 246.2 L775.8 246.9 L779.7 248.9 L783.0 252.0 L785.5 256.0 L787.3 260.7 L788.2 265.9 L788.3 271.2 L787.9 276.4 L787.1 281.3 L786.1 285.8 L785.2 289.7 L784.6 293.0 L784.6 295.7 L785.4 298.0 L786.9 300.0 L789.2 301.9 L792.3 303.9 L795.9 306.2 L799.9 308.9 Z" fill="var(--tertiary-container)"/>
-          <path class="spin-r" d="M914.8 248.0 L914.0 250.4 L911.9 252.5 L909.2 254.3 L906.9 255.9 L905.7 257.6 L905.7 259.8 L906.6 262.4 L907.7 265.4 L908.1 268.4 L907.4 270.8 L905.3 272.3 L902.4 272.8 L899.2 272.7 L896.4 272.6 L894.3 273.2 L893.1 275.0 L892.3 277.6 L891.4 280.7 L890.0 283.4 L888.0 284.9 L885.5 284.9 L882.8 283.5 L880.2 281.6 L878.0 279.9 L876.0 279.2 L874.0 279.9 L871.8 281.6 L869.2 283.5 L866.5 284.9 L864.0 284.9 L862.0 283.4 L860.6 280.7 L859.7 277.6 L858.9 275.0 L857.7 273.2 L855.6 272.6 L852.8 272.7 L849.6 272.8 L846.7 272.3 L844.6 270.8 L843.9 268.4 L844.3 265.4 L845.4 262.4 L846.3 259.8 L846.3 257.6 L845.1 255.9 L842.8 254.3 L840.1 252.5 L838.0 250.4 L837.2 248.0 L838.0 245.6 L840.1 243.5 L842.8 241.7 L845.1 240.1 L846.3 238.4 L846.3 236.2 L845.4 233.6 L844.3 230.6 L843.9 227.6 L844.6 225.2 L846.7 223.7 L849.6 223.2 L852.8 223.3 L855.6 223.4 L857.7 222.8 L858.9 221.0 L859.7 218.4 L860.6 215.3 L862.0 212.6 L864.0 211.1 L866.5 211.1 L869.2 212.5 L871.8 214.4 L874.0 216.1 L876.0 216.8 L878.0 216.1 L880.2 214.4 L882.8 212.5 L885.5 211.1 L888.0 211.1 L890.0 212.6 L891.4 215.3 L892.3 218.4 L893.1 221.0 L894.3 222.8 L896.4 223.4 L899.2 223.3 L902.4 223.2 L905.3 223.7 L907.4 225.2 L908.1 227.6 L907.7 230.6 L906.6 233.6 L905.7 236.2 L905.7 238.4 L906.9 240.1 L909.2 241.7 L911.9 243.5 L914.0 245.6 Z" fill="var(--secondary-container)"/>
-        </svg>
-      </div>
-
-      <div class="hero-avatar">
-        <svg viewBox="0 0 220 220" role="img" aria-label="MawGram Logo">
-          <path class="spin" d="M218.2 110.0 L217.3 114.8 L214.7 119.4 L210.9 123.7 L206.6 127.5 L202.5 131.1 L199.3 134.6 L197.3 138.4 L196.7 142.5 L197.3 147.3 L198.5 152.6 L199.7 158.3 L200.2 163.9 L199.6 169.2 L197.5 173.6 L194.0 177.0 L189.2 179.2 L183.6 180.4 L177.8 181.0 L172.4 181.5 L167.7 182.4 L164.0 184.3 L161.0 187.3 L158.7 191.5 L156.5 196.5 L154.2 201.7 L151.3 206.7 L147.7 210.5 L143.4 212.9 L138.6 213.5 L133.4 212.5 L128.2 210.2 L123.2 207.3 L118.5 204.5 L114.2 202.5 L110.0 201.8 L105.8 202.5 L101.5 204.5 L96.8 207.3 L91.8 210.2 L86.6 212.5 L81.4 213.5 L76.6 212.9 L72.3 210.5 L68.7 206.7 L65.8 201.7 L63.5 196.5 L61.3 191.5 L59.0 187.3 L56.0 184.3 L52.3 182.4 L47.6 181.5 L42.2 181.0 L36.4 180.4 L30.8 179.2 L26.0 177.0 L22.5 173.6 L20.4 169.2 L19.8 163.9 L20.3 158.3 L21.5 152.6 L22.7 147.3 L23.3 142.5 L22.7 138.4 L20.7 134.6 L17.5 131.1 L13.4 127.5 L9.1 123.7 L5.3 119.4 L2.7 114.8 L1.8 110.0 L2.7 105.2 L5.3 100.6 L9.1 96.3 L13.4 92.5 L17.5 88.9 L20.7 85.4 L22.7 81.6 L23.3 77.5 L22.7 72.7 L21.5 67.4 L20.3 61.7 L19.8 56.1 L20.4 50.8 L22.5 46.4 L26.0 43.0 L30.8 40.8 L36.4 39.6 L42.2 39.0 L47.6 38.5 L52.3 37.6 L56.0 35.7 L59.0 32.7 L61.3 28.5 L63.5 23.5 L65.8 18.3 L68.7 13.3 L72.3 9.5 L76.6 7.1 L81.4 6.5 L86.6 7.5 L91.8 9.8 L96.8 12.7 L101.5 15.5 L105.8 17.5 L110.0 18.2 L114.2 17.5 L118.5 15.5 L123.2 12.7 L128.2 9.8 L133.4 7.5 L138.6 6.5 L143.4 7.1 L147.7 9.5 L151.3 13.3 L154.2 18.3 L156.5 23.5 L158.7 28.5 L161.0 32.7 L164.0 35.7 L167.7 37.6 L172.4 38.5 L177.8 39.0 L183.6 39.6 L189.2 40.8 L194.0 43.0 L197.5 46.4 L199.6 50.8 L200.2 56.1 L199.7 61.7 L198.5 67.4 L197.3 72.7 L196.7 77.5 L197.3 81.6 L199.3 85.4 L202.5 88.9 L206.6 92.5 L210.9 96.3 L214.7 100.6 L217.3 105.2 Z" fill="var(--primary)" opacity=".92"/>
-          <clipPath id="hero-ava-clip"><path d="M198.0 110.0 L199.8 114.0 L201.2 118.2 L202.0 122.5 L201.9 126.7 L201.0 130.8 L199.3 134.6 L196.8 138.2 L193.8 141.4 L190.5 144.4 L187.1 147.1 L184.0 149.8 L181.2 152.5 L178.9 155.5 L177.0 158.7 L175.4 162.2 L174.1 166.0 L172.9 170.1 L171.5 174.3 L169.8 178.4 L167.5 182.2 L164.8 185.4 L161.5 188.0 L157.7 189.9 L153.6 191.0 L149.2 191.4 L144.8 191.4 L140.4 191.0 L136.2 190.6 L132.2 190.4 L128.4 190.6 L124.7 191.2 L121.2 192.4 L117.6 194.0 L113.9 196.0 L110.0 198.0 L106.0 199.8 L101.8 201.2 L97.5 202.0 L93.3 201.9 L89.2 201.0 L85.4 199.3 L81.8 196.8 L78.6 193.8 L75.6 190.5 L72.9 187.1 L70.2 184.0 L67.5 181.2 L64.5 178.9 L61.3 177.0 L57.8 175.4 L54.0 174.1 L49.9 172.9 L45.7 171.5 L41.6 169.8 L37.8 167.5 L34.6 164.8 L32.0 161.5 L30.1 157.7 L29.0 153.6 L28.6 149.2 L28.6 144.8 L29.0 140.4 L29.4 136.2 L29.6 132.2 L29.4 128.4 L28.8 124.7 L27.6 121.2 L26.0 117.6 L24.0 113.9 L22.0 110.0 L20.2 106.0 L18.8 101.8 L18.0 97.5 L18.1 93.3 L19.0 89.2 L20.7 85.4 L23.2 81.8 L26.2 78.6 L29.5 75.6 L32.9 72.9 L36.0 70.2 L38.8 67.5 L41.1 64.5 L43.0 61.3 L44.6 57.8 L45.9 54.0 L47.1 49.9 L48.5 45.7 L50.2 41.6 L52.5 37.8 L55.2 34.6 L58.5 32.0 L62.3 30.1 L66.4 29.0 L70.8 28.6 L75.2 28.6 L79.6 29.0 L83.8 29.4 L87.8 29.6 L91.6 29.4 L95.3 28.8 L98.8 27.6 L102.4 26.0 L106.1 24.0 L110.0 22.0 L114.0 20.2 L118.2 18.8 L122.5 18.0 L126.7 18.1 L130.8 19.0 L134.6 20.7 L138.2 23.2 L141.4 26.2 L144.4 29.5 L147.1 32.9 L149.8 36.0 L152.5 38.8 L155.5 41.1 L158.7 43.0 L162.2 44.6 L166.0 45.9 L170.1 47.1 L174.3 48.5 L178.4 50.2 L182.2 52.5 L185.4 55.2 L188.0 58.5 L189.9 62.3 L191.0 66.4 L191.4 70.8 L191.4 75.2 L191.0 79.6 L190.6 83.8 L190.4 87.8 L190.6 91.6 L191.2 95.3 L192.4 98.8 L194.0 102.4 L196.0 106.1 Z"/></clipPath>
-          <path d="M202.0 110.0 L203.9 114.2 L205.4 118.6 L206.2 123.0 L206.2 127.5 L205.2 131.7 L203.4 135.8 L200.7 139.5 L197.6 142.9 L194.1 146.0 L190.6 148.8 L187.3 151.6 L184.4 154.5 L181.9 157.5 L180.0 160.8 L178.4 164.5 L177.0 168.6 L175.7 172.9 L174.3 177.2 L172.5 181.5 L170.2 185.5 L167.3 188.9 L163.9 191.6 L159.9 193.6 L155.6 194.7 L151.0 195.2 L146.4 195.1 L141.8 194.7 L137.4 194.3 L133.2 194.0 L129.2 194.2 L125.4 194.9 L121.7 196.1 L117.9 197.8 L114.0 199.9 L110.0 202.0 L105.8 203.9 L101.4 205.4 L97.0 206.2 L92.5 206.2 L88.3 205.2 L84.2 203.4 L80.5 200.7 L77.1 197.6 L74.0 194.1 L71.2 190.6 L68.4 187.3 L65.5 184.4 L62.5 181.9 L59.2 180.0 L55.5 178.4 L51.4 177.0 L47.1 175.7 L42.8 174.3 L38.5 172.5 L34.5 170.2 L31.1 167.3 L28.4 163.9 L26.4 159.9 L25.3 155.6 L24.8 151.0 L24.9 146.4 L25.3 141.8 L25.7 137.4 L26.0 133.2 L25.8 129.2 L25.1 125.4 L23.9 121.7 L22.2 117.9 L20.1 114.0 L18.0 110.0 L16.1 105.8 L14.6 101.4 L13.8 97.0 L13.8 92.5 L14.8 88.3 L16.6 84.2 L19.3 80.5 L22.4 77.1 L25.9 74.0 L29.4 71.2 L32.7 68.4 L35.6 65.5 L38.1 62.5 L40.0 59.2 L41.6 55.5 L43.0 51.4 L44.3 47.1 L45.7 42.8 L47.5 38.5 L49.8 34.5 L52.7 31.1 L56.1 28.4 L60.1 26.4 L64.4 25.3 L69.0 24.8 L73.6 24.9 L78.2 25.3 L82.6 25.7 L86.8 26.0 L90.8 25.8 L94.6 25.1 L98.3 23.9 L102.1 22.2 L106.0 20.1 L110.0 18.0 L114.2 16.1 L118.6 14.6 L123.0 13.8 L127.5 13.8 L131.7 14.8 L135.8 16.6 L139.5 19.3 L142.9 22.4 L146.0 25.9 L148.8 29.4 L151.6 32.7 L154.5 35.6 L157.5 38.1 L160.8 40.0 L164.5 41.6 L168.6 43.0 L172.9 44.3 L177.2 45.7 L181.5 47.5 L185.5 49.8 L188.9 52.7 L191.6 56.1 L193.6 60.1 L194.7 64.4 L195.2 69.0 L195.1 73.6 L194.7 78.2 L194.3 82.6 L194.0 86.8 L194.2 90.8 L194.9 94.6 L196.1 98.3 L197.8 102.1 L199.9 106.0 Z" fill="var(--hero-bg)"/>
-          <g clip-path="url(#hero-ava-clip)">
-            <rect x="14" y="14" width="192" height="192" fill="#ad9a9e"/>
-            <image href="logo.png" x="10" y="10" width="200" height="200" preserveAspectRatio="xMidYMid slice"/>
-          </g>
-        </svg>
-      </div>
-
-      <div class="hero-content">
-        <div class="hero-eyebrow">
-          <span data-i18n="hero_eyebrow">Форк exDesktop · GPL-3.0</span>
-          <span id="hero-version-wrap" class="version-chip" hidden>
-            <span class="version-dot"></span>
-            <span id="hero-version">v7.4.4</span>
-          </span>
+    <!-- 1. Hero Card: Liquid Glass + Authentic Chat Bubbles Preview -->
+    <section id="top" class="glass hero reveal is-visible">
+      <div class="hero-left">
+        <div class="hero-brand-row">
+          <div class="hero-icon-frame">
+            <img src="logo.png" alt="MawGram Logo">
+          </div>
+          <div>
+            <div class="hero-eyebrow">
+              <span data-i18n="hero_eyebrow">Форк exDesktop · GPL-3.0</span>
+              <span id="hero-version-wrap" class="version-chip" hidden>
+                <span class="version-dot"></span>
+                <span id="hero-version">v7.4.4</span>
+              </span>
+            </div>
+            <h1 class="hero-title">MawGram</h1>
+          </div>
         </div>
-        <h1 class="hero-title">MawGram</h1>
+
         <p class="hero-tagline">
           <span id="hero-typewriter">Liquid Glass, MD3E и весь функционал exDesktop.</span><span class="cursor" aria-hidden="true"></span>
         </p>
+
         <div class="hero-actions">
           <a id="hero-dl-win" class="btn btn-primary" href="https://github.com/mawwki/MawGram/releases/latest">
             <svg><use href="#i-download"/></svg>
@@ -132,15 +122,51 @@
             <span data-i18n="hero_dl_unix">Linux / macOS</span>
           </a>
         </div>
+
         <div class="hero-chips">
           <span class="meta-chip"><svg><use href="#i-desktop"/></svg>Windows · Linux · macOS</span>
           <span class="meta-chip"><svg><use href="#i-code"/></svg>C++20 · Qt 6 · Python</span>
         </div>
       </div>
+
+      <!-- Mini Liquid Glass Chat Composition echoing the screenshot -->
+      <div class="hero-bubbles" aria-hidden="true">
+        <div class="bubble-header">
+          <strong>MawGram</strong>
+          <span data-i18n="bubble_sub">был(а) недавно</span>
+        </div>
+        <div class="bubble in">
+          <span data-i18n="bubble_in1">Какой режим стиля в MawGram сейчас самый красивый?</span>
+          <span class="bubble-meta">22:35</span>
+        </div>
+        <div class="bubble out">
+          <div class="bubble-reply">
+            <strong data-i18n="bubble_reply_title">MawGram</strong><br>
+            <span data-i18n="bubble_reply_text">Glass + MD3E · прозрачное стекло</span>
+          </div>
+          <span data-i18n="bubble_out1">Liquid Glass поверх живого фона с мягким блюром и плавными анимациями ✨</span>
+          <span class="bubble-meta">22:36 ✓✓</span>
+        </div>
+        <div class="bubble in">
+          <span data-i18n="bubble_in2">И плагины с tg-ws-proxy работают из коробки?</span>
+          <span class="bubble-meta">22:36</span>
+        </div>
+        <div class="bubble out">
+          <span data-i18n="bubble_out2">Да — PluginGuard, AyuGram и автообновления уже внутри.</span>
+          <span class="bubble-meta">22:36 ✓✓</span>
+        </div>
+        <svg class="bubble-input-wave" viewBox="0 0 360 12" preserveAspectRatio="none">
+          <path d="M0 6 Q 15 1, 30 6 T 60 6 T 90 6 T 120 6 T 150 6 T 180 6 T 210 6 T 240 6 T 270 6 T 300 6 T 330 6 T 360 6" fill="none" stroke="var(--wave-stroke)" stroke-width="1.4"/>
+        </svg>
+        <div class="bubble-input">
+          <span data-i18n="bubble_input">Сообщение...</span>
+          <span>Glass + MD3E</span>
+        </div>
+      </div>
     </section>
 
-    <!-- 2. Quick Action Pill Bar -->
-    <section class="card pill-bar reveal">
+    <!-- 2. Quick-Dock Glass Pill Bar -->
+    <section class="glass pill-bar reveal">
       <a href="https://github.com/mawwki/MawGram/releases/latest" target="_blank" rel="noopener">
         <svg><use href="#i-download"/></svg>
         <span data-i18n="bar_releases">Релизы</span>
@@ -165,14 +191,11 @@
       </a>
     </section>
 
-    <!-- 3. Highlights Card -->
-    <section class="card reveal">
+    <!-- 3. Highlights Grouped Glass Card -->
+    <section class="glass card reveal">
       <div class="section-head">
         <div class="section-head-left">
-          <span class="cookie-badge">
-            <svg class="cookie-shape"><use href="#s-cookie9"/></svg>
-            <svg class="cookie-icon"><use href="#i-sparkle"/></svg>
-          </span>
+          <span class="glass-badge accent"><svg><use href="#i-sparkle"/></svg></span>
           <h2 data-i18n="hl_title">Главное в MawGram</h2>
         </div>
       </div>
@@ -193,13 +216,10 @@
     </section>
 
     <!-- 4. Interactive 4-Mode UI Showcase -->
-    <section id="styles" class="card reveal">
+    <section id="styles" class="glass card reveal">
       <div class="section-head">
         <div class="section-head-left">
-          <span class="cookie-badge">
-            <svg class="cookie-shape"><use href="#s-cookie9"/></svg>
-            <svg class="cookie-icon"><use href="#i-media"/></svg>
-          </span>
+          <span class="glass-badge"><svg><use href="#i-media"/></svg></span>
           <h2 data-i18n="styles_title">Скриншоты и режимы стиля</h2>
         </div>
         <span class="section-pill" data-i18n="styles_pill">4 режима · клик для увеличения</span>
@@ -221,10 +241,8 @@
           </span>
         </div>
         <div class="stage-caption">
-          <div>
-            <h3 id="stage-title">Glass + MD3E</h3>
-            <p id="stage-desc">Прозрачное стекло поверх живого фона, плавающие пузыри сообщений и мягкий блюр панелей.</p>
-          </div>
+          <h3 id="stage-title">Glass + MD3E</h3>
+          <p id="stage-desc">Прозрачное стекло поверх живого фона, плавающие пузыри сообщений и мягкий блюр панелей.</p>
         </div>
       </div>
 
@@ -248,74 +266,56 @@
       </div>
     </section>
 
-    <!-- 5. 2x3 Expressive Features Grid -->
+    <!-- 5. 2x3 Liquid Glass Features Grid -->
     <section id="features" class="grid-2 reveal">
-      <article class="feat-card">
+      <article class="glass feat-card">
         <div class="feat-top">
-          <span class="cookie-badge lg">
-            <svg class="cookie-shape"><use href="#s-cookie4"/></svg>
-            <svg class="cookie-icon"><use href="#i-palette"/></svg>
-          </span>
+          <span class="glass-badge lg accent"><svg><use href="#i-palette"/></svg></span>
           <span class="feat-tag">MD3E &amp; Glass</span>
         </div>
         <h3 data-i18n="f1_title">Визуал</h3>
         <ul id="feat-list-1" class="feat-list"></ul>
       </article>
 
-      <article class="feat-card">
+      <article class="glass feat-card">
         <div class="feat-top">
-          <span class="cookie-badge lg">
-            <svg class="cookie-shape"><use href="#s-cookie8"/></svg>
-            <svg class="cookie-icon"><use href="#i-chat"/></svg>
-          </span>
+          <span class="glass-badge lg"><svg><use href="#i-chat"/></svg></span>
           <span class="feat-tag">Messaging</span>
         </div>
         <h3 data-i18n="f2_title">Сообщения</h3>
         <ul id="feat-list-2" class="feat-list"></ul>
       </article>
 
-      <article class="feat-card">
+      <article class="glass feat-card">
         <div class="feat-top">
-          <span class="cookie-badge lg">
-            <svg class="cookie-shape"><use href="#s-cookie4"/></svg>
-            <svg class="cookie-icon"><use href="#i-media"/></svg>
-          </span>
+          <span class="glass-badge lg"><svg><use href="#i-media"/></svg></span>
           <span class="feat-tag">Media</span>
         </div>
         <h3 data-i18n="f3_title">Ввод и медиа</h3>
         <ul id="feat-list-3" class="feat-list"></ul>
       </article>
 
-      <article class="feat-card">
+      <article class="glass feat-card">
         <div class="feat-top">
-          <span class="cookie-badge lg">
-            <svg class="cookie-shape"><use href="#s-cookie8"/></svg>
-            <svg class="cookie-icon"><use href="#i-shield"/></svg>
-          </span>
+          <span class="glass-badge lg"><svg><use href="#i-shield"/></svg></span>
           <span class="feat-tag">AyuGram</span>
         </div>
         <h3 data-i18n="f4_title">Приватность</h3>
         <ul id="feat-list-4" class="feat-list"></ul>
       </article>
 
-      <article class="feat-card">
+      <article class="glass feat-card">
         <div class="feat-top">
-          <span class="cookie-badge lg">
-            <svg class="cookie-shape"><use href="#s-cookie4"/></svg>
-            <svg class="cookie-icon"><use href="#i-bell"/></svg>
-          </span>
+          <span class="glass-badge lg"><svg><use href="#i-bell"/></svg></span>
           <span class="feat-tag">tg-ws-proxy</span>
         </div>
         <h3 data-i18n="f5_title">Сеть и уведомления</h3>
         <ul id="feat-list-5" class="feat-list"></ul>
       </article>
 
-      <article class="feat-card">
+      <article class="glass feat-card">
         <div class="feat-top">
-          <span class="cookie-badge lg">
-            <svg class="cookie-shape"><use href="#s-cookie8"/></svg>
-            <svg class="cookie-icon"><use href="#i-bolt"/></svg>
-          </span>
+          <span class="glass-badge lg accent"><svg><use href="#i-bolt"/></svg></span>
           <span class="feat-tag">PluginGuard</span>
         </div>
         <h3 data-i18n="f6_title">Плагины и ИИ</h3>
@@ -323,21 +323,18 @@
       </article>
     </section>
 
-    <!-- Animated Wave Divider -->
+    <!-- Thin Flowing Glass Wave Divider -->
     <div class="wave-divider" aria-hidden="true">
-      <svg viewBox="0 0 920 28" preserveAspectRatio="none">
-        <path class="wave-path" d="M0 14.0 L4 16.5 L8 18.3 L12 19.0 L16 18.3 L20 16.5 L24 14.0 L28 11.5 L32 9.7 L36 9.0 L40 9.7 L44 11.5 L48 14.0 L52 16.5 L56 18.3 L60 19.0 L64 18.3 L68 16.5 L72 14.0 L76 11.5 L80 9.7 L84 9.0 L88 9.7 L92 11.5 L96 14.0 L100 16.5 L104 18.3 L108 19.0 L112 18.3 L116 16.5 L120 14.0 L124 11.5 L128 9.7 L132 9.0 L136 9.7 L140 11.5 L144 14.0 L148 16.5 L152 18.3 L156 19.0 L160 18.3 L164 16.5 L168 14.0 L172 11.5 L176 9.7 L180 9.0 L184 9.7 L188 11.5 L192 14.0 L196 16.5 L200 18.3 L204 19.0 L208 18.3 L212 16.5 L216 14.0 L220 11.5 L224 9.7 L228 9.0 L232 9.7 L236 11.5 L240 14.0 L244 16.5 L248 18.3 L252 19.0 L256 18.3 L260 16.5 L264 14.0 L268 11.5 L272 9.7 L276 9.0 L280 9.7 L284 11.5 L288 14.0 L292 16.5 L296 18.3 L300 19.0 L304 18.3 L308 16.5 L312 14.0 L316 11.5 L320 9.7 L324 9.0 L328 9.7 L332 11.5 L336 14.0 L340 16.5 L344 18.3 L348 19.0 L352 18.3 L356 16.5 L360 14.0 L364 11.5 L368 9.7 L372 9.0 L376 9.7 L380 11.5 L384 14.0 L388 16.5 L392 18.3 L396 19.0 L400 18.3 L404 16.5 L408 14.0 L412 11.5 L416 9.7 L420 9.0 L424 9.7 L428 11.5 L432 14.0 L436 16.5 L440 18.3 L444 19.0 L448 18.3 L452 16.5 L456 14.0 L460 11.5 L464 9.7 L468 9.0 L472 9.7 L476 11.5 L480 14.0 L484 16.5 L488 18.3 L492 19.0 L496 18.3 L500 16.5 L504 14.0 L508 11.5 L512 9.7 L516 9.0 L520 9.7 L524 11.5 L528 14.0 L532 16.5 L536 18.3 L540 19.0 L544 18.3 L548 16.5 L552 14.0 L556 11.5 L560 9.7 L564 9.0 L568 9.7 L572 11.5 L576 14.0 L580 16.5 L584 18.3 L588 19.0 L592 18.3 L596 16.5 L600 14.0 L604 11.5 L608 9.7 L612 9.0 L616 9.7 L620 11.5 L624 14.0 L628 16.5 L632 18.3 L636 19.0 L640 18.3 L644 16.5 L648 14.0 L652 11.5 L656 9.7 L660 9.0 L664 9.7 L668 11.5 L672 14.0 L676 16.5 L680 18.3 L684 19.0 L688 18.3 L692 16.5 L696 14.0 L700 11.5 L704 9.7 L708 9.0 L712 9.7 L716 11.5 L720 14.0 L724 16.5 L728 18.3 L732 19.0 L736 18.3 L740 16.5 L744 14.0 L748 11.5 L752 9.7 L756 9.0 L760 9.7 L764 11.5 L768 14.0 L772 16.5 L776 18.3 L780 19.0 L784 18.3 L788 16.5 L792 14.0 L796 11.5 L800 9.7 L804 9.0 L808 9.7 L812 11.5 L816 14.0 L820 16.5 L824 18.3 L828 19.0 L832 18.3 L836 16.5 L840 14.0 L844 11.5 L848 9.7 L852 9.0 L856 9.7 L860 11.5 L864 14.0 L868 16.5 L872 18.3 L876 19.0 L880 18.3 L884 16.5 L888 14.0 L892 11.5 L896 9.7 L900 9.0 L904 9.7 L908 11.5 L912 14.0 L916 16.5 L920 18.3 L924 19.0 L928 18.3 L932 16.5 L936 14.0 L940 11.5 L944 9.7 L948 9.0 L952 9.7 L956 11.5 L960 14.0"/>
+      <svg viewBox="0 0 920 22" preserveAspectRatio="none">
+        <path class="wave-path" d="M0 11.0 L4 13.2 L8 14.9 L12 15.5 L16 14.9 L20 13.2 L24 11.0 L28 8.8 L32 7.1 L36 6.5 L40 7.1 L44 8.7 L48 11.0 L52 13.2 L56 14.9 L60 15.5 L64 14.9 L68 13.2 L72 11.0 L76 8.8 L80 7.1 L84 6.5 L88 7.1 L92 8.7 L96 11.0 L100 13.3 L104 14.9 L108 15.5 L112 14.9 L116 13.2 L120 11.0 L124 8.8 L128 7.1 L132 6.5 L136 7.1 L140 8.8 L144 11.0 L148 13.2 L152 14.9 L156 15.5 L160 14.9 L164 13.3 L168 11.0 L172 8.8 L176 7.1 L180 6.5 L184 7.1 L188 8.7 L192 11.0 L196 13.2 L200 14.9 L204 15.5 L208 14.9 L212 13.3 L216 11.0 L220 8.7 L224 7.1 L228 6.5 L232 7.1 L236 8.7 L240 11.0 L244 13.2 L248 14.9 L252 15.5 L256 14.9 L260 13.3 L264 11.0 L268 8.8 L272 7.1 L276 6.5 L280 7.1 L284 8.8 L288 11.0 L292 13.2 L296 14.9 L300 15.5 L304 14.9 L308 13.3 L312 11.0 L316 8.8 L320 7.1 L324 6.5 L328 7.1 L332 8.8 L336 11.0 L340 13.3 L344 14.9 L348 15.5 L352 14.9 L356 13.3 L360 11.0 L364 8.8 L368 7.1 L372 6.5 L376 7.1 L380 8.8 L384 11.0 L388 13.2 L392 14.9 L396 15.5 L400 14.9 L404 13.3 L408 11.0 L412 8.8 L416 7.1 L420 6.5 L424 7.1 L428 8.7 L432 11.0 L436 13.2 L440 14.9 L444 15.5 L448 14.9 L452 13.3 L456 11.0 L460 8.7 L464 7.1 L468 6.5 L472 7.1 L476 8.7 L480 11.0 L484 13.3 L488 14.9 L492 15.5 L496 14.9 L500 13.3 L504 11.0 L508 8.7 L512 7.1 L516 6.5 L520 7.1 L524 8.8 L528 11.0 L532 13.2 L536 14.9 L540 15.5 L544 14.9 L548 13.2 L552 11.0 L556 8.8 L560 7.1 L564 6.5 L568 7.1 L572 8.7 L576 11.0 L580 13.2 L584 14.9 L588 15.5 L592 14.9 L596 13.3 L600 11.0 L604 8.8 L608 7.1 L612 6.5 L616 7.1 L620 8.8 L624 11.0 L628 13.2 L632 14.9 L636 15.5 L640 14.9 L644 13.3 L648 11.0 L652 8.8 L656 7.1 L660 6.5 L664 7.1 L668 8.8 L672 11.0 L676 13.2 L680 14.9 L684 15.5 L688 14.9 L692 13.3 L696 11.0 L700 8.8 L704 7.1 L708 6.5 L712 7.1 L716 8.8 L720 11.0 L724 13.2 L728 14.9 L732 15.5 L736 14.9 L740 13.3 L744 11.0 L748 8.7 L752 7.1 L756 6.5 L760 7.1 L764 8.7 L768 11.0 L772 13.2 L776 14.9 L780 15.5 L784 14.9 L788 13.3 L792 11.0 L796 8.7 L800 7.1 L804 6.5 L808 7.1 L812 8.8 L816 11.0 L820 13.2 L824 14.9 L828 15.5 L832 14.9 L836 13.2 L840 11.0 L844 8.8 L848 7.1 L852 6.5 L856 7.1 L860 8.7 L864 11.0 L868 13.2 L872 14.9 L876 15.5 L880 14.9 L884 13.3 L888 11.0 L892 8.7 L896 7.1 L900 6.5 L904 7.1 L908 8.7 L912 11.0 L916 13.2 L920 14.9 L924 15.5 L928 14.9 L932 13.2 L936 11.0 L940 8.8 L944 7.1 L948 6.5 L952 7.1 L956 8.7 L960 11.0"/>
       </svg>
     </div>
 
     <!-- 6. Download & Install Hub -->
-    <section id="install" class="card reveal">
+    <section id="install" class="glass card reveal">
       <div class="section-head">
         <div class="section-head-left">
-          <span class="cookie-badge">
-            <svg class="cookie-shape"><use href="#s-cookie9"/></svg>
-            <svg class="cookie-icon"><use href="#i-download"/></svg>
-          </span>
+          <span class="glass-badge accent"><svg><use href="#i-download"/></svg></span>
           <h2 data-i18n="install_title">Установка MawGram</h2>
         </div>
         <span class="section-pill" data-i18n="install_pill">SHA-256 · автообновления</span>
@@ -349,7 +346,6 @@
         <button class="mode-tab os-tab" role="tab" data-os="src" aria-selected="false" data-i18n="tab_src">Gentoo / Исходники</button>
       </div>
 
-      <!-- Windows Panel -->
       <div class="os-panel" data-os="win">
         <div class="dl-cards">
           <div class="dl-card">
@@ -377,7 +373,6 @@
         </div>
       </div>
 
-      <!-- Linux / macOS Panel -->
       <div class="os-panel" data-os="unix" hidden>
         <div class="code-shell">
           <code id="unix-cmd">curl -fsSL https://raw.githubusercontent.com/mawwki/MawGram/main/install.sh | sh</code>
@@ -393,7 +388,6 @@
         <p class="install-note" data-i18n="unix_note">Скрипт install.sh скачивает последний релиз с GitHub, проверяет SHA-256 и при переустановке сохраняет tdata/, extera_config.json и plugins/.</p>
       </div>
 
-      <!-- Gentoo / Source Panel -->
       <div class="os-panel" data-os="src" hidden>
         <div class="code-shell">
           <code id="gentoo-cmd">emerge net-im/mawgram</code>
@@ -407,13 +401,10 @@ cmake --build build --target Telegram</pre>
     </section>
 
     <!-- 7. FAQ Accordion -->
-    <section id="faq" class="card reveal">
+    <section id="faq" class="glass card reveal">
       <div class="section-head">
         <div class="section-head-left">
-          <span class="cookie-badge">
-            <svg class="cookie-shape"><use href="#s-cookie9"/></svg>
-            <svg class="cookie-icon"><use href="#i-help"/></svg>
-          </span>
+          <span class="glass-badge"><svg><use href="#i-help"/></svg></span>
           <h2 data-i18n="faq_title">Частые вопросы</h2>
         </div>
         <span class="section-pill" data-i18n="faq_pill">4 ответа</span>
@@ -423,13 +414,10 @@ cmake --build build --target Telegram</pre>
 
     <!-- 8. Credits & Open Source Attribution -->
     <section id="credits" class="reveal" style="display:flex;flex-direction:column;gap:16px">
-      <div class="card">
+      <div class="glass card">
         <div class="section-head">
           <div class="section-head-left">
-            <span class="cookie-badge">
-              <svg class="cookie-shape"><use href="#s-cookie9"/></svg>
-              <svg class="cookie-icon"><use href="#i-heart"/></svg>
-            </span>
+            <span class="glass-badge accent"><svg><use href="#i-heart"/></svg></span>
             <h2 data-i18n="credits_title">Благодарности и исходный код</h2>
           </div>
           <span class="section-pill" data-i18n="credits_pill">GPL-3.0</span>
@@ -437,13 +425,10 @@ cmake --build build --target Telegram</pre>
       </div>
 
       <div class="grid-2">
-        <a class="credit-card is-parent" href="https://github.com/metawka/exDesktop" target="_blank" rel="noopener">
+        <a class="glass credit-card is-parent" href="https://github.com/metawka/exDesktop" target="_blank" rel="noopener">
           <div class="credit-head">
             <div class="credit-head-left">
-              <span class="cookie-badge primary">
-                <svg class="cookie-shape"><use href="#s-cookie10"/></svg>
-                <svg class="cookie-icon"><use href="#i-fork"/></svg>
-              </span>
+              <span class="glass-badge accent"><svg><use href="#i-fork"/></svg></span>
               <h3>exDesktop</h3>
             </div>
             <span class="arrow-circle"><svg><use href="#i-arrow"/></svg></span>
@@ -452,13 +437,10 @@ cmake --build build --target Telegram</pre>
           <span class="credit-pill" data-i18n="c1_pill">GPL-3.0 · Основа</span>
         </a>
 
-        <a class="credit-card" href="https://github.com/telegramdesktop/tdesktop" target="_blank" rel="noopener">
+        <a class="glass credit-card" href="https://github.com/telegramdesktop/tdesktop" target="_blank" rel="noopener">
           <div class="credit-head">
             <div class="credit-head-left">
-              <span class="cookie-badge">
-                <svg class="cookie-shape"><use href="#s-cookie4"/></svg>
-                <svg class="cookie-icon"><use href="#i-send"/></svg>
-              </span>
+              <span class="glass-badge"><svg><use href="#i-send"/></svg></span>
               <h3>Telegram Desktop</h3>
             </div>
             <span class="arrow-circle"><svg><use href="#i-arrow"/></svg></span>
@@ -467,13 +449,10 @@ cmake --build build --target Telegram</pre>
           <span class="credit-pill">GPL-3.0</span>
         </a>
 
-        <a class="credit-card" href="https://github.com/exteraSquad/exteraGram" target="_blank" rel="noopener">
+        <a class="glass credit-card" href="https://github.com/exteraSquad/exteraGram" target="_blank" rel="noopener">
           <div class="credit-head">
             <div class="credit-head-left">
-              <span class="cookie-badge">
-                <svg class="cookie-shape"><use href="#s-cookie8"/></svg>
-                <svg class="cookie-icon"><use href="#i-ext"/></svg>
-              </span>
+              <span class="glass-badge"><svg><use href="#i-ext"/></svg></span>
               <h3>exteraGram</h3>
             </div>
             <span class="arrow-circle"><svg><use href="#i-arrow"/></svg></span>
@@ -482,13 +461,10 @@ cmake --build build --target Telegram</pre>
           <span class="credit-pill">GPL-2.0</span>
         </a>
 
-        <a class="credit-card" href="https://github.com/AyuGram/AyuGramDesktop" target="_blank" rel="noopener">
+        <a class="glass credit-card" href="https://github.com/AyuGram/AyuGramDesktop" target="_blank" rel="noopener">
           <div class="credit-head">
             <div class="credit-head-left">
-              <span class="cookie-badge">
-                <svg class="cookie-shape"><use href="#s-cookie4"/></svg>
-                <svg class="cookie-icon"><use href="#i-shield"/></svg>
-              </span>
+              <span class="glass-badge"><svg><use href="#i-shield"/></svg></span>
               <h3>AyuGram Desktop</h3>
             </div>
             <span class="arrow-circle"><svg><use href="#i-arrow"/></svg></span>
@@ -497,13 +473,10 @@ cmake --build build --target Telegram</pre>
           <span class="credit-pill">GPL-3.0</span>
         </a>
 
-        <a class="credit-card" href="https://github.com/Flowseal/tg-ws-proxy" target="_blank" rel="noopener">
+        <a class="glass credit-card" href="https://github.com/Flowseal/tg-ws-proxy" target="_blank" rel="noopener">
           <div class="credit-head">
             <div class="credit-head-left">
-              <span class="cookie-badge">
-                <svg class="cookie-shape"><use href="#s-cookie8"/></svg>
-                <svg class="cookie-icon"><use href="#i-proxy"/></svg>
-              </span>
+              <span class="glass-badge"><svg><use href="#i-proxy"/></svg></span>
               <h3>tg-ws-proxy</h3>
             </div>
             <span class="arrow-circle"><svg><use href="#i-arrow"/></svg></span>
@@ -512,13 +485,10 @@ cmake --build build --target Telegram</pre>
           <span class="credit-pill">MIT</span>
         </a>
 
-        <a class="credit-card" href="https://git.kangel.xyz/KangelPlugins/PluginManager" target="_blank" rel="noopener">
+        <a class="glass credit-card" href="https://git.kangel.xyz/KangelPlugins/PluginManager" target="_blank" rel="noopener">
           <div class="credit-head">
             <div class="credit-head-left">
-              <span class="cookie-badge">
-                <svg class="cookie-shape"><use href="#s-cookie4"/></svg>
-                <svg class="cookie-icon"><use href="#i-lock"/></svg>
-              </span>
+              <span class="glass-badge"><svg><use href="#i-lock"/></svg></span>
               <h3>Kangel Plugins Manager</h3>
             </div>
             <span class="arrow-circle"><svg><use href="#i-arrow"/></svg></span>
@@ -529,8 +499,8 @@ cmake --build build --target Telegram</pre>
       </div>
     </section>
 
-    <!-- 9. Community Pill Bar -->
-    <section class="card pill-bar reveal">
+    <!-- 9. Community Pill Dock -->
+    <section class="glass pill-bar reveal">
       <a href="https://t.me/MawGram" target="_blank" rel="noopener">
         <svg><use href="#i-telegram"/></svg>
         <span data-i18n="comm_channel">Канал MawGram</span>
@@ -547,8 +517,8 @@ cmake --build build --target Telegram</pre>
 
     <!-- Bottom Wave & Footer -->
     <div class="wave-divider" aria-hidden="true">
-      <svg viewBox="0 0 920 28" preserveAspectRatio="none">
-        <path class="wave-path" d="M0 14.0 L4 16.5 L8 18.3 L12 19.0 L16 18.3 L20 16.5 L24 14.0 L28 11.5 L32 9.7 L36 9.0 L40 9.7 L44 11.5 L48 14.0 L52 16.5 L56 18.3 L60 19.0 L64 18.3 L68 16.5 L72 14.0 L76 11.5 L80 9.7 L84 9.0 L88 9.7 L92 11.5 L96 14.0 L100 16.5 L104 18.3 L108 19.0 L112 18.3 L116 16.5 L120 14.0 L124 11.5 L128 9.7 L132 9.0 L136 9.7 L140 11.5 L144 14.0 L148 16.5 L152 18.3 L156 19.0 L160 18.3 L164 16.5 L168 14.0 L172 11.5 L176 9.7 L180 9.0 L184 9.7 L188 11.5 L192 14.0 L196 16.5 L200 18.3 L204 19.0 L208 18.3 L212 16.5 L216 14.0 L220 11.5 L224 9.7 L228 9.0 L232 9.7 L236 11.5 L240 14.0 L244 16.5 L248 18.3 L252 19.0 L256 18.3 L260 16.5 L264 14.0 L268 11.5 L272 9.7 L276 9.0 L280 9.7 L284 11.5 L288 14.0 L292 16.5 L296 18.3 L300 19.0 L304 18.3 L308 16.5 L312 14.0 L316 11.5 L320 9.7 L324 9.0 L328 9.7 L332 11.5 L336 14.0 L340 16.5 L344 18.3 L348 19.0 L352 18.3 L356 16.5 L360 14.0 L364 11.5 L368 9.7 L372 9.0 L376 9.7 L380 11.5 L384 14.0 L388 16.5 L392 18.3 L396 19.0 L400 18.3 L404 16.5 L408 14.0 L412 11.5 L416 9.7 L420 9.0 L424 9.7 L428 11.5 L432 14.0 L436 16.5 L440 18.3 L444 19.0 L448 18.3 L452 16.5 L456 14.0 L460 11.5 L464 9.7 L468 9.0 L472 9.7 L476 11.5 L480 14.0 L484 16.5 L488 18.3 L492 19.0 L496 18.3 L500 16.5 L504 14.0 L508 11.5 L512 9.7 L516 9.0 L520 9.7 L524 11.5 L528 14.0 L532 16.5 L536 18.3 L540 19.0 L544 18.3 L548 16.5 L552 14.0 L556 11.5 L560 9.7 L564 9.0 L568 9.7 L572 11.5 L576 14.0 L580 16.5 L584 18.3 L588 19.0 L592 18.3 L596 16.5 L600 14.0 L604 11.5 L608 9.7 L612 9.0 L616 9.7 L620 11.5 L624 14.0 L628 16.5 L632 18.3 L636 19.0 L640 18.3 L644 16.5 L648 14.0 L652 11.5 L656 9.7 L660 9.0 L664 9.7 L668 11.5 L672 14.0 L676 16.5 L680 18.3 L684 19.0 L688 18.3 L692 16.5 L696 14.0 L700 11.5 L704 9.7 L708 9.0 L712 9.7 L716 11.5 L720 14.0 L724 16.5 L728 18.3 L732 19.0 L736 18.3 L740 16.5 L744 14.0 L748 11.5 L752 9.7 L756 9.0 L760 9.7 L764 11.5 L768 14.0 L772 16.5 L776 18.3 L780 19.0 L784 18.3 L788 16.5 L792 14.0 L796 11.5 L800 9.7 L804 9.0 L808 9.7 L812 11.5 L816 14.0 L820 16.5 L824 18.3 L828 19.0 L832 18.3 L836 16.5 L840 14.0 L844 11.5 L848 9.7 L852 9.0 L856 9.7 L860 11.5 L864 14.0 L868 16.5 L872 18.3 L876 19.0 L880 18.3 L884 16.5 L888 14.0 L892 11.5 L896 9.7 L900 9.0 L904 9.7 L908 11.5 L912 14.0 L916 16.5 L920 18.3 L924 19.0 L928 18.3 L932 16.5 L936 14.0 L940 11.5 L944 9.7 L948 9.0 L952 9.7 L956 11.5 L960 14.0"/>
+      <svg viewBox="0 0 920 22" preserveAspectRatio="none">
+        <path class="wave-path" d="M0 11.0 L4 13.2 L8 14.9 L12 15.5 L16 14.9 L20 13.2 L24 11.0 L28 8.8 L32 7.1 L36 6.5 L40 7.1 L44 8.7 L48 11.0 L52 13.2 L56 14.9 L60 15.5 L64 14.9 L68 13.2 L72 11.0 L76 8.8 L80 7.1 L84 6.5 L88 7.1 L92 8.7 L96 11.0 L100 13.3 L104 14.9 L108 15.5 L112 14.9 L116 13.2 L120 11.0 L124 8.8 L128 7.1 L132 6.5 L136 7.1 L140 8.8 L144 11.0 L148 13.2 L152 14.9 L156 15.5 L160 14.9 L164 13.3 L168 11.0 L172 8.8 L176 7.1 L180 6.5 L184 7.1 L188 8.7 L192 11.0 L196 13.2 L200 14.9 L204 15.5 L208 14.9 L212 13.3 L216 11.0 L220 8.7 L224 7.1 L228 6.5 L232 7.1 L236 8.7 L240 11.0 L244 13.2 L248 14.9 L252 15.5 L256 14.9 L260 13.3 L264 11.0 L268 8.8 L272 7.1 L276 6.5 L280 7.1 L284 8.8 L288 11.0 L292 13.2 L296 14.9 L300 15.5 L304 14.9 L308 13.3 L312 11.0 L316 8.8 L320 7.1 L324 6.5 L328 7.1 L332 8.8 L336 11.0 L340 13.3 L344 14.9 L348 15.5 L352 14.9 L356 13.3 L360 11.0 L364 8.8 L368 7.1 L372 6.5 L376 7.1 L380 8.8 L384 11.0 L388 13.2 L392 14.9 L396 15.5 L400 14.9 L404 13.3 L408 11.0 L412 8.8 L416 7.1 L420 6.5 L424 7.1 L428 8.7 L432 11.0 L436 13.2 L440 14.9 L444 15.5 L448 14.9 L452 13.3 L456 11.0 L460 8.7 L464 7.1 L468 6.5 L472 7.1 L476 8.7 L480 11.0 L484 13.3 L488 14.9 L492 15.5 L496 14.9 L500 13.3 L504 11.0 L508 8.7 L512 7.1 L516 6.5 L520 7.1 L524 8.8 L528 11.0 L532 13.2 L536 14.9 L540 15.5 L544 14.9 L548 13.2 L552 11.0 L556 8.8 L560 7.1 L564 6.5 L568 7.1 L572 8.7 L576 11.0 L580 13.2 L584 14.9 L588 15.5 L592 14.9 L596 13.3 L600 11.0 L604 8.8 L608 7.1 L612 6.5 L616 7.1 L620 8.8 L624 11.0 L628 13.2 L632 14.9 L636 15.5 L640 14.9 L644 13.3 L648 11.0 L652 8.8 L656 7.1 L660 6.5 L664 7.1 L668 8.8 L672 11.0 L676 13.2 L680 14.9 L684 15.5 L688 14.9 L692 13.3 L696 11.0 L700 8.8 L704 7.1 L708 6.5 L712 7.1 L716 8.8 L720 11.0 L724 13.2 L728 14.9 L732 15.5 L736 14.9 L740 13.3 L744 11.0 L748 8.7 L752 7.1 L756 6.5 L760 7.1 L764 8.7 L768 11.0 L772 13.2 L776 14.9 L780 15.5 L784 14.9 L788 13.3 L792 11.0 L796 8.7 L800 7.1 L804 6.5 L808 7.1 L812 8.8 L816 11.0 L820 13.2 L824 14.9 L828 15.5 L832 14.9 L836 13.2 L840 11.0 L844 8.8 L848 7.1 L852 6.5 L856 7.1 L860 8.7 L864 11.0 L868 13.2 L872 14.9 L876 15.5 L880 14.9 L884 13.3 L888 11.0 L892 8.7 L896 7.1 L900 6.5 L904 7.1 L908 8.7 L912 11.0 L916 13.2 L920 14.9 L924 15.5 L928 14.9 L932 13.2 L936 11.0 L940 8.8 L944 7.1 L948 6.5 L952 7.1 L956 8.7 L960 11.0"/>
       </svg>
     </div>
 

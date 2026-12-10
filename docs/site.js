@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MawGram Website — Interactive MD3E Controller
+   MawGram Liquid Glass + MD3E Interactive Controller
    ========================================================================== */
 
 (() => {
@@ -15,6 +15,14 @@
       hero_tagline: "Liquid Glass, MD3E и весь функционал exDesktop.",
       hero_dl_win: "Скачать для Windows",
       hero_dl_unix: "Linux / macOS",
+      bubble_sub: "был(а) недавно",
+      bubble_in1: "Какой режим стиля в MawGram сейчас самый красивый?",
+      bubble_reply_title: "MawGram",
+      bubble_reply_text: "Glass + MD3E · прозрачное стекло",
+      bubble_out1: "Liquid Glass поверх живого фона с мягким блюром и плавными анимациями ✨",
+      bubble_in2: "И плагины с tg-ws-proxy работают из коробки?",
+      bubble_out2: "Да — PluginGuard, AyuGram и автообновления уже внутри.",
+      bubble_input: "Сообщение...",
       bar_releases: "Релизы",
       bar_stars: "Звёзды",
       bar_exdesktop: "exDesktop",
@@ -54,7 +62,7 @@
       ],
       f1_title: "Визуал",
       f1_items: [
-        "Material Design Expressive и Liquid Glass",
+        "Liquid Glass и Material Design 3 Expressive",
         "Smooth Scrolling и глобальная система анимаций",
         "7 иконок приложения, кастомный UI и splash screen",
         "Динамическая тональная палитра из акцентного цвета"
@@ -157,6 +165,14 @@
       hero_tagline: "Liquid Glass, MD3 Expressive & all of exDesktop.",
       hero_dl_win: "Download for Windows",
       hero_dl_unix: "Linux / macOS",
+      bubble_sub: "last seen recently",
+      bubble_in1: "Which MawGram UI mode looks best right now?",
+      bubble_reply_title: "MawGram",
+      bubble_reply_text: "Glass + MD3E · translucent glass",
+      bubble_out1: "Liquid Glass over an atmospheric backdrop with frosted blur and spring animations ✨",
+      bubble_in2: "Do plugins and tg-ws-proxy work out of the box?",
+      bubble_out2: "Yes — PluginGuard, AyuGram and SHA-256 auto-updates are built right in.",
+      bubble_input: "Message...",
       bar_releases: "Releases",
       bar_stars: "Stars",
       bar_exdesktop: "exDesktop",
@@ -196,7 +212,7 @@
       ],
       f1_title: "Appearance",
       f1_items: [
-        "Material Design Expressive & Liquid Glass",
+        "Liquid Glass & Material Design 3 Expressive",
         "Smooth Scrolling & global animation system",
         "7 app icons, custom UI icons & splash screen",
         "Dynamic tonal palette generated from your accent color"
@@ -291,31 +307,149 @@
   };
 
   let lang = localStorage.getItem("maw_lang") || ((navigator.language || "ru").toLowerCase().startsWith("ru") ? "ru" : "en");
-  let theme = localStorage.getItem("maw_theme") || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
-  let accent = localStorage.getItem("maw_accent") || "peach";
+  let theme = localStorage.getItem("maw_glass_theme") || "dark";
+  let accent = localStorage.getItem("maw_glass_accent") || "rain";
   let activeMode = 0;
   let typewriterTimer = null;
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+  /* ---- Rainy City Bokeh Canvas Backdrop ---- */
+  function initRainBokeh() {
+    const canvas = $("#rain-canvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let w = 0, h = 0;
+    const orbs = [];
+    const drops = [];
+
+    function seed() {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+      orbs.length = 0;
+      drops.length = 0;
+
+      // Blurred nocturnal city bokeh lights (cool slate blue, soft ice white, warm amber streetlamps)
+      const palette = [
+        [116, 152, 224],
+        [232, 162, 92],
+        [244, 212, 168],
+        [164, 186, 228],
+        [214, 134, 88],
+        [235, 240, 255]
+      ];
+      for (let i = 0; i < 24; i++) {
+        const col = palette[i % palette.length];
+        orbs.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: 36 + Math.random() * 115,
+          vx: (Math.random() - 0.5) * 0.14,
+          vy: (Math.random() - 0.5) * 0.12,
+          a: 0.08 + Math.random() * 0.15,
+          col
+        });
+      }
+
+      // Subtle glass water droplets with top specular catchlights
+      const dropCount = Math.min(85, Math.floor((w * h) / 18000));
+      for (let i = 0; i < dropCount; i++) {
+        drops.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: 1.6 + Math.random() * 4.4,
+          vy: 0.05 + Math.random() * 0.18,
+          a: 0.14 + Math.random() * 0.28
+        });
+      }
+    }
+
+    function drawFrame() {
+      ctx.clearRect(0, 0, w, h);
+      const isLight = theme === "light";
+
+      for (const o of orbs) {
+        if (!reduced) {
+          o.x += o.vx;
+          o.y += o.vy;
+          if (o.x < -o.r) o.x = w + o.r;
+          if (o.x > w + o.r) o.x = -o.r;
+          if (o.y < -o.r) o.y = h + o.r;
+          if (o.y > h + o.r) o.y = -o.r;
+        }
+        const g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+        const alpha = isLight ? o.a * 0.85 : o.a;
+        g.addColorStop(0, `rgba(${o.col[0]},${o.col[1]},${o.col[2]},${alpha.toFixed(3)})`);
+        g.addColorStop(0.6, `rgba(${o.col[0]},${o.col[1]},${o.col[2]},${(alpha * 0.35).toFixed(3)})`);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const d of drops) {
+        if (!reduced) {
+          d.y += d.vy;
+          if (d.y > h + d.r * 2) {
+            d.y = -d.r * 2;
+            d.x = Math.random() * w;
+          }
+        }
+        // Subtle refractive body
+        ctx.fillStyle = isLight
+          ? `rgba(255,255,255,${(d.a * 1.1).toFixed(3)})`
+          : `rgba(218,228,248,${(d.a * 0.45).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y, d.r * 0.88, d.r * 1.12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp droplet specular glint
+        ctx.fillStyle = `rgba(255,255,255,${(d.a * 0.95).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(d.x - d.r * 0.25, d.y - d.r * 0.32, Math.max(0.7, d.r * 0.28), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (!reduced) requestAnimationFrame(drawFrame);
+    }
+
+    seed();
+    drawFrame();
+    window.addEventListener("resize", () => {
+      seed();
+      if (reduced) drawFrame();
+    });
+  }
+
+  /* ---- Interactive Specular Glass Glare ---- */
+  function initGlassGlare() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    $$(".glass").forEach(card => {
+      card.addEventListener("pointermove", e => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--mx", `${(e.clientX - rect.left).toFixed(1)}px`);
+        card.style.setProperty("--my", `${(e.clientY - rect.top).toFixed(1)}px`);
+      });
+    });
+  }
+
   /* ---- Theme & Accent ---- */
   function applyTheme(t) {
     theme = t;
     document.documentElement.dataset.theme = t;
-    localStorage.setItem("maw_theme", t);
-    const btn = $("#theme-toggle");
-    if (btn) {
-      btn.setAttribute("aria-label", t === "dark" ? "Switch to light theme" : "Switch to dark theme");
-      $("#icon-sun").style.display = t === "dark" ? "block" : "none";
-      $("#icon-moon").style.display = t === "light" ? "block" : "none";
-    }
+    localStorage.setItem("maw_glass_theme", t);
+    $("#icon-sun").style.display = t === "dark" ? "block" : "none";
+    $("#icon-moon").style.display = t === "light" ? "block" : "none";
   }
 
   function applyAccent(a) {
     accent = a;
     document.documentElement.dataset.accent = a;
-    localStorage.setItem("maw_accent", a);
+    localStorage.setItem("maw_glass_accent", a);
     $$(".accent-dot").forEach(dot => {
       dot.setAttribute("aria-pressed", String(dot.dataset.accent === a));
     });
@@ -339,14 +473,13 @@
         clearInterval(typewriterTimer);
         typewriterTimer = null;
       }
-    }, 34);
+    }, 32);
   }
 
   /* ---- Mode Showcase & Lightbox ---- */
   function renderMode(idx) {
     activeMode = idx;
-    const modes = I18N[lang].modes;
-    const m = modes[idx];
+    const m = I18N[lang].modes[idx];
     const img = $("#stage-img");
     if (img.getAttribute("src") !== m.img) {
       img.style.opacity = "0.25";
@@ -380,7 +513,7 @@
     document.body.style.overflow = "";
   }
 
-  /* ---- Apply Language ---- */
+  /* ---- Language ---- */
   function applyLang(l) {
     lang = l;
     localStorage.setItem("maw_lang", l);
@@ -394,7 +527,6 @@
       if (dict[k] !== undefined) el.textContent = dict[k];
     });
 
-    // Feature bullet lists
     for (let n = 1; n <= 6; n++) {
       const ul = $(`#feat-list-${n}`);
       if (ul && dict[`f${n}_items`]) {
@@ -402,7 +534,6 @@
       }
     }
 
-    // FAQ accordion items
     const faqContainer = $("#faq-list");
     if (faqContainer) {
       const openIdx = $$(".faq-item").findIndex(el => el.classList.contains("open"));
@@ -442,8 +573,7 @@
   function updateUnixCommand() {
     const base = "curl -fsSL https://raw.githubusercontent.com/mawwki/MawGram/main/install.sh | sh";
     const flags = $$(".flag-chip[aria-pressed='true']").map(b => b.dataset.flag);
-    const cmd = flags.length ? `${base} -s -- ${flags.join(" ")}` : base;
-    $("#unix-cmd").textContent = cmd;
+    $("#unix-cmd").textContent = flags.length ? `${base} -s -- ${flags.join(" ")}` : base;
   }
 
   function wireCopy(btnSel, codeSel) {
@@ -467,7 +597,7 @@
     });
   }
 
-  /* ---- Live GitHub API Hydration (non-blocking, graceful fallback) ---- */
+  /* ---- Live GitHub API Hydration ---- */
   async function hydrateGitHub() {
     try {
       const [repoRes, relRes] = await Promise.all([
@@ -531,11 +661,12 @@
     els.forEach(e => io.observe(e));
   }
 
-  /* ---- Init ---- */
   document.addEventListener("DOMContentLoaded", () => {
     applyTheme(theme);
     applyAccent(accent);
     applyLang(lang);
+    initRainBokeh();
+    initGlassGlare();
     initReveal();
     hydrateGitHub();
 
@@ -558,7 +689,6 @@
       if (e.key === "ArrowRight") renderMode((activeMode + 1) % 4);
     });
 
-    // OS install tabs
     $$(".os-tab").forEach(tab => {
       tab.addEventListener("click", () => {
         const target = tab.dataset.os;
@@ -567,7 +697,6 @@
       });
     });
 
-    // Flag builder
     $$(".flag-chip").forEach(chip => {
       chip.addEventListener("click", () => {
         const active = chip.getAttribute("aria-pressed") === "true";
