@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_reply.h"
+#include "extera/extera_plugins.h"
 
 #include "extera/extera_config.h"
 #include "styles/style_settings.h"
@@ -468,9 +469,19 @@ void Reply::update(
 			.ignoreTopic = true,
 		}).text
 		: TextWithEntities();
+	auto displayText = text;
+	if (Extera::Plugins::HasUiHook(u"message_text"_q) && !displayText.text.isEmpty()) {
+		if (const auto replaced = Extera::Plugins::UiHookText(
+				u"message_text"_q,
+				message ? message : item.get(),
+				item->history()->peer,
+				displayText.text)) {
+			displayText = TextWithEntities{ *replaced };
+		}
+	}
 	_text.setMarkedText(
 		st::defaultTextStyle,
-		text,
+		displayText,
 		_multiline ? Ui::ItemTextDefaultOptions() : Ui::DialogTextOptions(),
 		helper.context());
 	if (view->context() == Context::MediaEditor) {
@@ -663,9 +674,18 @@ void Reply::updateName(
 	const auto shorten = !viaBotUsername.isEmpty()
 		|| groupNameAdded
 		|| originalNameAdded;
-	const auto name = sender
+	auto name = sender
 		? senderName(sender, shorten)
 		: senderName(view, data, shorten);
+	if (Extera::Plugins::HasUiHook(u"dialog_name"_q) && !name.isEmpty()) {
+		if (const auto replaced = Extera::Plugins::UiHookText(
+				u"dialog_name"_q,
+				nullptr,
+				sender,
+				name)) {
+			name = *replaced;
+		}
+	}
 	const auto previewSkip = _hasPreview
 		? (st::messageQuoteStyle.outline
 			+ st::historyReplyPreviewMargin.left()
@@ -679,14 +699,34 @@ void Reply::updateName(
 	}
 	nameFull.append(name);
 	if (groupNameAdded) {
+		auto extName = externalPeer->name();
+		if (Extera::Plugins::HasUiHook(u"dialog_name"_q)) {
+			if (const auto replaced = Extera::Plugins::UiHookText(
+					u"dialog_name"_q,
+					nullptr,
+					externalPeer,
+					extName)) {
+				extName = *replaced;
+			}
+		}
 		nameFull.append(' ').append(PeerEmoji(externalPeer));
-		nameFull.append(externalPeer->name());
+		nameFull.append(extName);
 	} else if (originalNameAdded) {
+		auto origName = forwarded->originalSender
+			? forwarded->originalSender->name()
+			: forwarded->originalHiddenSenderInfo->name;
+		if (Extera::Plugins::HasUiHook(u"dialog_name"_q)) {
+			if (const auto replaced = Extera::Plugins::UiHookText(
+					u"dialog_name"_q,
+					nullptr,
+					forwarded->originalSender,
+					origName)) {
+				origName = *replaced;
+			}
+		}
 		nameFull.append(' ').append(
 			st::historyReplyForward
-		).append(forwarded->originalSender
-			? forwarded->originalSender->name()
-			: forwarded->originalHiddenSenderInfo->name);
+		).append(origName);
 	}
 	if (!viaBotUsername.isEmpty()) {
 		nameFull.append(u" @"_q).append(viaBotUsername);

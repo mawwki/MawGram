@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "window/themes/window_theme.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_video_bg.h"
 
 #include "history/history.h"
 #include "history/view/history_view_send_action.h"
@@ -599,6 +600,9 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 		? countSelectedButtonsTop(_searchShown.value(_searchMode ? 1. : 0.))
 		: -st::topBarHeight;
 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
+	const auto wpGuard = Maw::VideoBg::ScopedPeer(
+		_activeChat.key.peer() ? _activeChat.key.peer()->id.value : 0,
+		parentWidget());
 
 	if (exdFloating()) {
 		const auto plaque = QRectF(QRect(0, 0, width(), st::topBarHeight)

@@ -293,6 +293,9 @@ _VIRTUAL_HOOKS = {
     ("SettingsActivity", "onClick"): "settings_main_click",
     ("DialogCell", "buildLayout"): "dialog_name",
     ("DialogCell", "setDialog"): "dialog_name",
+    ("DialogCell", "buildMessageLayout"): "dialog_preview",
+    ("AvatarDrawable", "draw"): "peer_avatar",
+    ("BackupImageView", "setForUserOrChat"): "peer_avatar",
     ("ChatActivity", "updateTitle"): "chat_title",
     ("ChatActivity", "processNewMessages"): "incoming",
     ("ChatActivity", "updateSubtitle"): "chat_subtitle",
@@ -306,7 +309,7 @@ _VIRTUAL_HOOKS = {
 
 _UI_KINDS = {"message_text": "message_text", "chat_subtitle": "chat_subtitle", "chat_subtitle_set": "chat_subtitle",
              "copy_text": "copy_text", "chat_title": "chat_title", "dialog_name": "dialog_name",
-             "dialog_update": "dialog_name"}
+             "dialog_update": "dialog_name", "dialog_preview": "dialog_preview", "peer_avatar": "peer_avatar"}
 _EVENT_KINDS = {
     "play_message": "play_message", "player_title": "play_message", "player_playlist": "play_message",
     "reply": "reply", "start_call": "start_call", "transcribe": "transcribe", "message_menu": "message_menu",

@@ -4,6 +4,7 @@
 
 #include "core/file_utilities.h"
 #include <QtCore/QFileInfo>
+#include <QtCore/QPointer>
 
 #include "extera/exd_md3.h"
 #include "extera/extera_config.h"
@@ -160,29 +161,69 @@ struct BlurCache {
 	return img;
 }
 
+struct Md3eTargetEntry {
+	QPointer<QWidget> widget;
+	crl::time lastSeen = 0;
+};
+
+[[nodiscard]] std::vector<Md3eTargetEntry> &Md3eTargets() {
+	static auto targets = std::vector<Md3eTargetEntry>();
+	return targets;
+}
+
+void RegisterMd3eTarget(const QWidget *widget) {
+	if (!widget) {
+		return;
+	}
+	auto *mut = const_cast<QWidget*>(widget);
+	const auto now = crl::now();
+	auto &targets = Md3eTargets();
+	for (auto &entry : targets) {
+		if (entry.widget == mut) {
+			entry.lastSeen = now;
+			return;
+		}
+	}
+	targets.push_back({ QPointer<QWidget>(mut), now });
+}
+
 void SyncMd3eWallpaperTimer() {
 	static base::Timer bgTimer([] {
-		if (!Md3ExpressiveMode() || !Extera::Md3::Expressive()) {
+		if (!Md3ExpressiveMode()
+			|| !Extera::Md3::Expressive()
+			|| AnimIntensity() <= 0
+			|| Extera::Bool(u"maw_opt_static_md3e"_q)) {
 			return;
 		}
-		if (QApplication::applicationState() != Qt::ApplicationActive) {
+		if (Extera::Bool(u"maw_opt_pause_bg"_q)
+			&& QApplication::applicationState() != Qt::ApplicationActive) {
 			return;
 		}
-		for (const auto top : QApplication::topLevelWidgets()) {
-			if (!top || !top->isVisible() || top->isMinimized()) {
+		auto &targets = Md3eTargets();
+		const auto now = crl::now();
+		auto writeIdx = size_t(0);
+		for (auto i = size_t(0); i < targets.size(); ++i) {
+			auto &entry = targets[i];
+			const auto w = entry.widget.data();
+			if (!w || (now - entry.lastSeen) > crl::time(4000)) {
 				continue;
 			}
-			top->update();
-			for (const auto child : top->findChildren<QWidget*>()) {
-				if (child && child->isVisible() && !child->size().isEmpty()) {
-					child->update();
+			targets[writeIdx++] = entry;
+			if (w->isVisible() && !w->size().isEmpty()) {
+				const auto top = w->window();
+				if (top && top->isVisible() && !top->isMinimized()) {
+					w->update();
 				}
 			}
 		}
+		targets.resize(writeIdx);
 	});
-	const auto need = Md3ExpressiveMode() && Extera::Md3::Expressive();
+	const auto need = Md3ExpressiveMode()
+		&& Extera::Md3::Expressive()
+		&& AnimIntensity() > 0
+		&& !Extera::Bool(u"maw_opt_static_md3e"_q);
 	if (need && !bgTimer.isActive()) {
-		bgTimer.callEach(33);
+		bgTimer.callEach(50);
 	} else if (!need && bgTimer.isActive()) {
 		bgTimer.cancel();
 	}
@@ -202,7 +243,10 @@ void PaintMd3eAnimatedShapes(
 	const auto w = qreal(windowSize.width());
 	const auto h = qreal(windowSize.height());
 	const auto minDim = std::min(w, h);
-	const auto t = Extera::Md3::Expressive()
+	const auto animated = Extera::Md3::Expressive()
+		&& AnimIntensity() > 0
+		&& !Extera::Bool(u"maw_opt_static_md3e"_q);
+	const auto t = animated
 		? (double(crl::now() % 600000) / 1000.0)
 		: 0.0;
 
@@ -333,7 +377,7 @@ void SyncSpinTimer() {
 	});
 	const auto need = AvatarRotate() && AvatarShape() > 0;
 	if (need && !spinTimer.isActive()) {
-		spinTimer.callEach(33);
+		spinTimer.callEach(50);
 	} else if (!need && spinTimer.isActive()) {
 		spinTimer.cancel();
 	}
@@ -383,70 +427,76 @@ void SyncSpinTimer() {
 	const auto accent = AccentColor();
 	const auto key = prepared.isNull() ? qint64(0) : prepared.cacheKey();
 
-	if (!c.blurred.isNull()
-		&& !c.crisp.isNull()
-		&& c.windowSize == windowSize
-		&& c.sourceSize == prepared.size()
-		&& c.cacheKey == key
-		&& c.blurStrength == blur
-		&& c.nightMode == night
-		&& c.md3eMode == md3e
-		&& c.accent == accent) {
-		return blurred ? c.blurred : c.crisp;
+	const auto metaMatch = (c.windowSize == windowSize)
+		&& (c.sourceSize == prepared.size())
+		&& (c.cacheKey == key)
+		&& (c.blurStrength == blur)
+		&& (c.nightMode == night)
+		&& (c.md3eMode == md3e)
+		&& (c.accent == accent);
+	if (metaMatch) {
+		if (!blurred && !c.crisp.isNull()) {
+			return c.crisp;
+		}
+		if (blurred && !c.blurred.isNull()) {
+			return c.blurred;
+		}
 	}
 
-	c.windowSize = windowSize;
-	c.sourceSize = prepared.size();
-	c.cacheKey = key;
-	c.blurStrength = blur;
-	c.nightMode = night;
-	c.md3eMode = md3e;
-	c.accent = accent;
-
-	if (windowSize.isEmpty()) {
-		c.crisp = QImage();
+	if (!metaMatch || c.crisp.isNull()) {
+		c.windowSize = windowSize;
+		c.sourceSize = prepared.size();
+		c.cacheKey = key;
+		c.blurStrength = blur;
+		c.nightMode = night;
+		c.md3eMode = md3e;
+		c.accent = accent;
 		c.blurred = QImage();
-		return blurred ? c.blurred : c.crisp;
+
+		if (windowSize.isEmpty()) {
+			c.crisp = QImage();
+			return c.crisp;
+		}
+
+		QImage base;
+		if (md3e) {
+			base = GenerateMd3eWallpaper(windowSize, accent, night);
+		} else if (IsPhotoWallpaper(prepared)) {
+			const auto scaled = prepared.scaled(
+				windowSize,
+				Qt::KeepAspectRatioByExpanding,
+				Qt::SmoothTransformation);
+			const auto x = std::max(0, (scaled.width() - windowSize.width()) / 2);
+			const auto y = std::max(0, (scaled.height() - windowSize.height()) / 2);
+			base = scaled.copy(x, y, windowSize.width(), windowSize.height())
+				.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+		} else {
+			base = GenerateAtmosphericBase(windowSize, accent, night);
+		}
+		c.crisp = std::move(base);
 	}
 
-	QImage base;
-	if (md3e) {
-		base = GenerateMd3eWallpaper(windowSize, accent, night);
-	} else if (IsPhotoWallpaper(prepared)) {
-		const auto scaled = prepared.scaled(
-			windowSize,
-			Qt::KeepAspectRatioByExpanding,
-			Qt::SmoothTransformation);
-		const auto x = std::max(0, (scaled.width() - windowSize.width()) / 2);
-		const auto y = std::max(0, (scaled.height() - windowSize.height()) / 2);
-		base = scaled.copy(x, y, windowSize.width(), windowSize.height())
-			.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-	} else {
-		base = GenerateAtmosphericBase(windowSize, accent, night);
+	if (!blurred) {
+		return c.crisp;
 	}
-	c.crisp = base;
-
 	if (blur > 0) {
-		const auto factor = std::clamp(blur / 8., 1.25, 6.0);
+		const auto factor = std::clamp(blur / 8., 1.5, 6.0);
 		const auto smallSize = QSize(
 			std::max(16, int(windowSize.width() / factor)),
 			std::max(16, int(windowSize.height() / factor)));
-		auto small = base.scaled(
+		auto small = c.crisp.scaled(
 			smallSize,
 			Qt::IgnoreAspectRatio,
-			Qt::SmoothTransformation);
+			Qt::FastTransformation);
 		const auto passes = std::clamp((blur + 11) / 12, 1, 4);
 		for (auto i = 0; i < passes; ++i) {
 			small = Images::Blur(std::move(small), true);
 		}
-		c.blurred = small.scaled(
-			windowSize,
-			Qt::IgnoreAspectRatio,
-			Qt::SmoothTransformation);
+		c.blurred = std::move(small);
 	} else {
-		c.blurred = std::move(base);
+		c.blurred = c.crisp;
 	}
-	return blurred ? c.blurred : c.crisp;
+	return c.blurred;
 }
 
 [[nodiscard]] QColor GlassBorderColor(bool dark, bool active = false) {
@@ -778,8 +828,7 @@ void PaintWallpaperSlice(
 	if (!widget || rect.isEmpty()) {
 		return;
 	}
-	if (Maw::VideoBg::Active()
-		&& Maw::VideoBg::Paint(p, widget, rect, blurred)) {
+	if (Maw::VideoBg::Paint(p, widget, rect, blurred)) {
 		return;
 	}
 	const auto topLevel = widget->window();
@@ -793,15 +842,27 @@ void PaintWallpaperSlice(
 
 	const auto &img = EnsureWallpaper(windowSize, blurred);
 	if (!img.isNull()) {
-		const auto src = QRect(origin, rect.size());
-		if (!img.rect().contains(src)) {
-			p.fillRect(rect, st::windowBg->c);
+		if (img.size() == windowSize) {
+			const auto src = QRect(origin, rect.size());
+			if (!img.rect().contains(src)) {
+				p.fillRect(rect, st::windowBg->c);
+			}
+			p.drawImage(rect, img, src);
+		} else {
+			const auto sx = qreal(img.width()) / std::max(1, windowSize.width());
+			const auto sy = qreal(img.height()) / std::max(1, windowSize.height());
+			const auto srcF = QRectF(
+				origin.x() * sx,
+				origin.y() * sy,
+				rect.width() * sx,
+				rect.height() * sy);
+			p.save();
+			p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+			p.drawImage(QRectF(rect), img, srcF);
+			p.restore();
 		}
-		p.drawImage(
-			rect,
-			img,
-			src);
 		if (Md3ExpressiveMode() && !blurred) {
+			RegisterMd3eTarget(widget);
 			p.save();
 			p.setClipRect(rect);
 			p.translate(rect.topLeft() - origin);
@@ -890,8 +951,13 @@ void PaintGlassPanel(
 		p.setClipPath(clip, Qt::IntersectClip);
 	}
 
-	if (UnifiedBackground() && widget) {
+	if (UnifiedBackground() && widget && !Extera::Bool(u"maw_opt_lite_glass"_q)) {
 		PaintWallpaperSlice(p, widget, rect.toAlignedRect(), true);
+	} else if (UnifiedBackground() && Extera::Bool(u"maw_opt_lite_glass"_q)) {
+		const auto flatBase = dark ? QColor(20, 19, 26) : QColor(242, 240, 248);
+		p.setPen(Qt::NoPen);
+		p.setBrush(BlendColors(flatBase, AccentColor(), dark ? 0.08 : 0.05));
+		p.drawRect(rect);
 	}
 
 	p.setPen(Qt::NoPen);
@@ -1528,14 +1594,17 @@ void BuildSettingsContent(
 			slider->setChangeProgressCallback([=](float64 progress) {
 				const auto val = minVal + int(std::round(progress * (maxVal - minVal)));
 				Extera::Config::Instance().setInt(key, val);
-				InvalidateCache();
+				if (key == u"maw_glass_blur"_q) {
+					InvalidateCache();
+				}
 				preview->update();
-				RepaintAllWindows();
 			});
 			slider->setChangeFinishedCallback([=](float64 progress) {
 				const auto val = minVal + int(std::round(progress * (maxVal - minVal)));
 				Extera::Config::Instance().setInt(key, val);
-				InvalidateCache();
+				if (key == u"maw_glass_blur"_q) {
+					InvalidateCache();
+				}
 				preview->update();
 				RepaintAllWindows();
 			});

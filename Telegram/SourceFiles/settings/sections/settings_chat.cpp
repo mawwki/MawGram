@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_chat.h"
 #include "settings/sections/settings_extera.h"
+#include "extera/maw_video_bg.h"
 
 #include "settings/settings_common_session.h"
 
@@ -1785,6 +1786,20 @@ void SetupChatBackground(
 		object_ptr<BackgroundRow>(container, controller),
 		st::settingsBackgroundPadding);
 	Ui::SetupGroupedRowBackground(row, st::settingsBackgroundPadding);
+
+	const auto customWallpapers = container->add(
+		object_ptr<Ui::SettingsButton>(
+			container,
+			rpl::single(rpl::empty)
+			| rpl::then(Maw::VideoBg::LibraryChanges())
+			| rpl::map([] {
+				const auto summary = Maw::VideoBg::ActiveSummary();
+				return u"Свои обои, YouTube и обои для чатов · "_q + summary;
+			}),
+			st::settingsButtonNoIcon));
+	customWallpapers->setClickedCallback([=] {
+		Maw::VideoBg::ShowSettingsBox(controller);
+	});
 
 	if (highlights) {
 		highlights->push_back({ u"chat/wallpapers"_q, {

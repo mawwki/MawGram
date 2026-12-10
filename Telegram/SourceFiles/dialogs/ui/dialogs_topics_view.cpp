@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "dialogs/ui/dialogs_topics_view.h"
+#include "extera/extera_plugins.h"
 
 #include "dialogs/ui/dialogs_layout.h"
 #include "data/stickers/data_custom_emoji.h"
@@ -30,6 +31,11 @@ namespace {
 
 constexpr auto kIconLoopCount = 1;
 
+base::flat_map<const TopicsView*, int> &TopicsViewPluginGens() {
+	static auto result = base::flat_map<const TopicsView*, int>();
+	return result;
+}
+
 } // namespace
 
 TopicsView::TopicsView(Data::Forum *forum, Data::SavedMessages *monoforum)
@@ -37,13 +43,16 @@ TopicsView::TopicsView(Data::Forum *forum, Data::SavedMessages *monoforum)
 , _monoforum(monoforum) {
 }
 
-TopicsView::~TopicsView() = default;
+TopicsView::~TopicsView() {
+	TopicsViewPluginGens().remove(this);
+}
 
 bool TopicsView::prepared() const {
 	const auto version = _forum
 		? _forum->recentTopicsListVersion()
 		: _monoforum->recentSublistsListVersion();
-	return (_version == version);
+	return (_version == version)
+		&& (TopicsViewPluginGens()[this] == Extera::Plugins::UiHookGeneration());
 }
 
 void TopicsView::prepare(MsgId frontRootId, Fn<void()> customEmojiRepaint) {
@@ -51,6 +60,9 @@ void TopicsView::prepare(MsgId frontRootId, Fn<void()> customEmojiRepaint) {
 
 	const auto &list = _forum->recentTopics();
 	_version = _forum->recentTopicsListVersion();
+	const auto gen = Extera::Plugins::UiHookGeneration();
+	const auto genChanged = (TopicsViewPluginGens()[this] != gen);
+	TopicsViewPluginGens()[this] = gen;
 	_titles.reserve(list.size());
 	auto index = 0;
 	for (const auto &topic : list) {
@@ -70,7 +82,8 @@ void TopicsView::prepare(MsgId frontRootId, Fn<void()> customEmojiRepaint) {
 		}
 		auto &title = _titles[index++];
 		const auto unread = topic->chatListBadgesState().unread;
-		if (title.key == key
+		if (!genChanged
+			&& title.key == key
 			&& title.unread == unread
 			&& title.version == topic->titleVersion()) {
 			continue;
@@ -81,6 +94,21 @@ void TopicsView::prepare(MsgId frontRootId, Fn<void()> customEmojiRepaint) {
 			.customEmojiLoopLimit = kIconLoopCount,
 		});
 		auto topicTitle = topic->titleWithIcon();
+		if (Extera::Plugins::HasUiHook(u"dialog_name"_q)) {
+			const auto rawTitle = topic->title();
+			if (const auto replaced = Extera::Plugins::UiHookText(
+					u"dialog_name"_q,
+					nullptr,
+					_forum->peer(),
+					rawTitle)) {
+				const auto pos = topicTitle.text.lastIndexOf(rawTitle);
+				if (pos >= 0) {
+					topicTitle.text.replace(pos, rawTitle.size(), *replaced);
+				} else {
+					topicTitle = TextWithEntities{ *replaced };
+				}
+			}
+		}
 		title.key = key;
 		title.version = topic->titleVersion();
 		title.unread = unread;
@@ -119,6 +147,9 @@ void TopicsView::prepare(PeerId frontPeerId, Fn<void()> customEmojiRepaint) {
 	const auto &list = _monoforum->recentSublists();
 	const auto manager = &_monoforum->session().data().customEmojiManager();
 	_version = _monoforum->recentSublistsListVersion();
+	const auto gen = Extera::Plugins::UiHookGeneration();
+	const auto genChanged = (TopicsViewPluginGens()[this] != gen);
+	TopicsViewPluginGens()[this] = gen;
 	_titles.reserve(list.size());
 	auto index = 0;
 	for (const auto &sublist : list) {
@@ -139,7 +170,8 @@ void TopicsView::prepare(PeerId frontPeerId, Fn<void()> customEmojiRepaint) {
 		}
 		auto &title = _titles[index++];
 		const auto unread = sublist->chatListBadgesState().unread;
-		if (title.key == key
+		if (!genChanged
+			&& title.key == key
 			&& title.unread == unread
 			&& title.version == peer->nameVersion()) {
 			continue;
@@ -149,11 +181,21 @@ void TopicsView::prepare(PeerId frontPeerId, Fn<void()> customEmojiRepaint) {
 			.repaint = customEmojiRepaint,
 			.customEmojiLoopLimit = kIconLoopCount,
 		});
+		auto shortName = peer->shortName();
+		if (Extera::Plugins::HasUiHook(u"dialog_name"_q)) {
+			if (const auto replaced = Extera::Plugins::UiHookText(
+					u"dialog_name"_q,
+					nullptr,
+					peer,
+					shortName)) {
+				shortName = *replaced;
+			}
+		}
 		auto topicTitle = TextWithEntities().append(
 			Ui::Text::SingleCustomEmoji(
 				manager->peerUserpicEmojiData(peer),
 				u"@"_q)
-		).append(' ').append(peer->shortName());
+		).append(' ').append(shortName);
 		title.key = key;
 		title.version = peer->nameVersion();
 		title.unread = unread;

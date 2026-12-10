@@ -57,6 +57,9 @@ public:
 
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override {
+		if (!Extera::Bool(u"maw_bass_sounds"_q)) {
+			return false;
+		}
 		if (!watched || !watched->isWidgetType()) {
 			return QObject::eventFilter(watched, event);
 		}

@@ -156,10 +156,15 @@ constexpr auto kScrollDateHideOnDayCrossingTimeout = crl::time(3000);
 constexpr auto kChatOpenDuration = crl::time(320);
 constexpr auto kInnerMsgEntranceDuration = crl::time(360);
 
+struct NewItemEntrance {
+	crl::time armedAt = 0;
+	crl::time startedAt = 0;
+};
+
 struct HistoryInnerMotion {
 	Ui::Animations::Simple chatOpen;
 	bool chatOpenStarted = false;
-	base::flat_map<const HistoryItem*, crl::time> newItems; // 0 = armed, >0 = started timestamp
+	base::flat_map<const HistoryItem*, NewItemEntrance> newItems;
 	Ui::Animations::Basic newItemsTick;
 	FullMsgId hoveredId;
 	FullMsgId prevHoveredId;
@@ -178,15 +183,25 @@ struct HistoryInnerMotion {
 	}
 	const auto m = w->lifetime().make_state<HistoryInnerMotion>();
 	m->newItemsTick.init([raw = w, m](crl::time now) {
+		if (!raw->isVisible()) {
+			m->newItems.clear();
+			return false;
+		}
 		const auto dur = Maw::Motion::Duration(kInnerMsgEntranceDuration);
 		for (auto it = m->newItems.begin(); it != m->newItems.end();) {
-			if (it->second > 0 && (now - it->second) >= dur) {
+			const auto expiredUnseen = (it->second.startedAt == 0)
+				&& ((now - it->second.armedAt) >= crl::time(700));
+			const auto finished = (it->second.startedAt > 0)
+				&& ((now - it->second.startedAt) >= dur);
+			if (expiredUnseen || finished) {
 				it = m->newItems.erase(it);
 			} else {
 				++it;
 			}
 		}
-		raw->update();
+		if (!m->newItems.empty()) {
+			raw->update();
+		}
 		return !m->newItems.empty();
 	});
 	map.emplace(w, m);
@@ -536,10 +551,10 @@ HistoryInner::HistoryInner(
 		return (history == _history)
 			|| (_migrated && history == _migrated);
 	}) | rpl::on_next([=](not_null<HistoryItem*> item) {
-		if (Maw::Motion::MessagesEnabled()) {
+		if (Maw::Motion::MessagesEnabled() && isVisible()) {
 			const auto m = EnsureInnerMotion(this);
 			if (m->newItems.size() < 16) {
-				m->newItems[item.get()] = 0; // armed: starts on first visible draw
+				m->newItems[item.get()] = NewItemEntrance{ .armedAt = crl::now(), .startedAt = 0 };
 				if (!m->newItemsTick.animating()) {
 					m->newItemsTick.start();
 				}
@@ -1519,7 +1534,25 @@ void HistoryInner::paintEvent(QPaintEvent *e) {
 		innerMotion->prevHoveredId = innerMotion->hoveredId;
 		innerMotion->hoveredId = currentHoverId;
 		innerMotion->hoverAnim.start(
-			[this] { update(); },
+			[this, innerMotion] {
+				auto repainted = false;
+				const auto repaintById = [&](FullMsgId id) {
+					if (!id) {
+						return;
+					}
+					if (const auto it = session().data().message(id)) {
+						if (const auto view = it->mainView()) {
+							repaintItem(view);
+							repainted = true;
+						}
+					}
+				};
+				repaintById(innerMotion->hoveredId);
+				repaintById(innerMotion->prevHoveredId);
+				if (!repainted) {
+					update();
+				}
+			},
 			0.,
 			1.,
 			Maw::Motion::Duration(180),
@@ -1800,13 +1833,13 @@ void HistoryInner::paintEvent(QPaintEvent *e) {
 					const auto it = innerMotion->newItems.find(item.get());
 					if (it != innerMotion->newItems.end()) {
 						const auto now = crl::now();
-						if (it->second == 0) {
-							it->second = now;
+						if (it->second.startedAt == 0) {
+							it->second.startedAt = now;
 						}
 						const auto dur = float64(std::max<crl::time>(
 							1,
 							Maw::Motion::Duration(kInnerMsgEntranceDuration)));
-						const auto dt = std::clamp((now - it->second) / dur, 0., 1.);
+						const auto dt = std::clamp((now - it->second.startedAt) / dur, 0., 1.);
 						if (dt < 1.) {
 							const auto alphaT = Maw::Motion::SilkyOut(dt);
 							const auto springT = Maw::Motion::IsExpressive()

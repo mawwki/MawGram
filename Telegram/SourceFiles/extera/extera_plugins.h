@@ -9,6 +9,7 @@
 class History;
 class HistoryItem;
 class PeerData;
+class QImage;
 
 namespace Extera::Plugins {
 
@@ -43,7 +44,9 @@ int ExportAll(const QString &folder);
 	int64 dialogId,
 	const QString &phone,
 	const QString &username,
-	const QString &bio);
+	const QString &bio,
+	const QString &birthday = QString(),
+	const QString &peerId = QString());
 [[nodiscard]] QString RuntimeError();
 
 [[nodiscard]] QJsonValue Call(
@@ -86,6 +89,7 @@ void PlayerMenuClick(int id);
 	HistoryItem *item,
 	PeerData *peer,
 	const QString &text);
+[[nodiscard]] const QImage *UiHookAvatar(PeerData *peer);
 [[nodiscard]] bool InterceptClientEvent(
 	const QString &kind,
 	HistoryItem *item,

@@ -1,5 +1,7 @@
 #include "extera/extera_config.h"
 
+#include <QtCore/QHash>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 
 #include <set>
@@ -318,6 +320,9 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"maw_video_bg_saturation"_q, 100 },
 		{ u"maw_video_bg_flip"_q, false },
 		{ u"maw_video_bg_pause_inactive"_q, true },
+		{ u"maw_wallpapers_library"_q, QJsonArray() },
+		{ u"maw_wallpapers_active_id"_q, QString() },
+		{ u"maw_chat_wallpapers"_q, QJsonObject() },
 
 		{ u"maw_quick_bar_enabled"_q, false },
 		{ u"maw_quick_bar_show_names"_q, true },
@@ -341,8 +346,19 @@ constexpr auto kSaveDelay = crl::time(1000);
 		{ u"maw_rail_show_theme"_q, false },
 		{ u"maw_rail_show_edit"_q, true },
 		{ u"maw_rail_compact"_q, false },
+
+		{ u"maw_opt_static_md3e"_q, false },
+		{ u"maw_opt_lite_glass"_q, false },
+		{ u"maw_opt_video_lite"_q, false },
+		{ u"maw_opt_pause_bg"_q, true },
+		{ u"maw_opt_aggressive_gc"_q, false },
 	};
 	return result;
+}
+
+[[nodiscard]] QHash<QString, QJsonValue> &ResolvedCache() {
+	static auto cache = QHash<QString, QJsonValue>();
+	return cache;
 }
 
 } // namespace
@@ -360,6 +376,7 @@ void Config::setWorkingDir(const QString &path) {
 	_path = path + u"tdata/extera.json"_q;
 	_loaded = false;
 	_values = QJsonObject();
+	ResolvedCache().clear();
 	load();
 }
 
@@ -375,6 +392,7 @@ void Config::load() {
 		return;
 	}
 	_loaded = true;
+	ResolvedCache().clear();
 	auto migrated = false;
 	auto file = QFile(path());
 	if (file.open(QIODevice::ReadOnly)) {
@@ -493,7 +511,21 @@ void Config::setValue(const QString &key, QJsonValue value) {
 }
 
 QJsonValue Config::value(const QString &key) const {
-	const_cast<Config*>(this)->load();
+	if (!_loaded) {
+		const_cast<Config*>(this)->load();
+	}
+	if (_loaded) {
+		auto &cache = ResolvedCache();
+		if (const auto ci = cache.constFind(key); ci != cache.constEnd()) {
+			return *ci;
+		}
+		const auto i = _values.constFind(key);
+		const auto res = (i != _values.constEnd())
+			? *i
+			: Defaults().value(key);
+		cache.insert(key, res);
+		return res;
+	}
 	const auto i = _values.constFind(key);
 	if (i != _values.constEnd()) {
 		return *i;
@@ -512,6 +544,9 @@ void Config::set(const QString &key, QJsonValue value) {
 		return;
 	} else {
 		_values.insert(key, value);
+	}
+	if (_loaded) {
+		ResolvedCache().insert(key, value);
 	}
 	_saveTimer.callOnce(kSaveDelay);
 	_changes.fire_copy(key);

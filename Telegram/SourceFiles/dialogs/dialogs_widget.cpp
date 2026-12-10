@@ -633,7 +633,9 @@ Widget::Widget(
 
 	_scroll->scrollTopValue(
 	) | rpl::on_next([=] {
-		if (Maw::Glass::UnifiedBackground() && _inner) {
+		if (Maw::Glass::UnifiedBackground()
+			&& !Extera::Bool(u"maw_opt_lite_glass"_q)
+			&& _inner) {
 			_inner->update();
 		}
 	}, lifetime());

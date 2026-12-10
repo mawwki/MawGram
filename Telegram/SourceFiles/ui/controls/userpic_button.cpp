@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/controls/userpic_button.h"
+#include "extera/extera_plugins.h"
 #include "extera/extera_streamer.h"
 
 #include "apiwrap.h"
@@ -737,6 +738,26 @@ void UserpicButton::paintEvent(QPaintEvent *e) {
 }
 
 void UserpicButton::paintUserpicFrame(Painter &p, QPoint photoPosition) {
+	if (_peer && Extera::Plugins::HasUiHook(u"peer_avatar"_q)) {
+		if (const auto custom = Extera::Plugins::UiHookAvatar(_peer)) {
+			auto hq = PainterHighQualityEnabler(p);
+			auto path = QPainterPath();
+			const auto rect = QRectF(photoPosition, QSizeF(_st.photoSize, _st.photoSize));
+			if (Ui::UserpicCorners() < 28) {
+				const auto radius = _st.photoSize * Ui::UserpicCorners() / 56.;
+				path.addRoundedRect(rect, radius, radius);
+			} else {
+				path.addEllipse(rect);
+			}
+			p.save();
+			p.setClipPath(path);
+			p.drawImage(
+				QRect(photoPosition, QSize(_st.photoSize, _st.photoSize)),
+				*custom);
+			p.restore();
+			return;
+		}
+	}
 	if (_peer && _peer->isSelf() && Extera::Streamer::HideAvatar()) {
 		auto hq = PainterHighQualityEnabler(p);
 		auto path = QPainterPath();

@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_streamer.h"
 #include "extera/extera_plugins_ui.h"
 #include "extera/maw_quick_chats_bar.h"
+#include "extera/maw_video_bg.h"
 
 #include "base/call_delayed.h"
 #include "menu/menu_check_item.h"
@@ -1954,6 +1955,15 @@ void Filler::fillContextMenuActions() {
 	addToggleUnreadMark();
 	addToggleTopicClosed();
 	addToggleFolder();
+	if (_peer && history) {
+		const auto peer = _peer;
+		const auto controller = _controller;
+		const auto hasWp = Maw::VideoBg::HasPeerWallpaper(peer->id.value);
+		_addAction(
+			hasWp ? u"Обои чата (свои)..."_q : u"Обои чата..."_q,
+			[=] { Maw::VideoBg::ShowChatWallpaperBox(controller, peer); },
+			&st::menuIconPhoto);
+	}
 	if (const auto user = _peer->asUser()) {
 		if (!user->isContact()) {
 			addBlockUser();
@@ -1999,6 +2009,11 @@ void Filler::fillHistoryActions() {
 				: u"Добавить на нижнюю панель"_q,
 			[=] { Maw::QuickChatsBar::TogglePeer(peer->id); },
 			inBar ? &st::menuIconUnpin : &st::menuIconPin);
+		const auto hasWp = Maw::VideoBg::HasPeerWallpaper(peer->id.value);
+		_addAction(
+			hasWp ? u"Обои этого чата (свои)..."_q : u"Обои этого чата..."_q,
+			[=] { Maw::VideoBg::ShowChatWallpaperBox(controller, peer); },
+			&st::menuIconPhoto);
 	}
 	addReport();
 	addClearHistory();

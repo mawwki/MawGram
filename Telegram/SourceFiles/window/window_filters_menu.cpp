@@ -307,6 +307,7 @@ void FiltersMenu::setup() {
 		struct NavRailMotion {
 			std::vector<Ui::Animations::Simple> hoverAnims;
 			std::vector<bool> lastHover;
+			int hoveredIdx = -1;
 		};
 		const auto navMotion = rail.lifetime().make_state<NavRailMotion>();
 		rail.paintRequest(
@@ -464,9 +465,23 @@ void FiltersMenu::setup() {
 						}
 					}
 				}
+				if (navDrag->dragging) {
+					rail.update();
+				} else {
+					const auto itemH = std::max(1, Maw::SideRail::ItemHeight());
+					const auto newHover = me->pos().y() / itemH;
+					if (newHover != navMotion->hoveredIdx) {
+						navMotion->hoveredIdx = newHover;
+						rail.update();
+					}
+				}
+			} else if (e->type() == QEvent::Enter) {
 				rail.update();
-			} else if (e->type() == QEvent::Enter || e->type() == QEvent::Leave) {
-				rail.update();
+			} else if (e->type() == QEvent::Leave) {
+				if (navMotion->hoveredIdx != -1) {
+					navMotion->hoveredIdx = -1;
+					rail.update();
+				}
 			} else if (e->type() == QEvent::MouseButtonRelease) {
 				const auto me = static_cast<QMouseEvent*>(e.get());
 				const auto wasDragging = navDrag->dragging;

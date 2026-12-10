@@ -2000,6 +2000,8 @@ PRIVATE
     extera/maw_typing_anim.h
     extera/maw_video_bg.cpp
     extera/maw_video_bg.h
+    extera/maw_optimization.cpp
+    extera/maw_optimization.h
     extera/maw_quick_chats_bar.cpp
     extera/maw_quick_chats_bar.h
     extera/maw_litegram.cpp

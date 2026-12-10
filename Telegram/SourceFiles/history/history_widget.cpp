@@ -11818,6 +11818,9 @@ void HistoryWidget::drawField(Painter &p, const QRect &rect) {
 			right - margins.right() - margins.left(),
 			backh - margins.top() - margins.bottom());
 		const auto radius = std::min(pillRadius, pill.height() / 2);
+		const auto wpGuard = Maw::VideoBg::ScopedPeer(
+			_peer ? _peer->id.value : 0,
+			this);
 		if (Maw::VideoBg::Active()) {
 			Maw::VideoBg::Paint(
 				p,
@@ -12119,6 +12122,9 @@ void HistoryWidget::paintEvent(QPaintEvent *e) {
 		updateListSize();
 	}
 
+	const auto wpGuard = Maw::VideoBg::ScopedPeer(
+		_peer ? _peer->id.value : 0,
+		this);
 	Window::SectionWidget::PaintBackground(
 		controller(),
 		controller()->currentChatTheme(),

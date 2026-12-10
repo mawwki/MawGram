@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_folder.h"
+#include "extera/extera_plugins.h"
 
 #include "data/data_session.h"
 #include "data/data_channel.h"
@@ -69,7 +70,16 @@ constexpr auto kShowChatNamesCount = 8;
 		list.size() - (throwAwayLastName ? 1 : 0)
 	);
 	const auto wrapName = [](not_null<History*> history) {
-		const auto name = history->peer->name();
+		auto name = history->peer->name();
+		if (Extera::Plugins::HasUiHook(u"dialog_name"_q)) {
+			if (const auto replaced = Extera::Plugins::UiHookText(
+					u"dialog_name"_q,
+					nullptr,
+					history->peer,
+					name)) {
+				name = *replaced;
+			}
+		}
 		return st::wrap_rtl(TextWithEntities{
 			.text = name,
 			.entities = (history->chatListBadgesState().unread
@@ -312,10 +322,14 @@ const std::vector<not_null<History*>> &Folder::lastHistories() const {
 }
 
 void Folder::validateListEntryCache() {
-	if (_listEntryCacheVersion == _chatListViewVersion) {
+	static auto applied = base::flat_map<const Folder*, int>();
+	const auto gen = Extera::Plugins::UiHookGeneration();
+	auto &seen = applied[this];
+	if (_listEntryCacheVersion == _chatListViewVersion && seen == gen) {
 		return;
 	}
 	_listEntryCacheVersion = _chatListViewVersion;
+	seen = gen;
 	_listEntryCache.setMarkedText(
 		st::dialogsTextStyle,
 		ComposeFolderListEntryText(this),

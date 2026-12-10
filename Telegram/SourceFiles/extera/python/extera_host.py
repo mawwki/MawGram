@@ -962,10 +962,47 @@ class _ChatMessageCell:
         self.message = message
 
 
+class _AvatarDrawable:
+    _java_name = "org.telegram.ui.Components.AvatarDrawable"
+
+    def __init__(self, dialog_id):
+        self.dialog_id = dialog_id
+        self.spec = None
+
+    def setMawgramHue(self, hue, saturation=0.72):
+        self.spec = f"mawgram_hue:{int(hue) % 360}:{float(saturation):.3f}"
+
+    def setMawgramColor(self, color):
+        self.spec = f"mawgram_color:{str(color)}"
+
+    def setImagePath(self, path):
+        self.spec = f"file:{str(path)}"
+
+
 def _ui_hook(args):
     import exd_java
     kind = str(args.get("kind") or "")
     text = str(args.get("text") or "")
+    if kind == "peer_avatar":
+        dialog_id = int(args.get("dialog_id") or 0)
+        drawable = _AvatarDrawable(dialog_id)
+        param, _ = _run_virtual("peer_avatar", drawable, "AvatarDrawable.draw", [dialog_id])
+        result = param.getResult() if hasattr(param, "getResult") else None
+        if isinstance(result, str) and result:
+            return result
+        return drawable.spec
+    if kind == "dialog_preview":
+        import exd_player
+        dialog_id = int(args.get("dialog_id") or 0)
+        cell = exd_player.DialogCell(None)
+        cell.currentDialogId = dialog_id
+        cell.messageString = text
+        param, _ = _run_virtual("dialog_preview", cell, "DialogCell.buildMessageLayout", [text])
+        if cell.messageString != text:
+            return str(cell.messageString)
+        if param.args and str(param.args[0]) != text:
+            return str(param.args[0])
+        return None
     if kind == "message_text":
         data = dict(args.get("message") or {})
         data.setdefault("text", text)
@@ -1016,16 +1053,14 @@ def _dialog_name(dialog_id, text):
     pinned = {}
     if dialog_id > 0:
         user = tgnet_bridge.get_user(dialog_id)
-        if user is None:
-            return None
-        cell.user = user
-        pinned[("user", dialog_id)] = user
+        if user is not None:
+            cell.user = user
+            pinned[("user", dialog_id)] = user
     elif dialog_id < 0:
         chat = tgnet_bridge.get_chat(-dialog_id)
-        if chat is None:
-            return None
-        cell.chat = chat
-        pinned[("chat", -dialog_id)] = chat
+        if chat is not None:
+            cell.chat = chat
+            pinned[("chat", -dialog_id)] = chat
 
     def shown():
         if cell.nameString != text:

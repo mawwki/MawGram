@@ -27,6 +27,7 @@ namespace Settings {
 [[nodiscard]] Type ExteraNetworkId();
 [[nodiscard]] Type ExteraUpdatesId();
 [[nodiscard]] Type ExteraSupportId();
+[[nodiscard]] Type ExteraOptimizationId();
 
 void FillExteraPluginsEngine(
 	not_null<Ui::VerticalLayout*> container,

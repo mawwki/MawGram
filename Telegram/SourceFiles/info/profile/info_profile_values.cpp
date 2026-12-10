@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_values.h"
+#include "extera/extera_plugins.h"
 #include "extera/extera_config.h"
 #include "extera/extera_streamer.h"
 
@@ -102,10 +103,25 @@ rpl::producer<QString> NameValue(not_null<PeerData*> peer) {
 	if (const auto broadcast = peer->monoforumBroadcast()) {
 		return NameValue(broadcast);
 	}
-	return peer->session().changes().peerFlagsValue(
-		peer,
-		UpdateFlag::Name
-	) | rpl::map([=] { return peer->name(); });
+	return rpl::merge(
+		peer->session().changes().peerFlagsValue(
+			peer,
+			UpdateFlag::Name
+		) | rpl::to_empty,
+		Extera::Plugins::listChanges()
+	) | rpl::map([=] {
+		auto name = peer->name();
+		if (Extera::Plugins::HasUiHook(u"dialog_name"_q)) {
+			if (const auto replaced = Extera::Plugins::UiHookText(
+					u"dialog_name"_q,
+					nullptr,
+					peer,
+					name)) {
+				name = *replaced;
+			}
+		}
+		return name;
+	});
 }
 
 rpl::producer<QString> TitleValue(not_null<Data::ForumTopic*> topic) {

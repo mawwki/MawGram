@@ -212,18 +212,47 @@ void ValidateUserpicCache(
 			Qt::SmoothTransformation)
 			.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 		if (CustomShape > 0 && (shape == PeerUserpicShape::Auto || shape == PeerUserpicShape::Circle || (SingleRadius && shape == PeerUserpicShape::Forum))) {
-			QImage mask(full, QImage::Format_ARGB32_Premultiplied);
-			mask.fill(Qt::transparent);
-			{
-				QPainter mp(&mask);
-				mp.setRenderHint(QPainter::Antialiasing);
-				mp.setPen(Qt::NoPen);
-				mp.setBrush(Qt::white);
-				mp.drawPath(Maw::Glass::AvatarShapePath(QRectF(0, 0, size, size), CustomShape, CustomRotate));
+			if (!CustomRotate && (CustomShape == 1 || CustomShape == 2)) {
+				const auto rMul = (CustomShape == 1) ? 0.24 : 0.04;
+				view.cached = Images::Round(
+					std::move(view.cached),
+					Images::CornersMask(size * rMul / style::DevicePixelRatio()));
+			} else if (!CustomRotate) {
+				static auto staticMasks = base::flat_map<uint64, QImage>();
+				const auto maskKey = (uint64(size) << 8) | uint64(CustomShape & 0xFF);
+				auto it = staticMasks.find(maskKey);
+				if (it == staticMasks.end()) {
+					if (staticMasks.size() > 64) {
+						staticMasks.clear();
+					}
+					QImage mask(full, QImage::Format_ARGB32_Premultiplied);
+					mask.fill(Qt::transparent);
+					{
+						QPainter mp(&mask);
+						mp.setRenderHint(QPainter::Antialiasing);
+						mp.setPen(Qt::NoPen);
+						mp.setBrush(Qt::white);
+						mp.drawPath(Maw::Glass::AvatarShapePath(QRectF(0, 0, size, size), CustomShape, false));
+					}
+					it = staticMasks.emplace(maskKey, std::move(mask)).first;
+				}
+				QPainter cp(&view.cached);
+				cp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+				cp.drawImage(0, 0, it->second);
+			} else {
+				QImage mask(full, QImage::Format_ARGB32_Premultiplied);
+				mask.fill(Qt::transparent);
+				{
+					QPainter mp(&mask);
+					mp.setRenderHint(QPainter::Antialiasing);
+					mp.setPen(Qt::NoPen);
+					mp.setBrush(Qt::white);
+					mp.drawPath(Maw::Glass::AvatarShapePath(QRectF(0, 0, size, size), CustomShape, CustomRotate));
+				}
+				QPainter cp(&view.cached);
+				cp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+				cp.drawImage(0, 0, mask);
 			}
-			QPainter cp(&view.cached);
-			cp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-			cp.drawImage(0, 0, mask);
 		} else if (custom) {
 			if (Corners > 0) {
 				view.cached = Images::Round(

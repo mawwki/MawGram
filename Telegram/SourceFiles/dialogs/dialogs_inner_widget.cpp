@@ -1315,8 +1315,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		const auto exdHoverAnimating = _exdHoverAnimation.animating()
 			&& ((row.get() == _exdHoverFrom) || (row.get() == _exdHoverTo));
 		const auto cacheAllowed = _rowsScrollCache.scrolling()
-			&& !Maw::Glass::UnifiedBackground()
-			&& !Extera::Md3::Enabled()
+			&& (!Maw::Glass::UnifiedBackground() || Extera::Bool(u"maw_opt_lite_glass"_q))
+			&& (!Extera::Md3::Enabled() || Maw::Glass::Md3ExpressiveMode() || Maw::Glass::BaseMd3Mode() || Extera::Bool(u"maw_opt_lite_glass"_q))
 			&& (!videoUserpic || !context.narrow)
 			&& !active
 			&& !cacheSelected
@@ -1458,6 +1458,11 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 				cacheSize,
 				cacheRatio,
 				[&](QImage &image) {
+					const auto transparentRow = Maw::Glass::UnifiedBackground()
+						|| Extera::Md3::Enabled();
+					if (transparentRow) {
+						image.fill(Qt::transparent);
+					}
 					if (view) {
 						view->resetLastPaintGeometry();
 					}
@@ -1476,10 +1481,22 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 							row->userpicView())
 						: std::pair<uint64, uint64>();
 					if (!cached.badge.isEmpty()) {
-						q.fillRect(cached.badge, st::dialogsBg);
+						if (transparentRow) {
+							q.setCompositionMode(QPainter::CompositionMode_Clear);
+							q.fillRect(cached.badge, Qt::transparent);
+							q.setCompositionMode(QPainter::CompositionMode_SourceOver);
+						} else {
+							q.fillRect(cached.badge, st::dialogsBg);
+						}
 					}
 					if (!cached.extera.isEmpty()) {
-						q.fillRect(cached.extera, st::dialogsBg);
+						if (transparentRow) {
+							q.setCompositionMode(QPainter::CompositionMode_Clear);
+							q.fillRect(cached.extera, Qt::transparent);
+							q.setCompositionMode(QPainter::CompositionMode_SourceOver);
+						} else {
+							q.fillRect(cached.extera, st::dialogsBg);
+						}
 					}
 					_cachedRows[cacheKey] = std::move(cached);
 				});
@@ -2606,12 +2623,23 @@ void InnerWidget::selectByMouse(QPoint globalPosition) {
 			|| _selectedTopicJump != selectedTopicJump
 			|| _selectedRightButton != selectedRightButton) {
 			updateSelectedRow();
-			if (_selected != selected && style::Md3Enabled()) {
+			if (_selected != selected
+				&& style::Md3Enabled()
+				&& Maw::Motion::HoverEnabled()) {
 				_exdHoverFrom = _selected;
 				_exdHoverTo = selected;
+				const auto fromKey = _selected ? _selected->key() : Key();
+				const auto toKey = selected ? selected->key() : Key();
 				_exdHoverAnimation.stop();
 				_exdHoverAnimation.start(
-					[=] { update(); },
+					[=] {
+						if (fromKey) {
+							updateSelectedRow(fromKey);
+						}
+						if (toKey) {
+							updateSelectedRow(toKey);
+						}
+					},
 					0.,
 					1.,
 					Maw::Motion::Enabled()

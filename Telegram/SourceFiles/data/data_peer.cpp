@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_peer.h"
 #include "extera/extera_utils.h"
 #include "extera/extera_config.h"
+#include "extera/extera_plugins.h"
 #include "extera/extera_streamer.h"
 
 #include "api/api_sensitive_content.h"
@@ -452,6 +453,24 @@ void PeerData::paintUserpic(
 		return;
 	}
 	const auto size = context.size;
+	if (Extera::Plugins::HasUiHook(u"peer_avatar"_q)) {
+		if (const auto custom = Extera::Plugins::UiHookAvatar(const_cast<PeerData*>(this))) {
+			auto hq = PainterHighQualityEnabler(p);
+			auto path = QPainterPath();
+			const auto rect = QRectF(context.position, QSizeF(size, size));
+			if (Ui::UserpicCorners() < 28) {
+				const auto radius = size * Ui::UserpicCorners() / 56.;
+				path.addRoundedRect(rect, radius, radius);
+			} else {
+				path.addEllipse(rect);
+			}
+			p.save();
+			p.setClipPath(path);
+			p.drawImage(QRect(context.position, QSize(size, size)), *custom);
+			p.restore();
+			return;
+		}
+	}
 	if ((isSelf() && Extera::Streamer::HideAvatar())
 		|| Extera::Streamer::HideAvatarOf(this)) {
 		const auto &logo = Extera::Streamer::Avatar();

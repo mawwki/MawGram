@@ -6,6 +6,7 @@
 #include "dialogs/dialogs_indexed_list.h"
 #include "dialogs/dialogs_row.h"
 #include "extera/extera_config.h"
+#include "extera/extera_plugins.h"
 #include "extera/maw_glass.h"
 #include "extera/maw_motion.h"
 #include <unordered_map>
@@ -68,6 +69,34 @@ struct QuickBarHoverState {
 	return s;
 }
 
+[[nodiscard]] QString DisplayPeerName(not_null<PeerData*> peer) {
+	if (!Extera::Plugins::HasUiHook(u"dialog_name"_q)) {
+		return peer->name();
+	}
+	static auto cacheGen = 0;
+	static auto cache = std::unordered_map<uint64, std::pair<int, QString>>();
+	const auto gen = Extera::Plugins::UiHookGeneration();
+	if (cacheGen != gen) {
+		cacheGen = gen;
+		cache.clear();
+	}
+	const auto key = peer->id.value;
+	const auto ver = peer->nameVersion();
+	if (const auto it = cache.find(key); it != cache.end() && it->second.first == ver) {
+		return it->second.second;
+	}
+	auto name = peer->name();
+	if (const auto replaced = Extera::Plugins::UiHookText(
+			u"dialog_name"_q,
+			nullptr,
+			peer,
+			name)) {
+		name = *replaced;
+	}
+	cache[key] = { ver, name };
+	return name;
+}
+
 void SavePeerIds(const std::vector<PeerId> &ids) {
 	QStringList parts;
 	parts.reserve(int(ids.size()));
@@ -79,7 +108,6 @@ void SavePeerIds(const std::vector<PeerId> &ids) {
 	Extera::Config::Instance().setString(
 		QString::fromLatin1(kKeyPeers),
 		parts.join(','));
-	Extera::Config::Instance().saveNow();
 }
 
 } // namespace
@@ -301,7 +329,7 @@ void Widget::layoutEntries() {
 	for (auto &entry : _entries) {
 		auto w = avatarSz + 10;
 		if (showNames && entry.peer) {
-			const auto nameW = std::min(115, fm.horizontalAdvance(entry.peer->name()));
+			const auto nameW = std::min(115, fm.horizontalAdvance(DisplayPeerName(entry.peer)));
 			w = 6 + avatarSz + 8 + nameW + 12;
 		}
 		entry.rect = QRect(x, top, w, pillH);
@@ -473,7 +501,7 @@ void Widget::paintEvent(QPaintEvent *e) {
 				const auto textW = r.right() - textLeft - 9;
 				if (textW > 10) {
 					const auto name = fm.elidedText(
-						entry.peer->name(),
+						DisplayPeerName(entry.peer),
 						Qt::ElideRight,
 						textW);
 					p.setFont(st::semiboldFont);

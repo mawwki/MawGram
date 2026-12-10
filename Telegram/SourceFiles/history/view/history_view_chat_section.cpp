@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_config.h"
 #include "extera/exd_safety.h"
 #include "extera/exd_cats_on_composer.h"
+#include "extera/maw_video_bg.h"
 
 #include "history/admin_log/history_admin_log_section.h"
 #include "history/view/controls/history_view_top_controls.h"
@@ -4759,6 +4760,9 @@ void ChatWidget::paintEvent(QPaintEvent *e) {
 		: _topBar->height();
 	const auto bg = e->rect().intersected(
 		QRect(0, aboveHeight, width(), height() - aboveHeight));
+	const auto wpGuard = Maw::VideoBg::ScopedPeer(
+		_history->peer->id.value,
+		this);
 	SectionWidget::PaintBackground(controller(), _theme.get(), this, bg);
 
 	if (_suggestOptions && !_bottom->isButtonActive()) {

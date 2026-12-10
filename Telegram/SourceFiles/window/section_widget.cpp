@@ -413,9 +413,10 @@ void SectionWidget::exdStartShowAnimation(
 	_showAnimation = std::make_unique<SlideAnimation>();
 	_showAnimation->setDirection(direction);
 	_showAnimation->setRepaintCallback([this] {
-		update();
-		if (_exdCover) {
+		if (_exdCover && _exdCover->isVisible()) {
 			_exdCover->update();
+		} else {
+			update();
 		}
 	});
 	_showAnimation->setFinishedCallback([this] { showFinished(); });
@@ -491,14 +492,8 @@ void SectionWidget::PaintBackground(
 		QRect clip,
 		bool paused) {
 	auto p = QPainter(widget);
-	if (Maw::VideoBg::Active()) {
-		if (fromy) {
-			p.translate(0, fromy);
-			clip = clip.translated(0, -fromy);
-		}
-		if (Maw::VideoBg::Paint(p, widget, clip, false)) {
-			return;
-		}
+	if (Maw::VideoBg::Paint(p, widget, clip, false)) {
+		return;
 	}
 	if (Maw::Glass::ShouldUseAtmosphericWallpaper()) {
 		if (fromy) {

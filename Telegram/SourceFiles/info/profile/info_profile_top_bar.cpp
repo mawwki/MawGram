@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_top_bar.h"
+#include "extera/extera_plugins.h"
 #include "extera/maw_glass.h"
 #include "window/themes/window_theme.h"
 
@@ -2894,6 +2895,24 @@ void TopBar::paintUserpic(QPainter &p, const QRect &geometry) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.drawImage(geometry, _cachedUserpic);
 		return;
+	}
+	if (_peer && Extera::Plugins::HasUiHook(u"peer_avatar"_q)) {
+		if (const auto custom = Extera::Plugins::UiHookAvatar(_peer)) {
+			auto hq = PainterHighQualityEnabler(p);
+			auto path = QPainterPath();
+			const auto rect = QRectF(geometry);
+			if (Ui::UserpicCorners() < 28) {
+				const auto radius = std::min(rect.width(), rect.height()) * Ui::UserpicCorners() / 56.;
+				path.addRoundedRect(rect, radius, radius);
+			} else {
+				path.addEllipse(rect);
+			}
+			p.save();
+			p.setClipPath(path);
+			p.drawImage(geometry, *custom);
+			p.restore();
+			return;
+		}
 	}
 	if (_videoUserpicPlayer && _videoUserpicPlayer->ready()) {
 		const auto size = st::infoProfileTopBarPhotoSize;

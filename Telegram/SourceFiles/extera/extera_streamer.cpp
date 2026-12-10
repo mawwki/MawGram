@@ -517,10 +517,12 @@ bool CaptureFilter::eventFilter(QObject *object, QEvent *event) {
 	if (event->type() == QEvent::KeyPress || print) {
 		const auto key = static_cast<QKeyEvent*>(event);
 		if (!key->isAutoRepeat()) {
-			if (MatchHotkey(key, u"streamer_hotkey_shot"_q)) {
+			if (!Extera::String(u"streamer_hotkey_shot"_q).isEmpty()
+				&& MatchHotkey(key, u"streamer_hotkey_shot"_q)) {
 				TriggerShot([] {});
 				return true;
-			} else if (MatchHotkey(key, u"streamer_hotkey"_q)) {
+			} else if (!Extera::String(u"streamer_hotkey"_q).isEmpty()
+				&& MatchHotkey(key, u"streamer_hotkey"_q)) {
 				ToggleByHotkey();
 				return true;
 			}

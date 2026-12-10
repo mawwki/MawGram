@@ -1045,7 +1045,8 @@ void DeleteContactNote(
 [[nodiscard]] object_ptr<Ui::SlideWrap<>> CreateBirthday(
 		not_null<QWidget*> parent,
 		not_null<Window::SessionController*> controller,
-		not_null<UserData*> user) {
+		not_null<UserData*> user,
+		const QString &overrideText = QString()) {
 	using namespace Data;
 
 	auto result = object_ptr<Ui::SlideWrap<Ui::RoundButton>>(
@@ -1072,7 +1073,34 @@ void DeleteContactNote(
 	) | rpl::start_spawning(result->lifetime());
 
 	auto label = BirthdayLabelText(rpl::duplicate(birthday));
-	auto text = BirthdayValueMarkedText(user, rpl::duplicate(birthday));
+	auto text = BirthdayValueMarkedText(user, rpl::duplicate(birthday))
+		| rpl::map([=](TextWithEntities value) {
+			if (value.text.isEmpty()) {
+				return value;
+			}
+			if (!overrideText.isEmpty()) {
+				return TextWithEntities{ overrideText };
+			}
+			if (Extera::Plugins::Started()) {
+				const auto rows = Extera::Plugins::ProfileRows(
+					Extera::Plugins::DialogId(user),
+					QString(),
+					QString(),
+					QString(),
+					value.text,
+					QString());
+				for (const auto &entry : rows) {
+					const auto row = entry.toObject();
+					if (row.value(u"kind"_q).toString() == u"birthday"_q) {
+						const auto replaced = row.value(u"text"_q).toString();
+						if (!replaced.isEmpty()) {
+							return TextWithEntities{ replaced };
+						}
+					}
+				}
+			}
+			return value;
+		});
 
 	const auto giftIcon = Ui::CreateChild<Ui::RpWidget>(layout);
 	giftIcon->resize(st::birthdayTodayIcon.size());
@@ -1674,11 +1702,19 @@ Section DetailsFiller::makeInfo() {
 		const auto user = _peer->asUser();
 		const auto phone = user ? user->phone() : QString();
 		const auto username = _peer->username();
+		const auto bday = (user && user->birthday())
+			? Data::BirthdayText(user->birthday())
+			: QString();
+		const auto pid = Extera::Int(u"show_id_dc"_q)
+			? PeerIdText(_peer)
+			: QString();
 		exdRows = Extera::Plugins::ProfileRows(
 			Extera::Plugins::DialogId(_peer),
 			phone.isEmpty() ? QString() : (u"+"_q + phone),
 			username.isEmpty() ? QString() : (u"@"_q + username),
-			_peer->about());
+			_peer->about(),
+			bday,
+			pid);
 	}
 	const auto exdText = [=](
 			const QString &kind,
@@ -1691,7 +1727,26 @@ Section DetailsFiller::makeInfo() {
 					TextWithEntities{ row.value(u"text"_q).toString() });
 			}
 		}
-		return std::move(text);
+		return std::move(text) | rpl::map([=, peer = _peer](TextWithEntities value) {
+			if (value.text.isEmpty() || !Extera::Plugins::Started()) {
+				return value;
+			}
+			const auto rows = Extera::Plugins::ProfileRows(
+				Extera::Plugins::DialogId(peer),
+				(kind == u"phone"_q) ? value.text : QString(),
+				(kind == u"username"_q) ? value.text : QString(),
+				(kind == u"bio"_q) ? value.text : QString());
+			for (const auto &entry : rows) {
+				const auto row = entry.toObject();
+				if (row.value(u"kind"_q).toString() == kind) {
+					const auto replaced = row.value(u"text"_q).toString();
+					if (!replaced.isEmpty()) {
+						return TextWithEntities{ replaced };
+					}
+				}
+			}
+			return value;
+		});
 	};
 
 	const auto addInfoLineGeneric = [&](
@@ -1949,8 +2004,16 @@ Section DetailsFiller::makeInfo() {
 
 		if (!user->isBot()
 			&& (!user->isSelf() || !Extera::Streamer::HideProfile())) {
+			auto exdBirthday = QString();
+			for (const auto &value : exdRows) {
+				const auto row = value.toObject();
+				if (row.value(u"kind"_q).toString() == u"birthday"_q) {
+					exdBirthday = row.value(u"text"_q).toString();
+					break;
+				}
+			}
 			tracker.track(result->add(
-				CreateBirthday(result, controller, user),
+				CreateBirthday(result, controller, user, exdBirthday),
 				{},
 				style::al_justify));
 			tracker.track(result->add(
@@ -2070,9 +2133,24 @@ Section DetailsFiller::makeInfo() {
 	}
 	if (!_topic && Extera::Int(u"show_id_dc"_q)) {
 		const auto peer = _peer;
-		const auto id = PeerIdText(peer);
+		auto id = PeerIdText(peer);
+		auto dc = PeerDcText(peer);
+		for (const auto &value : exdRows) {
+			const auto row = value.toObject();
+			if (row.value(u"kind"_q).toString() == u"peer_id"_q) {
+				const auto text = row.value(u"text"_q).toString();
+				if (!text.isEmpty()) {
+					id = text;
+				}
+				const auto val = row.value(u"value"_q).toString();
+				if (!val.isEmpty()) {
+					dc = val;
+				}
+				break;
+			}
+		}
 		const auto line = addInfoOneLine(
-			rpl::single(PeerDcText(peer)),
+			rpl::single(dc),
 			rpl::single(TextWithEntities{ id }),
 			id);
 		const auto copy = [=] {

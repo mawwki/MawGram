@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/dialogs_message_view.h"
 
 #include "extera/extera_config.h"
+#include "extera/extera_plugins.h"
 #include "data/data_chat.h"
 #include "data/data_channel.h"
 
@@ -132,7 +133,16 @@ MessageView::MessageView()
 , _textCache(st::dialogsTextWidthMin) {
 }
 
-MessageView::~MessageView() = default;
+namespace {
+base::flat_map<const MessageView*, int> &MessageViewPluginGens() {
+	static auto result = base::flat_map<const MessageView*, int>();
+	return result;
+}
+} // namespace
+
+MessageView::~MessageView() {
+	MessageViewPluginGens().remove(this);
+}
 
 void MessageView::itemInvalidated(not_null<const HistoryItem*> item) {
 	if (_textCachedFor == item.get()) {
@@ -149,6 +159,7 @@ bool MessageView::prepared(
 		Data::Forum *forum,
 		Data::SavedMessages *monoforum) const {
 	return (_textCachedFor == item.get())
+		&& (MessageViewPluginGens()[this] == Extera::Plugins::UiHookGeneration())
 		&& (_unreadMedia == item->isUnreadMedia())
 		&& ((!forum && !monoforum)
 			|| (_topics
@@ -190,7 +201,8 @@ void MessageView::prepare(
 			_topics->prepare(item->sublistPeerId(), customEmojiRepaint);
 		}
 	}
-	if (_textCachedFor == item.get()) {
+	if (_textCachedFor == item.get()
+		&& MessageViewPluginGens()[this] == Extera::Plugins::UiHookGeneration()) {
 		_unreadMedia = item->isUnreadMedia();
 		return;
 	}
@@ -216,6 +228,15 @@ void MessageView::prepare(
 	if ((hasImages || _leftIcon) && senderTill > 0) {
 		auto sender = Text::Mid(preview.text, 0, senderTill);
 		TextUtilities::Trim(sender);
+		if (Extera::Plugins::HasUiHook(u"dialog_name"_q) && !sender.text.isEmpty()) {
+			if (const auto replaced = Extera::Plugins::UiHookText(
+					u"dialog_name"_q,
+					const_cast<HistoryItem*>(item.get()),
+					history->peer,
+					sender.text)) {
+				sender = TextWithEntities{ *replaced };
+			}
+		}
 		_senderCache.setMarkedText(
 			st::dialogsTextStyle,
 			std::move(sender),
@@ -323,6 +344,15 @@ void MessageView::prepare(
 			}).append(Text::Mid(std::move(textToCache), minFrom));
 		}
 	}
+	if (Extera::Plugins::HasUiHook(u"dialog_preview"_q) && !textToCache.text.isEmpty()) {
+		if (const auto replaced = Extera::Plugins::UiHookText(
+				u"dialog_preview"_q,
+				const_cast<HistoryItem*>(item.get()),
+				history->peer,
+				textToCache.text)) {
+			textToCache = TextWithEntities{ *replaced };
+		}
+	}
 	_hasPlainLinkAtBegin = !textToCache.entities.empty()
 		&& (textToCache.entities.front().type() == EntityType::Colorized);
 	_textCache.setMarkedText(
@@ -331,6 +361,7 @@ void MessageView::prepare(
 		DialogTextOptions(),
 		std::move(context));
 	_textCachedFor = item;
+	MessageViewPluginGens()[this] = Extera::Plugins::UiHookGeneration();
 	_unreadMedia = item->isUnreadMedia();
 	_imagesCache = std::move(preview.images);
 	if (!ranges::any_of(_imagesCache, &ItemPreviewImage::hasSpoiler)) {

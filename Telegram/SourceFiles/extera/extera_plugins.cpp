@@ -21,7 +21,11 @@
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "extera/extera_app_icon.h"
 #include "extera/extera_config.h"
+#include <QtGui/QColor>
+#include <QtGui/QImage>
+#include <QtWidgets/QApplication>
 #include "extera/extera_views.h"
 #include "extera/exd_plugin_webview.h"
 #include "history/history.h"
@@ -1034,7 +1038,25 @@ PyObject *NativeSbxCreateBuiltin(PyObject *self, PyObject *args) {
 	return SandboxGuardedCall("exd.create_builtin", SandboxCreateBuiltin, args);
 }
 
+[[nodiscard]] bool HasInstalledPluginFiles() {
+	static crl::time lastChecked = 0;
+	static bool cached = false;
+	const auto now = crl::now();
+	if (lastChecked > 0 && (now - lastChecked) < crl::time(10000)) {
+		return cached;
+	}
+	lastChecked = now;
+	const auto dir = QDir(DataPath() + u"plugins"_q);
+	cached = dir.exists() && !dir.entryList(
+		QStringList{ u"*.py"_q, u"*.plugin"_q },
+		QDir::Files).isEmpty();
+	return cached;
+}
+
 void RefreshSecrets() {
+	if (!HasInstalledPluginFiles()) {
+		return;
+	}
 	const auto now = base::unixtime::now();
 	while (!LoginCodes.empty() && now - LoginCodes.front().first > 1800) {
 		LoginCodes.pop_front();
@@ -1518,6 +1540,10 @@ PyObject *NativeSetUiHooks(PyObject *self, PyObject *args) {
 		if (UiHooks != kinds) {
 			UiHooks = std::move(kinds);
 			++UiHooksGeneration;
+			notifyListChanged();
+			for (const auto widget : QApplication::topLevelWidgets()) {
+				widget->update();
+			}
 		}
 	});
 	return Py_BuildValue("");
@@ -2957,7 +2983,7 @@ void QueueEvent(QJsonObject event) {
 void NotifyNewMessage(not_null<HistoryItem*> item) {
 	RememberLoginCode(item);
 	auto &state = Instance();
-	if (!state.started || state.eventInFlight) {
+	if (!state.started || state.eventInFlight || !HasInstalledPluginFiles()) {
 		return;
 	}
 	const auto json = MessageToJson(item);
@@ -2975,7 +3001,7 @@ void NotifyNewMessage(not_null<HistoryItem*> item) {
 
 void NotifyScreen(const QString &screen, int64 dialogId) {
 	auto &state = Instance();
-	if (!state.started || state.eventInFlight) {
+	if (!state.started || state.eventInFlight || !HasInstalledPluginFiles()) {
 		return;
 	}
 	auto &pending = state.pendingEvents;
@@ -3076,7 +3102,9 @@ QJsonArray ProfileRows(
 		int64 dialogId,
 		const QString &phone,
 		const QString &username,
-		const QString &bio) {
+		const QString &bio,
+		const QString &birthday,
+		const QString &peerId) {
 	if (!Instance().started || !dialogId) {
 		return {};
 	}
@@ -3085,6 +3113,8 @@ QJsonArray ProfileRows(
 		{ u"phone"_q, phone },
 		{ u"username"_q, username },
 		{ u"bio"_q, bio },
+		{ u"birthday"_q, birthday },
+		{ u"peer_id"_q, peerId },
 	}).toArray();
 }
 
@@ -3150,6 +3180,114 @@ std::optional<QString> UiHookText(
 		return std::nullopt;
 	}
 	return result.toString();
+}
+
+namespace {
+
+[[nodiscard]] const QImage &BaseMawgramAvatarSource() {
+	static const auto result = [] {
+		auto img = QImage(u":/gui/art/logo_256_no_margin.png"_q);
+		if (img.isNull()) {
+			img = QImage(u":/gui/art/logo_256.png"_q);
+		}
+		if (img.isNull()) {
+			img = Extera::AppIcon::Current(256);
+		}
+		if (!img.isNull() && (img.width() != 256 || img.height() != 256)) {
+			img = img.scaled(
+				256,
+				256,
+				Qt::KeepAspectRatioByExpanding,
+				Qt::SmoothTransformation);
+		}
+		return img.convertToFormat(QImage::Format_ARGB32);
+	}();
+	return result;
+}
+
+[[nodiscard]] QImage RenderTintedMawgramAvatar(float hueDeg, float sat) {
+	const auto &src = BaseMawgramAvatarSource();
+	if (src.isNull()) {
+		return {};
+	}
+	auto out = QImage(src.size(), QImage::Format_ARGB32);
+	const auto hueF = std::fmod(std::fmod(hueDeg, 360.f) + 360.f, 360.f) / 360.f;
+	const auto baseSat = std::clamp(sat, 0.f, 1.f);
+	const auto w = src.width();
+	const auto h = src.height();
+	for (auto y = 0; y < h; ++y) {
+		const auto *inLine = reinterpret_cast<const QRgb*>(src.constScanLine(y));
+		auto *outLine = reinterpret_cast<QRgb*>(out.scanLine(y));
+		for (auto x = 0; x < w; ++x) {
+			const auto px = inLine[x];
+			const auto a = qAlpha(px);
+			if (a == 0) {
+				outLine[x] = 0;
+				continue;
+			}
+			const auto luma = (0.299f * qRed(px) + 0.587f * qGreen(px) + 0.114f * qBlue(px)) / 255.f;
+			const auto whiteMix = std::clamp((luma - 0.78f) / 0.18f, 0.f, 1.f);
+			const auto pxSat = baseSat * (1.f - whiteMix * 0.94f);
+			const auto pxLight = std::clamp(luma * (0.94f + whiteMix * 0.06f), 0.f, 1.f);
+			const auto c = QColor::fromHslF(hueF, pxSat, pxLight);
+			outLine[x] = qRgba(c.red(), c.green(), c.blue(), a);
+		}
+	}
+	return out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
+[[nodiscard]] QImage BuildAvatarFromSpec(const QString &spec) {
+	if (spec.startsWith(u"mawgram_hue:"_q)) {
+		const auto parts = spec.mid(12).split(':');
+		const auto hue = parts.isEmpty() ? 0.f : parts[0].toFloat();
+		const auto sat = (parts.size() > 1) ? parts[1].toFloat() : 0.72f;
+		return RenderTintedMawgramAvatar(hue, sat);
+	} else if (spec.startsWith(u"mawgram_color:"_q)) {
+		const auto color = QColor(spec.mid(14).trimmed());
+		if (color.isValid()) {
+			const auto hue = std::max(0.f, float(color.hslHueF()) * 360.f);
+			const auto sat = std::clamp(float(color.hslSaturationF()), 0.55f, 0.95f);
+			return RenderTintedMawgramAvatar(hue, sat);
+		}
+	} else if (spec.startsWith(u"file:"_q)) {
+		const auto loaded = QImage(spec.mid(5));
+		if (!loaded.isNull()) {
+			return loaded.scaled(
+				256,
+				256,
+				Qt::KeepAspectRatioByExpanding,
+				Qt::SmoothTransformation).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+		}
+	}
+	return {};
+}
+
+} // namespace
+
+const QImage *UiHookAvatar(PeerData *peer) {
+	auto &state = Instance();
+	if (!peer || !HasUiHook(u"peer_avatar"_q) || state.uiHookInFlight) {
+		return nullptr;
+	}
+	static auto cacheGen = 0;
+	static auto cache = base::flat_map<int64, QImage>();
+	if (cacheGen != UiHooksGeneration) {
+		cacheGen = UiHooksGeneration;
+		cache.clear();
+	}
+	const auto dialogId = DialogId(peer);
+	if (const auto it = cache.find(dialogId); it != cache.end()) {
+		return it->second.isNull() ? nullptr : &it->second;
+	}
+	state.uiHookInFlight = true;
+	const auto result = Call(u"ui_hook"_q, QJsonObject{
+		{ u"kind"_q, u"peer_avatar"_q },
+		{ u"dialog_id"_q, double(dialogId) },
+	});
+	state.uiHookInFlight = false;
+	auto image = result.isString() ? BuildAvatarFromSpec(result.toString()) : QImage();
+	const auto [it, _] = cache.emplace(dialogId, std::move(image));
+	return it->second.isNull() ? nullptr : &it->second;
 }
 
 bool InterceptLocalUrl(const QString &url) {

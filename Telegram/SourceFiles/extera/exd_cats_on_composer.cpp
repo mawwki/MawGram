@@ -40,7 +40,7 @@ namespace Extera {
 namespace {
 
 constexpr auto kPi = 3.14159265358979323846f;
-constexpr auto kFrameMs = 1;
+constexpr auto kFrameMs = 33;
 
 [[nodiscard]] float Smooth(float v) {
 	const auto k = std::clamp(v, 0.f, 1.f);
@@ -128,9 +128,27 @@ CatsOnComposer::CatsOnComposer(not_null<QWidget*> parent, QWidget *field)
 
 	_elapsed.start();
 	_timer.setInterval(kFrameMs);
+	_timer.setTimerType(Qt::CoarseTimer);
 	QObject::connect(&_timer, &QTimer::timeout, this, [=] {
 		onTick();
 	});
+	if (const auto guiApp = qobject_cast<QGuiApplication*>(QApplication::instance())) {
+		QObject::connect(
+			guiApp,
+			&QGuiApplication::applicationStateChanged,
+			this,
+			[=](Qt::ApplicationState state) {
+				if (state == Qt::ApplicationActive) {
+					if (isVisible() && !_timer.isActive()) {
+						_lastNs = 0;
+						_timer.start();
+					}
+				} else if (Extera::Bool(u"maw_opt_pause_bg"_q)) {
+					_timer.stop();
+					_lastNs = 0;
+				}
+			});
+	}
 	paintRequest(
 	) | rpl::on_next([=](QRect) {
 		paintOverlay();
@@ -370,6 +388,9 @@ bool CatsOnComposer::eventFilter(QObject *watched, QEvent *event) {
 		&& type != QEvent::MouseMove
 		&& type != QEvent::MouseButtonRelease) {
 		return Ui::RpWidget::eventFilter(watched, event);
+	}
+	if (_grabbed < 0 && type != QEvent::MouseButtonPress) {
+		return false;
 	}
 	const auto me = static_cast<QMouseEvent*>(event);
 	const auto localPos = QPointF(mapFromGlobal(me->globalPosition().toPoint()));
@@ -1150,8 +1171,9 @@ void CatsOnComposer::onTick() {
 	dirty = dirty.intersected(rect());
 	const auto updateRegion = dirty.united(_lastDirty).intersected(rect());
 	_lastDirty = dirty;
-	(void)updateRegion;
-	update();
+	if (!updateRegion.isEmpty()) {
+		update(updateRegion);
+	}
 }
 
 void CatsOnComposer::paintOverlay() {

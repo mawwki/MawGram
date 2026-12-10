@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/exd_crash_log.h"
 #include "extera/exd_ttl_saver.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_video_bg.h"
 #include "extera/exd_md3.h"
 #include "extera/extera_config.h"
 
@@ -1869,6 +1870,7 @@ SessionController::SessionController(
 	activeChatChanges(
 	) | rpl::on_next([=](Dialogs::Key key) {
 		const auto peer = key.peer();
+		Maw::VideoBg::SetActivePeer(peer ? peer->id.value : 0);
 		crl::on_main(this, [=] {
 			Extera::Plugins::NotifyScreen(
 				u"chat"_q,

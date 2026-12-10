@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/dynamic_thumbnails.h"
+#include "extera/extera_plugins.h"
 
 #include "data/data_changes.h"
 #include "data/data_cloud_file.h"
@@ -322,8 +323,13 @@ QImage PeerUserpic::image(int size) {
 	const auto corners = Ui::UserpicCorners();
 	const auto cornersChanged = (_corners != corners);
 	_corners = corners;
+	static auto pluginGens = base::flat_map<const PeerUserpic*, int>();
+	const auto pluginGen = Extera::Plugins::UiHookGeneration();
+	const auto pluginGenChanged = (pluginGens[this] != pluginGen);
+	pluginGens[this] = pluginGen;
 	if (!good
 		|| cornersChanged
+		|| pluginGenChanged
 		|| (_subscribed->paletteVersion != paletteVersion
 			&& _peer->useEmptyUserpic(_subscribed->view))
 		|| (_subscribed->key != key && !waitingUserpicLoad())) {

@@ -101,10 +101,26 @@ public:
 		_edit->installEventFilter(this);
 
 		_timer.setInterval(16);
-		_timer.setTimerType(Qt::PreciseTimer);
+		_timer.setTimerType(Qt::CoarseTimer);
 		QObject::connect(&_timer, &QTimer::timeout, this, [=] {
 			onTick();
 		});
+		if (const auto guiApp = qobject_cast<QGuiApplication*>(QApplication::instance())) {
+			QObject::connect(
+				guiApp,
+				&QGuiApplication::applicationStateChanged,
+				this,
+				[=](Qt::ApplicationState state) {
+					if (state == Qt::ApplicationActive) {
+						if (_focused && Enabled() && SmoothCaret() && isVisible()) {
+							startTicking();
+						}
+					} else {
+						_timer.stop();
+						_lastNs = 0;
+					}
+				});
+		}
 
 		QObject::connect(
 			_edit->document(),
@@ -433,6 +449,9 @@ private:
 	};
 
 	void startTicking() {
+		if (_timer.interval() != 16) {
+			_timer.setInterval(16);
+		}
 		if (!_timer.isActive()) {
 			_elapsed.restart();
 			_lastNs = 0;
@@ -615,13 +634,30 @@ private:
 		_blinkClock += dt;
 
 		const auto appActive = (QApplication::applicationState() == Qt::ApplicationActive);
+		const auto visible = isVisible() && !size().isEmpty();
 		const auto caretMoving = std::abs(_caretCur.x() - _caretTarget.x()) > 0.25f
 			|| std::abs(_caretCur.y() - _caretTarget.y()) > 0.25f;
-		const auto needCaret = SmoothCaret() && _focused && _hasCaret && appActive;
-		if (!appActive || (_glyphs.empty() && _sparks.empty() && !needCaret && !caretMoving)) {
+		const auto hasActiveEffects = !_glyphs.empty() || !_sparks.empty() || caretMoving;
+		const auto needCaret = SmoothCaret() && _focused && _hasCaret && appActive && visible;
+		if (!appActive || !visible || (!hasActiveEffects && !needCaret)) {
 			_timer.stop();
+			return;
 		}
-		update();
+		const auto desiredInterval = hasActiveEffects ? 16 : 80;
+		if (_timer.interval() != desiredInterval) {
+			_timer.setInterval(desiredInterval);
+		}
+		if (hasActiveEffects) {
+			update();
+		} else {
+			const auto caretRect = QRect(
+				int(std::floor(_caretCur.x())) - 6,
+				int(std::floor(_caretCur.y())) - 4,
+				14,
+				int(std::ceil(_caretH)) + 8);
+			update(caretRect.united(_prevCaretRect).intersected(rect()));
+			_prevCaretRect = caretRect;
+		}
 	}
 
 	QPointer<Ui::InputField> _field;

@@ -16,8 +16,21 @@ _ROW_NAMES = (
     "channelBalanceRow", "channelBalanceSectionRow", "botStarsBalanceRow", "botTonBalanceRow",
 )
 
-_KINDS = (("phoneRow", "phone"), ("usernameRow", "username"), ("bioRow", "bio"), ("channelInfoRow", "bio"))
-_LABELS = {"phone": "Mobile", "username": "Username", "bio": "Bio"}
+_KINDS = (
+    ("phoneRow", "phone"),
+    ("usernameRow", "username"),
+    ("bioRow", "bio"),
+    ("channelInfoRow", "bio"),
+    ("birthdayRow", "birthday"),
+    ("userInfoRow", "peer_id"),
+)
+_LABELS = {
+    "phone": "Mobile",
+    "username": "Username",
+    "bio": "Bio",
+    "birthday": "Birthday",
+    "peer_id": "ID",
+}
 _activities = {}
 
 
@@ -154,7 +167,8 @@ def rows(dialog_id, info):
     position += 1
     present = []
     bio_row = "bioRow" if dialog_id > 0 else "channelInfoRow"
-    for name, key in (("phoneRow", "phone"), ("usernameRow", "username"), (bio_row, "bio")):
+    for name, key in (("phoneRow", "phone"), ("usernameRow", "username"), (bio_row, "bio"),
+                      ("birthdayRow", "birthday"), ("userInfoRow", "peer_id")):
         if str(info.get(key) or ""):
             setattr(act, name, position)
             present.append(position)

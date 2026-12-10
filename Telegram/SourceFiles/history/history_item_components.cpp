@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_item_components.h"
+#include "extera/extera_plugins.h"
 
 #include "api/api_text_entities.h"
 #include "base/qt/qt_key_modifiers.h"
@@ -301,20 +302,38 @@ TextWithEntities HistoryMessageForwarded::phrase(
 		const HistoryMessageVia *via,
 		TextWithEntities userpic) const {
 	const auto fromChannel = IsForwardedFromChannel(originalSender);
-	const auto name = TextWithEntities{
-		.text = (originalSender
-			? originalSender->name()
-			: originalHiddenSenderInfo->name)
-	};
+	auto rawName = originalSender
+		? originalSender->name()
+		: originalHiddenSenderInfo->name;
+	if (Extera::Plugins::HasUiHook(u"dialog_name"_q) && !rawName.isEmpty()) {
+		if (const auto replaced = Extera::Plugins::UiHookText(
+				u"dialog_name"_q,
+				nullptr,
+				originalSender,
+				rawName)) {
+			rawName = *replaced;
+		}
+	}
+	const auto name = TextWithEntities{ .text = rawName };
 	auto result = std::move(userpic);
 	if (!originalPostAuthor.isEmpty()) {
+		auto postAuthor = originalPostAuthor;
+		if (Extera::Plugins::HasUiHook(u"dialog_name"_q)) {
+			if (const auto replaced = Extera::Plugins::UiHookText(
+					u"dialog_name"_q,
+					nullptr,
+					originalSender,
+					postAuthor)) {
+				postAuthor = *replaced;
+			}
+		}
 		result.append(
 			tr::lng_forwarded_signed(
 				tr::now,
 				lt_channel,
 				name,
 				lt_user,
-				{ .text = originalPostAuthor },
+				{ .text = postAuthor },
 				tr::marked));
 	} else {
 		result.append(name);

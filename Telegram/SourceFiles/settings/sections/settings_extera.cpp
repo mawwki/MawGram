@@ -13,6 +13,7 @@
 #include "extera/maw_glass.h"
 #include "extera/maw_typing_anim.h"
 #include "extera/maw_video_bg.h"
+#include "extera/maw_optimization.h"
 #include "extera/maw_quick_chats_bar.h"
 #include "extera/maw_litegram.h"
 #include "extera/maw_side_rail.h"
@@ -1901,6 +1902,16 @@ void PartAppearance0(SectionBuilder &builder) {
 		});
 	});
 	builder.addSkip();
+	builder.card([&] {
+		builder.add([=](const WidgetContext &ctx) {
+			auto result = object_ptr<Ui::VerticalLayout>(ctx.container);
+			Maw::VideoBg::BuildAppearanceSection(controller, result.data());
+			return SectionBuilder::WidgetToAdd{
+				.widget = std::move(result),
+			};
+		});
+	});
+	builder.addSkip();
 	builder.addSubsectionTitle(rpl::single(u"Модули оформления"_q));
 	builder.card([&] {
 		struct FeatureCard {
@@ -1954,12 +1965,15 @@ void PartAppearance0(SectionBuilder &builder) {
 					},
 				},
 				{
-					u"Видео-фон"_q,
-					u"Живое видео в чатах"_q,
+					u"Обои и YouTube"_q,
+					u"Фото, видео, YouTube, чаты"_q,
 					[] {
-						return Maw::VideoBg::Enabled() ? u"Вкл"_q : u"Выкл"_q;
+						return Maw::VideoBg::ActiveSummary();
 					},
-					[] { return Maw::VideoBg::Enabled(); },
+					[] {
+						return Maw::VideoBg::Enabled()
+							|| Maw::VideoBg::PerChatWallpaperCount() > 0;
+					},
 					[=] {
 						if (controller) {
 							Maw::VideoBg::ShowSettingsBox(controller);
@@ -4185,6 +4199,7 @@ void FillSearchResults(
 		ExteraNetworkId(),
 		ExteraUpdatesId(),
 		ExteraSupportId(),
+		ExteraOptimizationId(),
 	};
 }
 
@@ -5679,10 +5694,54 @@ void PartOtherSync(SectionBuilder &builder) {
 	AddAbout(builder, tr::lng_exd_presets_about());
 }
 
+void BuildOptimization(SectionBuilder &builder) {
+	const auto controller = builder.controller();
+	builder.addSkip();
+	builder.card([&] {
+		builder.add([=](const WidgetContext &ctx) {
+			auto result = object_ptr<Ui::VerticalLayout>(ctx.container);
+			Maw::Optimization::BuildSectionContent(controller, result.data());
+			return SectionBuilder::WidgetToAdd{
+				.widget = std::move(result),
+			};
+		});
+	});
+}
+
 void BuildOther(SectionBuilder &builder) {
 	if (!builder.controller()) {
 		return;
 	}
+	builder.addSkip();
+	builder.card([&] {
+		const auto showOther = builder.showOther();
+		builder.addButton({
+			.id = u"extera/optimization"_q,
+			.title = rpl::single(u"Оптимизация"_q),
+			.icon = { &st::menuIconPowerUsage },
+			.label = rpl::single(QString())
+				| rpl::then(Extera::Config::Instance().changes())
+				| rpl::map([](const QString &) {
+					return Maw::Optimization::StatusSummary();
+				}),
+			.onClick = [=] {
+				showOther(ExteraOptimizationId());
+			},
+			.keywords = {
+				u"optimization"_q,
+				u"performance"_q,
+				u"fps"_q,
+				u"ram"_q,
+				u"cpu"_q,
+				u"оптимизация"_q,
+				u"нагрузка"_q,
+				u"лаги"_q,
+			},
+		});
+	});
+	AddAbout(
+		builder,
+		rpl::single(u"Мониторинг нагрузки CPU/RAM, список самых тяжёлых эффектов и профили производительности для слабых ПК."_q));
 	PartOther0(builder);
 	PartOther1(builder);
 	PartOther2(builder);
@@ -5731,6 +5790,7 @@ using ExteraPrivacy = ExteraSection<9>;
 using ExteraNetwork = ExteraSection<10>;
 using ExteraUpdates = ExteraSection<11>;
 using ExteraSupport = ExteraSection<12>;
+using ExteraOptimization = ExteraSection<13>;
 
 const auto kMainMeta = BuildHelper({
 	.id = ExteraMain::Id(),
@@ -5823,6 +5883,13 @@ const auto kSupportMeta = BuildHelper({
 	.icon = &st::menuIconLike,
 }, BuildFun);
 
+const auto kOptimizationMeta = BuildHelper({
+	.id = ExteraOptimization::Id(),
+	.parentId = ExteraOther::Id(),
+	.title = &tr::lng_settings_performance,
+	.icon = &st::menuIconPowerUsage,
+}, BuildOptimization);
+
 [[nodiscard]] const BuildHelper &Meta(int index) {
 	switch (index) {
 	case 0: return kMainMeta;
@@ -5838,6 +5905,7 @@ const auto kSupportMeta = BuildHelper({
 	case 10: return kNetworkMeta;
 	case 11: return kUpdatesMeta;
 	case 12: return kSupportMeta;
+	case 13: return kOptimizationMeta;
 	}
 	Unexpected("Index in Extera Meta.");
 }
@@ -5857,6 +5925,7 @@ const auto kSupportMeta = BuildHelper({
 	case 10: return tr::lng_exd_cat_network();
 	case 11: return tr::lng_exd_cat_updates();
 	case 12: return tr::lng_exd_cat_fun();
+	case 13: return rpl::single(u"Оптимизация"_q);
 	}
 	Unexpected("Index in Extera Title.");
 }
@@ -6335,6 +6404,10 @@ Type ExteraUpdatesId() {
 
 Type ExteraSupportId() {
 	return ExteraSupport::Id();
+}
+
+Type ExteraOptimizationId() {
+	return ExteraOptimization::Id();
 }
 
 } // namespace Settings

@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_message.h"
+#include "extera/extera_plugins.h"
 #include "extera/exd_message_shot.h"
 #include "extera/exd_flood.h"
 
@@ -5690,12 +5691,26 @@ void Message::validateFromNameText(PeerData *from) const {
 		clearStatus();
 		return;
 	}
+	static auto applied = base::flat_map<const Message*, int>();
 	const auto version = from->nameVersion();
-	if (_fromNameVersion < version) {
+	const auto generation = Extera::Plugins::UiHookGeneration();
+	auto &seen = applied[this];
+	if (_fromNameVersion < version || seen != generation) {
 		_fromNameVersion = version;
+		seen = generation;
+		auto name = from->name();
+		if (Extera::Plugins::HasUiHook(u"dialog_name"_q)) {
+			if (const auto replaced = Extera::Plugins::UiHookText(
+					u"dialog_name"_q,
+					nullptr,
+					from,
+					name)) {
+				name = *replaced;
+			}
+		}
 		_fromName.setText(
 			st::msgNameStyle,
-			from->name(),
+			name,
 			Ui::NameTextOptions());
 	}
 	if (Extera::BadgeEmoji(from)) {
