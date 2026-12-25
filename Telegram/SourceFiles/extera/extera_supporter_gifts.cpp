@@ -25,6 +25,7 @@
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
 #include <QtGui/QPen>
+#include <QtGui/QRadialGradient>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -53,7 +54,10 @@ const auto kAssetBase = u"https://79-174-81-218.sslip.io/mawgift/assets/komaru_"
 const auto kModerationBase = u"https://79-174-81-218.sslip.io/mawgift/api/v1/moderation/"_q;
 constexpr auto kRefreshEvery = crl::time(30000);
 constexpr auto kUserRefreshEvery = crl::time(5000);
+constexpr auto kMissingRefreshEvery = crl::time(180000);
 constexpr auto kRetryAfterError = crl::time(10000);
+constexpr auto kMaxConcurrentGiftFetches = size_t(6);
+constexpr auto kMaxAttemptCache = size_t(512);
 constexpr auto kIssuers = std::array<uint64, 3>{
 	5026834657ULL,
 	5592511182ULL,
@@ -326,7 +330,15 @@ void EnsureArtwork(const QString &tier) {
 		return;
 	}
 	auto &state = GetState();
-	if (state.artwork.contains(tier) || state.artworkLoading.contains(tier)) {
+	if (state.artwork.contains(tier)) {
+		return;
+	}
+	auto local = QImage(u":/gui/art/komaru_"_q + tier + u".png"_q);
+	if (!local.isNull()) {
+		state.artwork[tier] = std::move(local);
+		return;
+	}
+	if (state.artworkLoading.contains(tier)) {
 		return;
 	}
 	state.artworkLoading.insert(tier);
@@ -355,7 +367,17 @@ void EnsureArtwork(const QString &tier) {
 QImage Artwork(const QString &tier) {
 	auto &state = GetState();
 	const auto i = state.artwork.find(tier);
-	return (i != end(state.artwork)) ? i->second : QImage();
+	if (i != end(state.artwork)) {
+		return i->second;
+	}
+	if (tier == u"silver"_q || tier == u"gold"_q || tier == u"diamond"_q) {
+		auto local = QImage(u":/gui/art/komaru_"_q + tier + u".png"_q);
+		if (!local.isNull()) {
+			state.artwork[tier] = local;
+			return local;
+		}
+	}
+	return QImage();
 }
 
 void PaintBadge(QPainter &p, const QRectF &rect, const QString &artKey) {
@@ -376,49 +398,45 @@ void PaintBadge(QPainter &p, const QRectF &rect, const QString &artKey) {
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing, true);
 	p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-	auto grad = QLinearGradient(circle.topLeft(), circle.bottomRight());
+	auto bg = QRadialGradient(circle.center(), side * 0.55);
 	QColor rim;
 	if (tier == u"gold"_q) {
-		grad.setColorAt(0.0, QColor(255, 226, 128));
-		grad.setColorAt(0.5, QColor(228, 162, 46));
-		grad.setColorAt(1.0, QColor(148, 86, 18));
-		rim = QColor(255, 236, 168);
+		bg.setColorAt(0.0, QColor(98, 62, 16, 240));
+		bg.setColorAt(1.0, QColor(36, 20, 6, 248));
+		rim = QColor(255, 224, 128, 240);
 	} else if (tier == u"diamond"_q) {
-		grad.setColorAt(0.0, QColor(172, 246, 255));
-		grad.setColorAt(0.5, QColor(56, 186, 224));
-		grad.setColorAt(1.0, QColor(42, 76, 162));
-		rim = QColor(210, 252, 255);
+		bg.setColorAt(0.0, QColor(28, 94, 142, 240));
+		bg.setColorAt(1.0, QColor(12, 30, 58, 248));
+		rim = QColor(180, 244, 255, 245);
 	} else {
-		grad.setColorAt(0.0, QColor(236, 242, 252));
-		grad.setColorAt(0.5, QColor(156, 170, 196));
-		grad.setColorAt(1.0, QColor(88, 102, 128));
-		rim = QColor(242, 246, 255);
+		bg.setColorAt(0.0, QColor(82, 92, 114, 240));
+		bg.setColorAt(1.0, QColor(32, 38, 52, 248));
+		rim = QColor(228, 236, 250, 238);
 	}
 	p.setPen(Qt::NoPen);
-	p.setBrush(grad);
+	p.setBrush(bg);
 	p.drawEllipse(circle);
-	const auto inner = circle.adjusted(side * 0.08, side * 0.08, -side * 0.08, -side * 0.08);
-	QPainterPath clip;
-	clip.addEllipse(inner);
-	p.save();
-	p.setClipPath(clip);
+
 	if (!art.isNull()) {
+		const auto inner = circle.adjusted(
+			side * 0.03,
+			side * 0.03,
+			-side * 0.03,
+			-side * 0.03);
+		QPainterPath clip;
+		clip.addEllipse(circle.adjusted(
+			side * 0.04,
+			side * 0.04,
+			-side * 0.04,
+			-side * 0.04));
+		p.save();
+		p.setClipPath(clip);
 		p.drawImage(inner, art, QRectF(art.rect()));
-	} else {
-		// Cute round Komaru fallback
-		const auto cx = inner.center().x();
-		const auto cy = inner.center().y();
-		const auto r = inner.width() * 0.36;
-		p.setBrush(QColor(255, 255, 255, 235));
-		p.drawEllipse(QPointF(cx, cy + r * 0.15), r, r * 0.85);
-		p.setBrush(QColor(48, 52, 66));
-		p.drawEllipse(QPointF(cx - r * 0.38, cy + r * 0.1), r * 0.14, r * 0.18);
-		p.drawEllipse(QPointF(cx + r * 0.38, cy + r * 0.1), r * 0.14, r * 0.18);
+		p.restore();
 	}
-	p.restore();
-	p.setPen(QPen(rim, std::max(1.0, side * 0.08)));
+	p.setPen(QPen(rim, std::max(0.9, side * 0.075)));
 	p.setBrush(Qt::NoBrush);
-	p.drawEllipse(circle.adjusted(0.5, 0.5, -0.5, -0.5));
+	p.drawEllipse(circle.adjusted(0.4, 0.4, -0.4, -0.4));
 	p.restore();
 }
 
@@ -427,8 +445,26 @@ bool CanIssue(uint64 userId) {
 }
 
 Gift ForUser(uint64 userId) {
-	const auto i = GetState().gifts.find(userId);
-	return (i != end(GetState().gifts)) ? i->second : Gift();
+	if (!userId) {
+		return Gift();
+	}
+	auto &state = GetState();
+	const auto i = state.gifts.find(userId);
+	if (i != end(state.gifts)) {
+		return i->second;
+	}
+	if (state.loading.size() < kMaxConcurrentGiftFetches
+		&& !state.loading.contains(userId)) {
+		const auto now = crl::now();
+		const auto att = state.lastAttempt.find(userId);
+		if (att == end(state.lastAttempt)
+			|| (now - att->second) >= kMissingRefreshEvery) {
+			// Lazy fetch without adding non-supporters to the background poll list.
+			Refresh(userId, false);
+			state.watched.erase(userId);
+		}
+	}
+	return Gift();
 }
 
 void Issue(
@@ -520,6 +556,15 @@ void Refresh(uint64 userId, bool force) {
 			return;
 		}
 	}
+	while (state.lastAttempt.size() >= kMaxAttemptCache) {
+		auto oldest = begin(state.lastAttempt);
+		for (auto it = begin(state.lastAttempt); it != end(state.lastAttempt); ++it) {
+			if (it->second < oldest->second) {
+				oldest = it;
+			}
+		}
+		state.lastAttempt.erase(oldest);
+	}
 	state.loading.insert(userId);
 	state.lastAttempt[userId] = now;
 
@@ -566,6 +611,7 @@ void Refresh(uint64 userId, bool force) {
 				|| i->second.artKey != parsed.artKey
 				|| i->second.issuedAt != parsed.issuedAt) {
 				state.gifts[userId] = parsed;
+				state.watched[userId] = crl::now();
 				changed = true;
 			}
 		} else {

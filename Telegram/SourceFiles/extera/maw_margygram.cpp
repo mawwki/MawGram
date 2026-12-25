@@ -1,9 +1,35 @@
 #include "extera/maw_margygram.h"
 
+#include "api/api_common.h"
+#include "apiwrap.h"
+#include "base/call_delayed.h"
 #include "data/data_peer.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
 #include "extera/extera_config.h"
+#include "extera/maw_glass.h"
 #include "extera/maw_optimization.h"
+#include "history/history.h"
+#include "main/main_session.h"
 #include "settings.h"
+#include "storage/localimageloader.h"
+#include "storage/storage_media_prepare.h"
+#include "styles/style_boxes.h"
+#include "styles/style_layers.h"
+#include "styles/style_menu_icons.h"
+#include "styles/style_settings.h"
+#include "ui/chat/attach/attach_prepare.h"
+#include "ui/layers/generic_box.h"
+#include "ui/painter.h"
+#include "ui/vertical_list.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/labels.h"
+#include "window/window_session_controller.h"
+
+#include <QtCore/QUrl>
+#include <QtGui/QDesktopServices>
+#include <QtWidgets/QFileDialog>
 
 #include <QtCore/QDate>
 #include <QtCore/QDateTime>
@@ -15,6 +41,7 @@
 #include <QtCore/QSaveFile>
 #include <QtCore/QTimer>
 #include <QtGui/QFont>
+#include <QtGui/QFontDatabase>
 #include <QtGui/QLinearGradient>
 #include <QtGui/QPainter>
 #include <QtGui/QPainterPath>
@@ -673,26 +700,32 @@ bool BadgesEnabled() {
 bool OtherGramBadgesEnabled() {
 	return Extera::Config::Instance().boolValue(u"margy_othergram_badges"_q);
 }
+bool MarkupEnabled() {
+	return Extera::Config::Instance().boolValue(u"margy_markup"_q);
+}
 bool MarkupSizeEnabled() {
-	return Extera::Config::Instance().boolValue(u"margy_markup_size"_q);
+	return MarkupEnabled();
 }
 bool MarkupDimEnabled() {
-	return Extera::Config::Instance().boolValue(u"margy_markup_dim"_q);
+	return MarkupEnabled();
 }
 bool MarkupRainbowEnabled() {
-	return Extera::Config::Instance().boolValue(u"margy_markup_rainbow"_q);
+	return MarkupEnabled();
 }
 bool MarkupButtonEnabled() {
-	return Extera::Config::Instance().boolValue(u"margy_markup_button"_q);
+	return MarkupEnabled();
 }
 bool MarkupEmojiEnabled() {
-	return Extera::Config::Instance().boolValue(u"margy_markup_emoji"_q);
+	return MarkupEnabled();
 }
 bool MarkupOutlineEnabled() {
-	return Extera::Config::Instance().boolValue(u"margy_markup_outline"_q);
+	return MarkupEnabled();
 }
 bool ProfileBannersEnabled() {
 	return Extera::Config::Instance().boolValue(u"margy_profile_banners"_q);
+}
+bool ChatListBannersEnabled() {
+	return Extera::Config::Instance().boolValue(u"margy_chatlist_banners"_q);
 }
 bool ProfileGradientsEnabled() {
 	return Extera::Config::Instance().boolValue(u"margy_profile_gradients"_q);
@@ -1037,7 +1070,11 @@ void DecodeMarkup(TextWithEntities &text) {
 		}
 	}
 
-	// Convert decoded MargyGram runs to real renderer entities when enabled
+	// Convert decoded MargyGram runs to real renderer entities when enabled.
+	// Merge overlapping formatting runs (size + dim + rainbow + outline + button)
+	// into non-overlapping combined CustomUrl intervals so combinations work!
+	std::vector<const Run*> fmtRuns;
+	std::vector<int> cuts;
 	for (const auto &run : runs) {
 		if (!IsKindEnabled(run.kind)) {
 			continue;
@@ -1046,8 +1083,7 @@ void DecodeMarkup(TextWithEntities &text) {
 		if (runLen <= 0) {
 			continue;
 		}
-		switch (run.kind) {
-		case kKindEmoji: {
+		if (run.kind == kKindEmoji) {
 			const auto docIdStr = QString::fromUtf8(run.payload).trimmed();
 			bool ok = false;
 			const auto docId = docIdStr.toULongLong(&ok);
@@ -1058,32 +1094,91 @@ void DecodeMarkup(TextWithEntities &text) {
 					runLen,
 					QString::number(docId)));
 			}
-		} break;
-		case kKindButton: {
-			const auto url = NormalizeLink(QString::fromUtf8(run.payload));
-			if (!url.isEmpty()) {
+		} else if (run.kind == kKindSize
+			|| run.kind == kKindDim
+			|| run.kind == kKindRainbow
+			|| run.kind == kKindOutline
+			|| run.kind == kKindButton) {
+			fmtRuns.push_back(&run);
+			cuts.push_back(run.outStart);
+			cuts.push_back(run.outEnd);
+		}
+	}
+	if (!cuts.empty()) {
+		std::sort(cuts.begin(), cuts.end());
+		cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+		for (size_t ci = 0; ci + 1 < cuts.size(); ++ci) {
+			const auto a = cuts[ci];
+			const auto b = cuts[ci + 1];
+			if (b <= a) {
+				continue;
+			}
+			int sizeVal = -1;
+			int dimVal = -1;
+			bool rainbow = false;
+			bool outline = false;
+			int btnVal = -1;
+			QString btnUrl;
+			for (const auto *r : fmtRuns) {
+				if (r->outStart <= a && r->outEnd >= b) {
+					switch (r->kind) {
+					case kKindSize: sizeVal = r->value; break;
+					case kKindDim: dimVal = r->value; break;
+					case kKindRainbow: rainbow = true; break;
+					case kKindOutline: outline = true; break;
+					case kKindButton: {
+						const auto u = NormalizeLink(QString::fromUtf8(r->payload));
+						if (!u.isEmpty()) {
+							btnVal = r->value;
+							btnUrl = u;
+						}
+					} break;
+					default: break;
+					}
+				}
+			}
+			if (sizeVal < 0 && dimVal < 0 && !rainbow && !outline && btnVal < 0) {
+				continue;
+			}
+			QStringList params;
+			if (btnVal >= 0) {
+				params.push_back(u"v=%1"_q.arg(btnVal));
+			}
+			if (sizeVal >= 0) {
+				params.push_back(u"s=%1"_q.arg(sizeVal));
+			}
+			if (dimVal >= 0) {
+				params.push_back(u"d=%1"_q.arg(dimVal));
+			}
+			if (rainbow) {
+				params.push_back(u"r=1"_q);
+			}
+			if (outline) {
+				params.push_back(u"o=1"_q);
+			}
+			if (btnVal >= 0) {
+				params.push_back(u"u=%1"_q.arg(btnUrl));
 				entities.push_back(EntityInText(
 					EntityType::CustomUrl,
-					run.outStart,
-					runLen,
-					u"margybtn://v=%1&u=%2"_q.arg(run.value).arg(url)));
+					a,
+					b - a,
+					u"margybtn://"_q + params.join('&')));
+			} else {
+				entities.push_back(EntityInText(
+					EntityType::CustomUrl,
+					a,
+					b - a,
+					u"margyfmt://"_q + params.join('&')));
 			}
-		} break;
-		case kKindSize:
-		case kKindDim:
-		case kKindRainbow:
-		case kKindOutline: {
-			entities.push_back(EntityInText(
-				EntityType::CustomUrl,
-				run.outStart,
-				runLen,
-				u"margyfmt://k=%1&v=%2"_q.arg(run.kind).arg(run.value)));
-		} break;
-		default:
-			break;
 		}
 	}
 
+	std::stable_sort(
+		entities.begin(),
+		entities.end(),
+		[](const EntityInText &a, const EntityInText &b) {
+			return a.offset() < b.offset();
+		});
 	text.text = std::move(out);
 	text.entities = std::move(entities);
 }
@@ -1122,7 +1217,7 @@ void RequestProfile(uint64 userId) {
 	if (!userId) {
 		return;
 	}
-	if (!ProfileBannersEnabled() && !ProfileGradientsEnabled()) {
+	if (!ProfileBannersEnabled() && !ChatListBannersEnabled() && !ProfileGradientsEnabled()) {
 		return;
 	}
 	auto &state = Data();
@@ -1131,7 +1226,7 @@ void RequestProfile(uint64 userId) {
 		return;
 	}
 	if (entry.fetchedAtMs && (NowMs() - entry.fetchedAtMs < kProfileFreshMs)) {
-		if (ProfileBannersEnabled()
+		if ((ProfileBannersEnabled() || ChatListBannersEnabled())
 			&& entry.info.bannerVersion > 0
 			&& entry.info.bannerImage.isNull()
 			&& !entry.info.bannerLoading
@@ -1175,7 +1270,7 @@ void RequestProfile(uint64 userId) {
 			e.info.bannerImage = QImage();
 			e.info.bannerFailed = false;
 		}
-		if (ProfileBannersEnabled() && ver > 0 && e.info.bannerImage.isNull()) {
+		if ((ProfileBannersEnabled() || ChatListBannersEnabled()) && ver > 0 && e.info.bannerImage.isNull()) {
 			DownloadBannerImage(userId, ver);
 		}
 		Data().profileChanges.fire_copy(userId);
@@ -1183,7 +1278,7 @@ void RequestProfile(uint64 userId) {
 }
 
 QImage ProfileBannerFor(uint64 userId) {
-	if (!userId || !ProfileBannersEnabled()) {
+	if (!userId || (!ProfileBannersEnabled() && !ChatListBannersEnabled())) {
 		return QImage();
 	}
 	const auto it = Data().profiles.find(userId);
@@ -1220,53 +1315,87 @@ void PaintProfileBackdrop(
 	const auto dpr = std::max(1.0, p.device() ? p.device()->devicePixelRatioF() : 1.0);
 	const auto pw = std::max(1, int(std::ceil(rect.width() * dpr)));
 	const auto ph = std::max(1, int(std::ceil(rect.height() * dpr)));
-	auto layer = QImage(pw, ph, QImage::Format_ARGB32_Premultiplied);
-	layer.setDevicePixelRatio(dpr);
-	layer.fill(Qt::transparent);
+	const auto bannerKey = banner.isNull() ? qint64(0) : banner.cacheKey();
+	const auto g1 = grad ? grad->first.rgba() : QRgb(0);
+	const auto g2 = grad ? grad->second.rgba() : QRgb(0);
 
-	{
-		QPainter lp(&layer);
-		const auto local = QRectF(0, 0, rect.width(), rect.height());
-		if (!banner.isNull()) {
-			const auto srcSize = banner.size();
-			const auto dstAspect = local.width() / std::max(1.0, local.height());
-			const auto srcAspect = double(srcSize.width()) / std::max(1, srcSize.height());
-			auto srcRect = QRectF(0, 0, srcSize.width(), srcSize.height());
-			if (srcAspect > dstAspect) {
-				const auto w = srcSize.height() * dstAspect;
-				srcRect = QRectF((srcSize.width() - w) * 0.5, 0, w, srcSize.height());
-			} else {
-				const auto h = srcSize.width() / dstAspect;
-				srcRect = QRectF(0, (srcSize.height() - h) * 0.5, srcSize.width(), h);
+	struct BackdropCache {
+		uint64 userId = 0;
+		qint64 bannerKey = 0;
+		QRgb g1 = 0;
+		QRgb g2 = 0;
+		int pw = 0;
+		int ph = 0;
+		double dpr = 1.0;
+		QImage layer;
+	};
+	static BackdropCache cache;
+	if (cache.userId != userId
+		|| cache.bannerKey != bannerKey
+		|| cache.g1 != g1
+		|| cache.g2 != g2
+		|| cache.pw != pw
+		|| cache.ph != ph
+		|| cache.dpr != dpr
+		|| cache.layer.isNull()) {
+		auto layer = QImage(pw, ph, QImage::Format_ARGB32_Premultiplied);
+		layer.setDevicePixelRatio(dpr);
+		layer.fill(Qt::transparent);
+
+		{
+			QPainter lp(&layer);
+			const auto local = QRectF(0, 0, rect.width(), rect.height());
+			if (!banner.isNull()) {
+				const auto srcSize = banner.size();
+				const auto dstAspect = local.width() / std::max(1.0, local.height());
+				const auto srcAspect = double(srcSize.width()) / std::max(1, srcSize.height());
+				auto srcRect = QRectF(0, 0, srcSize.width(), srcSize.height());
+				if (srcAspect > dstAspect) {
+					const auto w = srcSize.height() * dstAspect;
+					srcRect = QRectF((srcSize.width() - w) * 0.5, 0, w, srcSize.height());
+				} else {
+					const auto h = srcSize.width() / dstAspect;
+					srcRect = QRectF(0, (srcSize.height() - h) * 0.5, srcSize.width(), h);
+				}
+				lp.setRenderHint(QPainter::SmoothPixmapTransform, true);
+				lp.drawImage(local, banner, srcRect);
+
+				// Subtle top scrim for readability of back/menu icons
+				auto topScrim = QLinearGradient(0, 0, 0, local.height() * 0.35);
+				topScrim.setColorAt(0.0, QColor(0, 0, 0, 70));
+				topScrim.setColorAt(1.0, QColor(0, 0, 0, 0));
+				lp.fillRect(local, topScrim);
+			} else if (grad) {
+				auto linear = QLinearGradient(0, local.height(), 0, 0);
+				linear.setColorAt(0.0, grad->first);
+				linear.setColorAt(1.0, grad->second);
+				lp.fillRect(local, linear);
 			}
-			lp.setRenderHint(QPainter::SmoothPixmapTransform, true);
-			lp.drawImage(local, banner, srcRect);
 
-			// Subtle top scrim for readability of back/menu icons
-			auto topScrim = QLinearGradient(0, 0, 0, local.height() * 0.35);
-			topScrim.setColorAt(0.0, QColor(0, 0, 0, 70));
-			topScrim.setColorAt(1.0, QColor(0, 0, 0, 0));
-			lp.fillRect(local, topScrim);
-		} else if (grad) {
-			auto linear = QLinearGradient(0, local.height(), 0, 0);
-			linear.setColorAt(0.0, grad->first);
-			linear.setColorAt(1.0, grad->second);
-			lp.fillRect(local, linear);
+			// Smooth bottom fade-out into transparent so there is NEVER a hard cutoff edge
+			lp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+			auto fade = QLinearGradient(0, 0, 0, local.height());
+			fade.setColorAt(0.0, QColor(255, 255, 255, 255));
+			fade.setColorAt(0.48, QColor(255, 255, 255, 255));
+			fade.setColorAt(0.68, QColor(255, 255, 255, 200));
+			fade.setColorAt(0.84, QColor(255, 255, 255, 85));
+			fade.setColorAt(0.95, QColor(255, 255, 255, 20));
+			fade.setColorAt(1.0, QColor(255, 255, 255, 0));
+			lp.fillRect(local, fade);
 		}
-
-		// Smooth bottom fade-out into transparent so there is NEVER a hard cutoff edge
-		lp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-		auto fade = QLinearGradient(0, 0, 0, local.height());
-		fade.setColorAt(0.0, QColor(255, 255, 255, 255));
-		fade.setColorAt(0.48, QColor(255, 255, 255, 255));
-		fade.setColorAt(0.68, QColor(255, 255, 255, 200));
-		fade.setColorAt(0.84, QColor(255, 255, 255, 85));
-		fade.setColorAt(0.95, QColor(255, 255, 255, 20));
-		fade.setColorAt(1.0, QColor(255, 255, 255, 0));
-		lp.fillRect(local, fade);
+		cache = BackdropCache{
+			.userId = userId,
+			.bannerKey = bannerKey,
+			.g1 = g1,
+			.g2 = g2,
+			.pw = pw,
+			.ph = ph,
+			.dpr = dpr,
+			.layer = std::move(layer),
+		};
 	}
 
-	p.drawImage(rect.topLeft(), layer);
+	p.drawImage(rect.topLeft(), cache.layer);
 }
 
 void RecordStreakMessage(uint64 peerId, int unixDate, bool isOut) {
@@ -1331,26 +1460,486 @@ int StreakDays(uint64 peerId) {
 	return (days >= kMinStreakDays) ? days : 0;
 }
 
+namespace {
+
+[[nodiscard]] QString AptosFamily() {
+	static const auto family = [] {
+		const auto families = QFontDatabase::families();
+		for (const auto &name : { u"Aptos"_q, u"Aptos Display"_q }) {
+			if (families.contains(name, Qt::CaseInsensitive)) {
+				return QString(name);
+			}
+		}
+		return QString();
+	}();
+	return family;
+}
+
+[[nodiscard]] QColor StreakColor(int days) {
+	struct Stop {
+		int days;
+		int r;
+		int g;
+		int b;
+	};
+	// Color temperature inspired progression:
+	// ember orange -> crimson red -> amber -> gold -> warm lime -> aqua -> sky blue -> azure -> deep sapphire.
+	static constexpr Stop kStops[] = {
+		{   3, 0xFF, 0x6B, 0x1A },
+		{   7, 0xFF, 0x3B, 0x30 },
+		{  14, 0xFF, 0x9F, 0x0A },
+		{  30, 0xFF, 0xD6, 0x0A },
+		{  60, 0xA8, 0xE8, 0x88 },
+		{ 100, 0x5A, 0xD2, 0xC8 },
+		{ 150, 0x2B, 0xB5, 0xFF },
+		{ 240, 0x1E, 0x7B, 0xFF },
+		{ 365, 0x2A, 0x52, 0xF0 },
+	};
+	if (days <= kStops[0].days) {
+		return QColor(kStops[0].r, kStops[0].g, kStops[0].b);
+	}
+	constexpr auto kCount = int(sizeof(kStops) / sizeof(kStops[0]));
+	for (auto i = 1; i < kCount; ++i) {
+		if (days <= kStops[i].days) {
+			const auto &a = kStops[i - 1];
+			const auto &b = kStops[i];
+			const auto t = std::clamp(
+				double(days - a.days) / std::max(1, b.days - a.days),
+				0.0,
+				1.0);
+			return QColor(
+				int(std::round(a.r + (b.r - a.r) * t)),
+				int(std::round(a.g + (b.g - a.g) * t)),
+				int(std::round(a.b + (b.b - a.b) * t)));
+		}
+	}
+	const auto &last = kStops[kCount - 1];
+	return QColor(last.r, last.g, last.b);
+}
+
+[[nodiscard]] QFont StreakCountFont(const QFont &base, qreal height) {
+	auto font = base;
+	auto px = font.pixelSize();
+	if (px <= 0 && font.pointSizeF() > 0) {
+		px = std::max(10, int(std::round(font.pointSizeF() * 96.0 / 72.0)));
+	}
+	if (px <= 0) {
+		px = std::max(12, int(std::round(height * 0.80)));
+	}
+	const auto targetPx = std::max(height * 0.88, px * 1.12);
+	font.setPixelSize(std::clamp(int(std::round(targetPx)), 13, 24));
+	if (const auto aptos = AptosFamily(); !aptos.isEmpty()) {
+		font.setFamily(aptos);
+		font.setWeight(QFont::Medium);
+	} else {
+		font.setWeight(QFont::DemiBold);
+	}
+	return font;
+}
+
+[[nodiscard]] qreal StreakFlameGap(qreal height) {
+	return std::clamp(height * 0.12, 2.0, 3.5);
+}
+
+[[nodiscard]] qreal StreakIconHeight(qreal height) {
+	return std::clamp(height * 0.86, 11.0, 19.0);
+}
+
+} // namespace
+
+int StreakFlameWidth(int days, const QFont &baseFont, qreal height) {
+	if (days < kMinStreakDays || height <= 0.) {
+		return 0;
+	}
+	const auto text = QString::number(days);
+	const auto font = StreakCountFont(baseFont, height);
+	const auto metrics = QFontMetricsF(font);
+	const auto iconH = StreakIconHeight(height);
+	const auto iconW = iconH * 0.74;
+	const auto gap = StreakFlameGap(height);
+	const auto textW = std::ceil(metrics.horizontalAdvance(text));
+	return int(std::ceil(iconW + gap + textW));
+}
+
 void PaintStreakFlame(QPainter &p, const QRectF &rect, int days) {
 	if (days < kMinStreakDays || rect.isEmpty()) {
 		return;
 	}
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing, true);
-	auto grad = QLinearGradient(rect.topLeft(), rect.bottomRight());
-	grad.setColorAt(0.0, QColor(0xFF, 0x9F, 0x1C));
-	grad.setColorAt(1.0, QColor(0xFF, 0x57, 0x22));
-	p.setPen(Qt::NoPen);
-	p.setBrush(grad);
-	p.drawRoundedRect(rect, rect.height() * 0.5, rect.height() * 0.5);
 
-	auto font = p.font();
-	font.setPixelSize(std::max(8, int(rect.height() * 0.65)));
-	font.setBold(true);
+	const auto h = rect.height();
+	const auto text = QString::number(days);
+	const auto font = StreakCountFont(p.font(), h);
 	p.setFont(font);
-	p.setPen(Qt::white);
-	p.drawText(rect, Qt::AlignCenter, u"🔥%1"_q.arg(days));
+	const auto metrics = QFontMetricsF(font);
+	const auto textW = std::ceil(metrics.horizontalAdvance(text));
+	const auto iconH = StreakIconHeight(h);
+	const auto iconW = iconH * 0.74;
+	const auto gap = StreakFlameGap(h);
+	const auto fx = rect.left();
+	const auto fy = rect.center().y() - iconH * 0.5;
+
+	const auto accent = StreakColor(days);
+
+	auto pt = [&](double nx, double ny) {
+		return QPointF(fx + nx * iconW, fy + ny * iconH);
+	};
+	auto flame = QPainterPath();
+	flame.moveTo(pt(0.55, 0.03));
+	flame.cubicTo(pt(0.57, 0.29), pt(0.93, 0.43), pt(0.93, 0.67));
+	flame.cubicTo(pt(0.93, 0.86), pt(0.74, 0.98), pt(0.50, 0.98));
+	flame.cubicTo(pt(0.25, 0.98), pt(0.08, 0.83), pt(0.08, 0.64));
+	flame.cubicTo(pt(0.08, 0.44), pt(0.29, 0.32), pt(0.34, 0.17));
+	flame.cubicTo(pt(0.39, 0.27), pt(0.42, 0.34), pt(0.41, 0.41));
+	flame.cubicTo(pt(0.51, 0.30), pt(0.55, 0.17), pt(0.55, 0.03));
+	flame.closeSubpath();
+
+	auto pen = QPen(accent);
+	pen.setWidthF(std::clamp(iconH * 0.115, 1.25, 2.1));
+	pen.setCapStyle(Qt::RoundCap);
+	pen.setJoinStyle(Qt::RoundJoin);
+	p.setPen(pen);
+	p.setBrush(Qt::NoBrush);
+	p.drawPath(flame);
+	auto core = QPainterPath();
+	core.moveTo(pt(0.53, 0.57));
+	core.cubicTo(pt(0.52, 0.70), pt(0.69, 0.74), pt(0.59, 0.87));
+	p.drawPath(core);
+
+	p.setPen(accent);
+	const auto capH = (metrics.capHeight() > 0.)
+		? metrics.capHeight()
+		: (metrics.ascent() * 0.72);
+	const auto baselineY = rect.center().y() + capH * 0.5;
+	p.drawText(QPointF(fx + iconW + gap, baselineY), text);
 	p.restore();
+}
+
+void PaintChatListBanner(
+		QPainter &p,
+		const QRectF &rect,
+		uint64 userId,
+		qreal radius,
+		bool active) {
+	if (!userId || rect.isEmpty() || !ChatListBannersEnabled()) {
+		return;
+	}
+	RequestProfile(userId);
+	const auto banner = ProfileBannerFor(userId);
+	const auto grad = banner.isNull() ? ProfileGradientFor(userId) : std::nullopt;
+	if (banner.isNull() && !grad) {
+		return;
+	}
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing, true);
+	if (radius > 0.) {
+		QPainterPath clip;
+		clip.addRoundedRect(rect, radius, radius);
+		p.setClipPath(clip, Qt::IntersectClip);
+	} else {
+		p.setClipRect(rect, Qt::IntersectClip);
+	}
+	if (!banner.isNull()) {
+		const auto srcSize = banner.size();
+		const auto dstAspect = rect.width() / std::max(1.0, rect.height());
+		const auto srcAspect = double(srcSize.width()) / std::max(1, srcSize.height());
+		auto srcRect = QRectF(0, 0, srcSize.width(), srcSize.height());
+		if (srcAspect > dstAspect) {
+			const auto w = srcSize.height() * dstAspect;
+			srcRect = QRectF((srcSize.width() - w) * 0.5, 0, w, srcSize.height());
+		} else {
+			const auto h = srcSize.width() / dstAspect;
+			srcRect = QRectF(0, (srcSize.height() - h) * 0.5, srcSize.width(), h);
+		}
+		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+		p.setOpacity(active ? 0.55 : 0.78);
+		p.drawImage(rect, banner, srcRect);
+		p.setOpacity(1.0);
+	} else if (grad) {
+		auto linear = QLinearGradient(rect.left(), rect.top(), rect.right(), rect.bottom());
+		linear.setColorAt(0.0, grad->first);
+		linear.setColorAt(1.0, grad->second);
+		p.setOpacity(active ? 0.45 : 0.65);
+		p.fillRect(rect, linear);
+		p.setOpacity(1.0);
+	}
+	// Soft horizontal scrim so avatar, name, and preview text stay crisp & readable
+	const auto dark = (st::windowBg->c.lightness() < 128);
+	auto leftColor = dark ? QColor(12, 12, 16, 185) : QColor(255, 255, 255, 195);
+	auto midColor = dark ? QColor(12, 12, 16, 115) : QColor(255, 255, 255, 120);
+	auto rightColor = dark ? QColor(12, 12, 16, 32) : QColor(255, 255, 255, 36);
+	auto scrim = QLinearGradient(rect.left(), 0, rect.right(), 0);
+	scrim.setColorAt(0.0, leftColor);
+	scrim.setColorAt(0.45, midColor);
+	scrim.setColorAt(1.0, rightColor);
+	p.fillRect(rect, scrim);
+	p.restore();
+}
+
+void ClearProfileCache(uint64 userId) {
+	if (!userId) {
+		return;
+	}
+	auto &state = Data();
+	auto &entry = state.profiles[userId];
+	entry.fetchedAtMs = 0;
+	entry.fetching = false;
+	entry.info.bannerVersion = 0;
+	entry.info.bannerImage = QImage();
+	entry.info.bannerLoading = false;
+	entry.info.bannerFailed = false;
+	state.profileChanges.fire_copy(userId);
+	RequestProfile(userId);
+}
+
+void InstallBannerFromFile(
+		not_null<Window::SessionController*> controller,
+		const QString &filePath,
+		Fn<void(bool ok, QString status)> done) {
+	if (filePath.isEmpty() || !QFile::exists(filePath)) {
+		const auto msg = u"Файл изображения не найден."_q;
+		controller->showToast(msg);
+		if (done) {
+			done(false, msg);
+		}
+		return;
+	}
+	const auto session = &controller->session();
+	auto list = Storage::PrepareMediaList(
+		QStringList{ filePath },
+		st::sendMediaPreviewSize,
+		session->premium());
+	if (list.error != Ui::PreparedList::Error::None || list.files.empty()) {
+		const auto msg = u"Не удалось загрузить изображение. Выберите PNG, JPG или WebP."_q;
+		controller->showToast(msg);
+		if (done) {
+			done(false, msg);
+		}
+		return;
+	}
+	list.files.front().caption = TextWithTags{ u"/gram_banner"_q, {} };
+
+	const auto weak = base::make_weak(controller.get());
+	const auto selfId = session->userId().bare;
+	const auto sharedList = std::make_shared<Ui::PreparedList>(std::move(list));
+	const auto sendToPeer = [=](not_null<PeerData*> botPeer) {
+		const auto strong = weak.get();
+		if (!strong) {
+			return;
+		}
+		const auto history = strong->session().data().history(botPeer);
+		auto action = Api::SendAction(history);
+		action.clearDraft = false;
+		strong->session().api().sendFiles(
+			std::move(*sharedList),
+			SendMediaType::Photo,
+			nullptr,
+			action);
+		Extera::Config::Instance().setBool(u"margy_profile_banners"_q, true);
+		const auto okMsg = u"Баннер отправлен в @margy_app — скоро обновится в профиле!"_q;
+		strong->showToast(okMsg);
+		if (done) {
+			done(true, okMsg);
+		}
+		base::call_delayed(3500, &strong->session(), [=] {
+			ClearProfileCache(selfId);
+		});
+		base::call_delayed(8000, &strong->session(), [=] {
+			ClearProfileCache(selfId);
+		});
+	};
+
+	if (const auto existing = session->data().peerByUsername(u"margy_app"_q)) {
+		sendToPeer(existing);
+		return;
+	}
+	session->api().request(MTPcontacts_ResolveUsername(
+		MTP_flags(0),
+		MTP_string("margy_app"),
+		MTPstring()
+	)).done([=](const MTPcontacts_ResolvedPeer &result) {
+		const auto strong = weak.get();
+		if (!strong) {
+			return;
+		}
+		const auto &data = result.data();
+		strong->session().data().processUsers(data.vusers());
+		strong->session().data().processChats(data.vchats());
+		if (const auto peer = strong->session().data().peerLoaded(
+			peerFromMTP(data.vpeer()))) {
+			sendToPeer(peer);
+		} else {
+			const auto msg = u"Не удалось найти бота @margy_app."_q;
+			strong->showToast(msg);
+			if (done) {
+				done(false, msg);
+			}
+		}
+	}).fail([=](const MTP::Error &) {
+		const auto strong = weak.get();
+		if (!strong) {
+			return;
+		}
+		const auto msg = u"Не удалось связаться с @margy_app. Проверьте соединение."_q;
+		strong->showToast(msg);
+		if (done) {
+			done(false, msg);
+		}
+	}).send();
+}
+
+void PickAndInstallBanner(
+		not_null<Window::SessionController*> controller,
+		Fn<void(bool ok, QString status)> done) {
+	const auto path = QFileDialog::getOpenFileName(
+		nullptr,
+		u"Выберите изображение для баннера профиля"_q,
+		QString(),
+		u"Изображения (*.png *.jpg *.jpeg *.webp);;Все файлы (*.*)"_q);
+	if (path.isEmpty()) {
+		return;
+	}
+	InstallBannerFromFile(controller, path, std::move(done));
+}
+
+void ShowSettingsBox(not_null<Window::SessionController*> controller) {
+	const auto selfId = controller->session().userId().bare;
+	RequestProfile(selfId);
+
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(rpl::single(u"MargyGram"_q));
+		box->setWidth(st::boxWideWidth);
+		box->addButton(rpl::single(u"Готово"_q), [=] {
+			box->closeBox();
+		});
+
+		const auto container = box->verticalLayout();
+
+		// Banner preview card
+		const auto preview = container->add(
+			object_ptr<Ui::RpWidget>(container),
+			QMargins(st::boxRowPadding.left(), 6, st::boxRowPadding.right(), 10));
+		preview->resize(preview->width(), style::ConvertScale(116));
+		preview->paintRequest() | rpl::on_next([=] {
+			QPainter p(preview);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto r = QRectF(preview->rect());
+			const auto rad = style::ConvertScale(16.);
+			QPainterPath clip;
+			clip.addRoundedRect(r, rad, rad);
+			p.save();
+			p.setClipPath(clip);
+			const auto banner = ProfileBannerFor(selfId);
+			if (!banner.isNull()) {
+				const auto srcSize = banner.size();
+				const auto dstAspect = r.width() / std::max(1.0, r.height());
+				const auto srcAspect = double(srcSize.width()) / std::max(1, srcSize.height());
+				auto srcRect = QRectF(0, 0, srcSize.width(), srcSize.height());
+				if (srcAspect > dstAspect) {
+					const auto w = srcSize.height() * dstAspect;
+					srcRect = QRectF((srcSize.width() - w) * 0.5, 0, w, srcSize.height());
+				} else {
+					const auto h = srcSize.width() / dstAspect;
+					srcRect = QRectF(0, (srcSize.height() - h) * 0.5, srcSize.width(), h);
+				}
+				p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+				p.drawImage(r, banner, srcRect);
+				auto scrim = QLinearGradient(0, r.bottom() - 40, 0, r.bottom());
+				scrim.setColorAt(0.0, QColor(0, 0, 0, 0));
+				scrim.setColorAt(1.0, QColor(0, 0, 0, 150));
+				p.fillRect(r, scrim);
+				p.setPen(Qt::white);
+				p.setFont(st::semiboldFont->f);
+				p.drawText(
+					r.adjusted(14, 0, -14, -10),
+					Qt::AlignLeft | Qt::AlignBottom,
+					u"Ваш текущий баннер профиля"_q);
+			} else {
+				const auto dark = (st::windowBg->c.lightness() < 128);
+				const auto pal = style::CurrentMd3Palette(dark);
+				p.fillRect(r, pal.surfaceContainerHigh);
+				p.setPen(st::windowSubTextFg->c);
+				p.setFont(st::normalFont->f);
+				p.drawText(
+					r.adjusted(16, 0, -16, 0),
+					Qt::AlignCenter | Qt::TextWordWrap,
+					u"Баннер профиля пока не установлен.\nНажмите кнопку ниже, чтобы выбрать фото — MawGram сам отправит его в @margy_app."_q);
+			}
+			p.restore();
+		}, preview->lifetime());
+
+		ProfileChanges() | rpl::on_next([=](uint64 uid) {
+			if (uid == selfId) {
+				preview->update();
+			}
+		}, preview->lifetime());
+
+		// Primary action: automatic banner installer
+		const auto installBtn = container->add(
+			object_ptr<Ui::RoundButton>(
+				container,
+				rpl::single(u"Выбрать фото и установить баннер"_q),
+				st::defaultActiveButton),
+			QMargins(st::boxRowPadding.left(), 0, st::boxRowPadding.right(), 6));
+		installBtn->setFullWidth(st::boxWideWidth - st::boxRowPadding.left() - st::boxRowPadding.right());
+		installBtn->setClickedCallback([=] {
+			PickAndInstallBanner(controller);
+		});
+
+		const auto refreshBtn = container->add(
+			object_ptr<Ui::SettingsButton>(
+				container,
+				rpl::single(u"Обновить баннер из @margy_app"_q),
+				st::settingsButtonNoIcon));
+		refreshBtn->setClickedCallback([=] {
+			ClearProfileCache(selfId);
+			controller->showToast(u"Обновляем баннер профиля..."_q);
+		});
+
+		const auto openBotBtn = container->add(
+			object_ptr<Ui::SettingsButton>(
+				container,
+				rpl::single(u"Открыть бота @margy_app"_q),
+				st::settingsButtonNoIcon));
+		openBotBtn->setClickedCallback([=] {
+			QDesktopServices::openUrl(QUrl(u"https://t.me/margy_app"_q));
+		});
+
+		Ui::AddSkip(container);
+		Ui::AddDivider(container);
+		Ui::AddSkip(container);
+		Ui::AddSubsectionTitle(container, rpl::single(u"Элементы MargyGram"_q));
+
+		const auto addToggle = [&](const QString &key, const QString &label) {
+			const auto btn = container->add(
+				object_ptr<Ui::SettingsButton>(
+					container,
+					rpl::single(label),
+					st::settingsButtonNoIcon));
+			btn->toggleOn(rpl::single(Extera::Config::Instance().boolValue(key)));
+			btn->toggledChanges() | rpl::on_next([=](bool on) {
+				Extera::Config::Instance().setBool(key, on);
+				if (key == u"margy_profile_banners"_q && on) {
+					RequestProfile(selfId);
+				}
+				preview->update();
+			}, btn->lifetime());
+		};
+
+		addToggle(u"margy_profile_banners"_q, u"Баннеры профилей"_q);
+		addToggle(u"margy_chatlist_banners"_q, u"Баннеры в списке чатов"_q);
+		addToggle(u"margy_badges"_q, u"Значки MargyGram"_q);
+		addToggle(u"margy_othergram_badges"_q, u"Значки OtherGram"_q);
+		addToggle(u"margy_profile_gradients"_q, u"Градиенты профилей"_q);
+		addToggle(u"margy_streaks"_q, u"Серии сообщений (огоньки)"_q);
+		addToggle(u"margy_markup"_q, u"Форматирование текста MargyGram"_q);
+
+		Ui::AddSkip(container);
+		Ui::AddDividerText(
+			container,
+			rpl::single(u"Все функции MargyGram включены по умолчанию — можно отключить лишнее. Форматирование применяется через ПКМ по выделенному тексту в поле ввода."_q));
+	}));
 }
 
 } // namespace Maw::Margy

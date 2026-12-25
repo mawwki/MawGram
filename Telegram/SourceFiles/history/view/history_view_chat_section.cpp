@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_config.h"
 #include "extera/exd_safety.h"
 #include "extera/exd_cats_on_composer.h"
+#include "extera/maw_glass.h"
 #include "extera/maw_video_bg.h"
 
 #include "history/admin_log/history_admin_log_section.h"
@@ -83,6 +84,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/send_files_box.h"
 #include "boxes/premium_limits_box.h"
 #include "boxes/peers/edit_peer_permissions_box.h"
+#include "window/window_columns.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 #include "window/window_peer_menu.h"
@@ -333,17 +335,108 @@ object_ptr<Window::SectionWidget> ChatMemento::createWidget(
 	result->setInternalState(geometry, this);
 	if (column == Window::Column::Third) {
 		const auto raw = result.data();
-		const auto closeBtn = Ui::CreateChild<Ui::IconButton>(
-			raw,
-			st::infoTopBarClose);
-		closeBtn->setClickedCallback([=] {
-			controller->closeThirdSection();
-		});
+		const auto splitPeerId = _id.history->peer->id;
+		const auto pill = Ui::CreateChild<Ui::RpWidget>(raw);
+		const auto btnSz = style::ConvertScale(28);
+		const auto padX = style::ConvertScale(4);
+		const auto gap = style::ConvertScale(2);
+		pill->resize(padX * 2 + btnSz * 2 + gap, btnSz + padX * 2);
+		pill->paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(pill);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto r = QRectF(pill->rect());
+			const auto rad = r.height() / 2.;
+			if (Maw::Glass::Enabled()) {
+				Maw::Glass::PaintGlassPanel(p, pill, r, rad, -1., QColor(), true);
+			} else if (style::Md3ExpressiveSurface()) {
+				const auto pal = style::CurrentMd3Palette(
+					st::windowBg->c.lightness() < 128);
+				auto bg = pal.surfaceContainerHighest;
+				bg.setAlpha(232);
+				p.setPen(Qt::NoPen);
+				p.setBrush(bg);
+				p.drawRoundedRect(r, rad, rad);
+			} else {
+				auto bg = st::windowBg->c;
+				bg.setAlpha(232);
+				p.setPen(QPen(st::shadowFg->c, 1.));
+				p.setBrush(bg);
+				p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), rad, rad);
+			}
+		}, pill->lifetime());
+
+		const auto makePillBtn = [&](const QString &glyph, const QString &tip, Fn<void()> onClick) {
+			const auto btn = Ui::CreateChild<Ui::RippleButton>(
+				pill,
+				st::defaultRippleAnimation);
+			btn->resize(btnSz, btnSz);
+			btn->setToolTip(tip);
+			btn->setClickedCallback(std::move(onClick));
+			btn->paintRequest() | rpl::on_next([=, glyph = glyph] {
+				auto p = QPainter(btn);
+				auto hq = PainterHighQualityEnabler(p);
+				if (btn->isOver()) {
+					auto hov = st::windowFg->c;
+					hov.setAlpha(28);
+					p.setPen(Qt::NoPen);
+					p.setBrush(hov);
+					p.drawEllipse(QRectF(btn->rect()).adjusted(1, 1, -1, -1));
+				}
+				auto f = st::semiboldFont->f;
+				f.setPixelSize(style::ConvertScale(14));
+				p.setFont(f);
+				p.setPen(st::windowFg->c);
+				p.drawText(btn->rect(), Qt::AlignCenter, glyph);
+			}, btn->lifetime());
+			return btn;
+		};
+
+		const auto swapBtn = makePillBtn(
+			u"\u21C4"_q,
+			u"Поменять чаты местами"_q,
+			[=] {
+				crl::on_main(controller, [=] {
+					const auto mainPeer = controller->activeChatCurrent().peer();
+					controller->showPeerHistory(splitPeerId);
+					if (mainPeer && mainPeer->id != splitPeerId) {
+						auto memento = std::make_shared<ChatMemento>(
+							ChatViewId{ .history = mainPeer->owner().history(mainPeer) });
+						memento->setAllowThirdColumn(true);
+						auto params = Window::SectionShow(
+							Window::SectionShow::Way::ClearStack,
+							anim::type::instant,
+							anim::activation::normal);
+						controller->showSection(std::move(memento), params.withThirdColumn());
+					} else {
+						if (controller->columns().thirdColumnWidth() > st::columnMaximalWidthThird) {
+							controller->columns().setThirdColumnWidth(st::columnMaximalWidthThird);
+						}
+						controller->closeThirdSection();
+					}
+				});
+			});
+		swapBtn->moveToLeft(padX, padX);
+
+		const auto closeBtn = makePillBtn(
+			u"\u00D7"_q,
+			u"Закрыть разделение"_q,
+			[=] {
+				crl::on_main(controller, [=] {
+					if (controller->columns().thirdColumnWidth() > st::columnMaximalWidthThird) {
+						controller->columns().setThirdColumnWidth(st::columnMaximalWidthThird);
+					}
+					controller->closeThirdSection();
+				});
+			});
+		closeBtn->moveToLeft(padX + btnSz + gap, padX);
+
+		pill->show();
+		swapBtn->show();
 		closeBtn->show();
 		raw->widthValue() | rpl::on_next([=](int w) {
-			closeBtn->moveToRight(4, (st::topBarHeight - closeBtn->height()) / 2, w);
-			closeBtn->raise();
-		}, closeBtn->lifetime());
+			pill->moveToRight(style::ConvertScale(10), st::topBarHeight + style::ConvertScale(10), w);
+			pill->raise();
+		}, pill->lifetime());
 	}
 	return result;
 }

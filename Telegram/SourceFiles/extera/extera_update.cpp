@@ -27,10 +27,10 @@
 namespace Extera::Update {
 namespace {
 
-constexpr auto kExteraBase = "0.6.9.18";
+constexpr auto kExteraBase = "0.7.0";
 constexpr auto kExteraBaseNumber = AppVersion;
 constexpr auto kExteraBuild = 0;
-constexpr auto kExteraSuffix = " beta";
+constexpr auto kExteraSuffix = "";
 constexpr auto kCheckInterval = 6 * 60 * 60 * crl::time(1000);
 constexpr auto kFirstCheckDelay = 10 * crl::time(1000);
 constexpr auto kNetworkTimeoutMs = 60000;
@@ -574,21 +574,23 @@ bool LaunchPortableUpdater(
 #endif
 }
 
-void RunInstaller(const QString &path) {
+void RunInstaller(const QString &path, bool alreadyVerified = false) {
 	auto &state = Instance();
-	SetStage(Stage::Verifying);
-	if (!IsValidSha256(state.assetDigest)) {
-		QFile::remove(path);
-		state.downloaded = QString();
-		Fail(u"У релиза нет SHA-256, установка заблокирована."_q);
-		return;
-	}
-	const auto actualDigest = FileDigest(path);
-	if (actualDigest.isEmpty() || actualDigest != state.assetDigest) {
-		QFile::remove(path);
-		state.downloaded = QString();
-		Fail(u"Контрольная сумма SHA-256 не совпала, файл удалён."_q);
-		return;
+	if (!alreadyVerified) {
+		SetStage(Stage::Verifying);
+		if (!IsValidSha256(state.assetDigest)) {
+			QFile::remove(path);
+			state.downloaded = QString();
+			Fail(u"У релиза нет SHA-256, установка заблокирована."_q);
+			return;
+		}
+		const auto actualDigest = FileDigest(path);
+		if (actualDigest.isEmpty() || actualDigest != state.assetDigest) {
+			QFile::remove(path);
+			state.downloaded = QString();
+			Fail(u"Контрольная сумма SHA-256 не совпала, файл удалён."_q);
+			return;
+		}
 	}
 
 	SetStage(Stage::Preparing);
@@ -763,7 +765,7 @@ void Download(bool install) {
 		state.downloaded = finalPath;
 		state.progress = 1.;
 		if (state.installAfterDownload) {
-			RunInstaller(finalPath);
+			RunInstaller(finalPath, true);
 		} else {
 			SetStage(Stage::Idle);
 		}

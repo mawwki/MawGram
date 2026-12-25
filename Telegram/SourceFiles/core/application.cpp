@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "extera/extera_update.h"
 #include "extera/extera_changelog.h"
 #include "extera/extera_ws_proxy.h"
+#include "extera/extera_mtproxy.h"
 #include "extera/extera_streamer.h"
 #include "extera/extera_plugins.h"
 #include "extera/maw_bass_sounds.h"
@@ -517,6 +518,7 @@ void Application::closeAdditionalWindows() {
 }
 
 Application::~Application() {
+	Extera::MtProxy::Stop();
 	Extera::WsProxy::Stop();
 	Extera::Plugins::Shutdown();
 	Extera::Config::Instance().saveNow();
@@ -757,6 +759,7 @@ void Application::run() {
 	Extera::Plugins::Start();
 	Extera::Update::Start();
 	Extera::WsProxy::Start();
+	Extera::MtProxy::Start();
 	Extera::StartWelcome();
 	Extera::Changelog::Start();
 	Extera::Streamer::Start();
@@ -1389,7 +1392,10 @@ void Application::handleAppActivated() {
 }
 
 void Application::handleAppDeactivated() {
-	Core::ScheduleMemoryTrim(true, crl::time(5000));
+	// Only run a light trim after extended inactivity while the window may
+	// still be visible behind other apps; aggressive trims already run when
+	// minimized or hidden to tray.
+	Core::ScheduleMemoryTrim(false, crl::time(30000));
 	enumerateWindows([&](not_null<Window::Controller*> w) {
 		w->updateIsActiveBlur();
 	});

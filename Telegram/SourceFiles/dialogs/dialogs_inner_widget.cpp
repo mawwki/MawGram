@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/style/style_core.h"
 #include "dialogs/dialogs_inner_widget.h"
+#include "extera/extera_config.h"
+#include "extera/maw_margygram.h"
 #include "extera/maw_motion.h"
 #include <QtCore/QPointer>
 #include <algorithm>
@@ -531,6 +533,21 @@ InnerWidget::InnerWidget(
 	session().data().dialogsRowReplacements(
 	) | rpl::on_next([=](Data::Session::DialogsRowReplacement r) {
 		dialogRowReplaced(r.old, r.now);
+	}, lifetime());
+
+	Maw::Margy::ProfileChanges(
+	) | rpl::on_next([=](uint64) {
+		update();
+	}, lifetime());
+
+	Extera::Config::Instance().changes(
+	) | rpl::on_next([=](const QString &key) {
+		if (key == u"margy_chatlist_banners"_q
+			|| key == u"margy_profile_banners"_q
+			|| key == u"margy_profile_gradients"_q
+			|| key == u"maw_hide_chatlist_avatars"_q) {
+			update();
+		}
 	}, lifetime());
 
 	session().changes().realtimeHistoryUpdates(

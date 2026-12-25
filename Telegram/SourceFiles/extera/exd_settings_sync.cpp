@@ -48,7 +48,10 @@ using Values = Fn<void(QJsonObject values, QString error)>;
 	return key.startsWith(u"exd_sync_"_q)
 		|| (key == u"install_conf"_q)
 		|| (key == u"md3_intro_shown"_q)
-		|| key.startsWith(u"migrated_"_q);
+		|| (key == u"maw_installed_tag"_q)
+		|| (key == u"exd_update_skip"_q)
+		|| key.startsWith(u"migrated_"_q)
+		|| key.startsWith(u"maw_migrated_"_q);
 }
 
 [[nodiscard]] bool IsSecretKey(const QString &key) {

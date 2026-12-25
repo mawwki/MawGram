@@ -7,7 +7,10 @@ import os
 import re
 import sys
 
-import certifi
+try:
+    import certifi
+except ImportError:
+    certifi = None
 
 from typing import Optional, Dict, List
 from urllib.request import Request
@@ -152,9 +155,22 @@ def set_x25519(context: ssl.SSLContext) -> None:
 
 def create_ssl_context(*, check_hostname: bool = True) -> ssl.SSLContext:
     bundle_dir = getattr(sys, '_MEIPASS', None)
-    cafile = (os.path.join(bundle_dir, 'certifi', 'cacert.pem')
-              if bundle_dir else certifi.where())
-    context = ssl.create_default_context(cafile=cafile)
+    cafile = None
+    if bundle_dir:
+        candidate = os.path.join(bundle_dir, 'certifi', 'cacert.pem')
+        if os.path.exists(candidate):
+            cafile = candidate
+    elif certifi is not None:
+        try:
+            candidate = certifi.where()
+            if os.path.exists(candidate):
+                cafile = candidate
+        except Exception:
+            cafile = None
+    if cafile:
+        context = ssl.create_default_context(cafile=cafile)
+    else:
+        context = ssl.create_default_context()
     context.load_default_certs()
     set_x25519(context)
     context.check_hostname = check_hostname

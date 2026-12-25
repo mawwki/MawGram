@@ -669,6 +669,12 @@ void List::paint(
 		}
 
 		// Userpic.
+		p.save();
+		{
+			auto clipPath = QPainterPath();
+			clipPath.addEllipse(userpic);
+			p.setClipPath(clipPath, Qt::IntersectClip);
+		}
 		if (itemFull == small) {
 			p.setOpacity(smallUnread ? 1. : readUserpicOpacity);
 			validateThumbnail(itemFull);
@@ -696,6 +702,7 @@ void List::paint(
 					itemFull->element.thumbnail->image(size));
 			}
 		}
+		p.restore();
 
 		if (const auto full = single.itemFull) {
 			if (full->element.hasVideoStream && expandRatio > 0.) {

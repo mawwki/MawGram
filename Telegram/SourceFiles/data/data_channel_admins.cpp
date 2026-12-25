@@ -55,9 +55,7 @@ ChannelAdminChanges::~ChannelAdminChanges() {
 			_changes.emplace(peerToUser(_oldCreator->id));
 		}
 	}
-	if (_changes.size() > 1
-		|| (!_changes.empty()
-			&& _changes.front() != _channel->session().userId())) {
+	if (!_changes.empty()) {
 		if (const auto history = _channel->owner().historyLoaded(_channel)) {
 			history->applyGroupAdminChanges(_changes);
 		}
@@ -99,9 +97,7 @@ ChannelMemberRankChanges::~ChannelMemberRankChanges() {
 			adminChanges.emplace(userId);
 		}
 	}
-	if (adminChanges.size() > 1
-		|| (!adminChanges.empty()
-			&& adminChanges.front() != _channel->session().userId())) {
+	if (!adminChanges.empty()) {
 		if (const auto history
 			= _channel->owner().historyLoaded(_channel)) {
 			history->applyGroupAdminChanges(adminChanges);

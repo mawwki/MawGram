@@ -26,8 +26,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwindow.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QProcess>
 #include <QtCore/QStandardPaths>
 #include <QtGui/QDesktopServices>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shellapi.h>
+#endif
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFileDialog>
 
@@ -249,7 +254,26 @@ void UnsafeOpenUrlDefault(const QString &url) {
 		ShowUnsupportedUrl();
 		return;
 	}
+#ifdef Q_OS_WIN
+	const auto encoded = QString::fromUtf8(parsed.toEncoded());
+	const auto wurl = encoded.toStdWString();
+	SHELLEXECUTEINFOW sei = {};
+	sei.cbSize = sizeof(sei);
+	sei.fMask = SEE_MASK_NOASYNC;
+	sei.lpVerb = L"open";
+	sei.lpFile = wurl.c_str();
+	sei.nShow = SW_SHOWNORMAL;
+	const auto ok = ShellExecuteExW(&sei);
+	if (!ok) {
+		if (!QProcess::startDetached(
+				u"rundll32.exe"_q,
+				QStringList{ u"url.dll,FileProtocolHandler"_q, encoded })) {
+			QDesktopServices::openUrl(parsed);
+		}
+	}
+#else
 	QDesktopServices::openUrl(parsed);
+#endif
 }
 
 void UnsafeOpenEmailLinkDefault(const QString &email) {

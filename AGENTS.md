@@ -2,6 +2,8 @@
 
 Краткий гайд по архитектуре, сборке, UI-системе, обновлениям и известным граблям проекта **MawGram** (форк Telegram Desktop / exDesktop на C++/Qt6).
 
+> **Карта кастомного кода проекта:** подробный справочник всех модулей `Telegram/SourceFiles/extera/`, Python-рантайма, `tgws` и точек интеграции вне `extera` находится в [`docs/MAWGRAM_CODE_MAP.md`](docs/MAWGRAM_CODE_MAP.md) — сверяйся с ним перед поиском и добавлением фич.
+
 ---
 
 ## 1. Репозитории и сабмодули
@@ -73,8 +75,10 @@
 1. **Чёрное мерцание при открытии левого меню (`LayerStackWidget`)**:
    - В `Telegram/lib_ui/ui/layers/layer_widget.cpp` (`LayerStackWidget::setCacheImages`) **НЕ возвращать** `bodyCache = Ui::GrabWidget(parentWidget())` и `setAttribute(Qt::WA_OpaquePaintEvent, true)` для `_mainMenu`. В безрамочном окне с ANGLE и активными таймерами перерисовки это вызывает чёрные вспышки backing store.
 2. **Овершут пружинных анимаций (`anim::exdSpring`)**:
-   - Пружина может временно выходить за `[0.0, 1.0]` (примерно `[-0.06, 1.06]`). При интерполяции цветов/альфы всегда оборачивать прогресс в `std::clamp(t, 0., 1.)`, оставляя пружинный ход только для координат/размеров.
-3. **Кодировка и переводы строк**:
+   - Пружина может временно выходить за `[0.0, 1.0]` (примерно `[-0.06, 1.06]`). При интерполяции цветов/альфы **и особенно при вычислении индексов кадров/массивов** (как `kFramesCount` в `Reactions::Strip::_validEmoji` и `Ui::RoundAreaWithShadow`) всегда оборачивать прогресс и индекс в `std::clamp(...)`, иначе выход за границы массива портит соседний `rpl::lifetime` и роняет клиент при переключении чата.
+3. **Статические `Ui::Animations::Simple` / `QPixmap` на выходе**:
+   - Не хранить `Ui::Animations::Simple` и `QPixmap` в `static`-структурах без очистки по `QCoreApplication::aboutToQuit` (как сделано в `maw_music_island.cpp::GlobalState()`), иначе при разрушении на выходе `~Basic()` падает после уничтожения `Ui::Animations::Manager`.
+4. **Кодировка и переводы строк**:
    - Многие файлы в `Telegram/SourceFiles` и `Telegram/lib_ui` используют `CRLF` (`\r\n`), а `maw_glass.*` — `LF`. Сохранять исходный стиль файла при правках.
 
 ---

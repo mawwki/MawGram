@@ -1,0 +1,5 @@
+#define IDI_APPICON 101
+#define IDR_LOGO_PNG 102
+
+IDI_APPICON ICON "../Telegram/Resources/art/icon256.ico"
+IDR_LOGO_PNG RCDATA "../Telegram/Resources/art/logo_256.png"

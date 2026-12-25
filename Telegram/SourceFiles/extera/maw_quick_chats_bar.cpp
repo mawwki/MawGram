@@ -31,6 +31,7 @@
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
+#include "styles/style_window.h"
 #include "styles/style_widgets.h"
 
 #include <QtGui/QContextMenuEvent>
@@ -777,6 +778,11 @@ void Widget::contextMenuEvent(QContextMenuEvent *e) {
 					Window::SectionShow::Way::ClearStack,
 					anim::type::normal,
 					anim::activation::normal);
+				const auto layout = _controller->computeColumnLayout();
+				const auto avail = layout.bodyWidth - layout.dialogsWidth;
+				if (avail >= st::columnMinimalWidthMain + st::columnMinimalWidthThird) {
+					_controller->columns().setThirdColumnWidth(avail / 2);
+				}
 				_controller->showSection(std::move(memento), params.withThirdColumn());
 				_controller->updateColumnLayout();
 			}

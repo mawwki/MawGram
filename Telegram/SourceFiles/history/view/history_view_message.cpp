@@ -1273,8 +1273,9 @@ int Message::rightBadgeWidth() const {
 
 void Message::applyGroupAdminChanges(
 		const base::flat_set<UserId> &changes) {
-	if (!data()->out()
+	if (!hasOutLayout()
 		&& changes.contains(peerToUser(data()->author()->id))) {
+		refreshRightBadge();
 		history()->owner().requestViewResize(this);
 	}
 }

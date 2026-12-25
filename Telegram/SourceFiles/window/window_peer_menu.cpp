@@ -862,6 +862,11 @@ void Filler::addNewWindow(bool addSeparator) {
 				Window::SectionShow::Way::ClearStack,
 				anim::type::normal,
 				anim::activation::normal);
+			const auto layout = controller->computeColumnLayout();
+			const auto avail = layout.bodyWidth - layout.dialogsWidth;
+			if (avail >= st::columnMinimalWidthMain + st::columnMinimalWidthThird) {
+				controller->columns().setThirdColumnWidth(avail / 2);
+			}
 			controller->showSection(std::move(memento), params.withThirdColumn());
 			controller->updateColumnLayout();
 		}

@@ -54,11 +54,20 @@ QString CachedUserpics::get(
 	auto ms = crl::now();
 	auto i = _images.find(key);
 	if (i != _images.cend()) {
+		const auto info = QFileInfo(i->path);
+		if (!info.exists() || info.size() <= 0) {
+			_images.erase(i);
+			i = _images.end();
+		}
+	}
+	if (i != _images.cend()) {
 		if (i->until) {
 			i->until = ms + kNotifyDeletePhotoAfterMs;
 			clearInMs(-kNotifyDeletePhotoAfterMs);
 		}
 	} else {
+		const auto tempDir = cWorkingDir() + u"tdata/temp"_q;
+		QDir().mkpath(tempDir);
 		Image v;
 		if (key.first) {
 			v.until = ms + kNotifyDeletePhotoAfterMs;
@@ -66,12 +75,17 @@ QString CachedUserpics::get(
 		} else {
 			v.until = 0;
 		}
-		v.path = u"%1tdata/temp/%2.png"_q.arg(
-			cWorkingDir(),
+		v.path = u"%1/%2.png"_q.arg(
+			tempDir,
 			QString::number(base::RandomValue<uint64>(), 16));
+		auto saved = false;
 		if (key.first || key.second) {
-			GenerateUserpic(peer, view).save(v.path, "PNG");
-		} else {
+			const auto image = GenerateUserpic(peer, view);
+			if (!image.isNull()) {
+				saved = image.save(v.path, "PNG");
+			}
+		}
+		if (!saved) {
 			LogoNoMargin().save(v.path, "PNG");
 		}
 		i = _images.insert(key, v);

@@ -7287,19 +7287,19 @@ void HistoryWidget::updateSendButtonType() {
 			.richMessage = richMessage,
 		});
 	const auto stars = perMessage ? (perMessage * messages) : 0;
-	const auto exdWasInside = (_send->type() == Type::Record)
-		|| (_send->type() == Type::Round);
-	const auto exdInside = (delay <= 0)
-		&& (type == Type::Record || type == Type::Round);
-	if (exdWasInside != exdInside && Extera::Md3::FloatingField()) {
-		update();
-	}
+	const auto exdNewType = (delay > 0) ? Type::Slowmode : type;
+	const auto exdWasInside = (_send->type() != Type::Send);
+	const auto exdInside = (exdNewType != Type::Send);
 	_send->setState({
-		.type = (delay > 0) ? Type::Slowmode : type,
+		.type = exdNewType,
 		.slowmodeDelay = delay,
 		.starsToSend = stars,
 		.forbidden = forbidden,
 	});
+	if (exdWasInside != exdInside && Extera::Md3::FloatingField()) {
+		updateControlsGeometry();
+		update();
+	}
 	_send->setDisabled(disabledBySlowmode
 		&& (type == Type::Send
 			|| type == Type::Record
@@ -7978,10 +7978,14 @@ void HistoryWidget::moveFieldControls() {
 
 	const auto exdFloating = Extera::Md3::FloatingField()
 		&& (st::historyComposePillRadius > 0);
+	const auto exdSendSeparate = exdFloating
+		&& _send
+		&& !_send->isHidden()
+		&& (_send->type() == Ui::SendButton::Type::Send);
 	_fieldBarCancel->moveToRight(
-		exdFloating
+		exdSendSeparate
 			? (_send->width() + st::historyComposePillMargins.right())
-			: 0,
+			: (exdFloating ? st::historyComposePillMargins.right() : 0),
 		_field->y()
 			- st::historySendPadding
 			- _fieldBarCancel->height()
@@ -11821,8 +11825,7 @@ void HistoryWidget::drawField(Painter &p, const QRect &rect) {
 		const auto sendType = _send
 			? _send->type()
 			: Ui::SendButton::Type::Send;
-		const auto sendInside = (sendType == Ui::SendButton::Type::Record)
-			|| (sendType == Ui::SendButton::Type::Round);
+		const auto sendInside = (sendType != Ui::SendButton::Type::Send);
 		const auto right = (_send && !_send->isHidden() && !sendInside)
 			? _send->x()
 			: width();

@@ -218,6 +218,12 @@ constexpr auto kResolvedCacheLimit = 512;
 		{ u"ws_proxy_secure"_q, true },
 		{ u"ws_proxy_fake_tls"_q, QString() },
 		{ u"ws_proxy_log"_q, false },
+		{ u"ws_proxy_auto"_q, true },
+		{ u"mtproxy_use"_q, false },
+		{ u"mtproxy_auto"_q, true },
+		{ u"mtproxy_fallback"_q, true },
+		{ u"mtproxy_list"_q, QString() },
+		{ u"mtproxy_updated"_q, 0 },
 		{ u"wizard_shown"_q, true },
 		{ u"changelog_seen"_q, 700400402 },
 		{ u"notify_sound"_q, QString() },
@@ -294,6 +300,10 @@ constexpr auto kResolvedCacheLimit = 512;
 		{ u"maw_avatar_shape"_q, 1 },
 		{ u"maw_onboarding_done"_q, false },
 		{ u"maw_live_wallpaper"_q, 0 },
+		{ u"maw_studio_bg_style"_q, -1 },
+		{ u"maw_studio_bg_fps"_q, 30 },
+		{ u"maw_studio_bg_res"_q, 1024 },
+		{ u"maw_radial_menu"_q, false },
 		{ u"maw_anim_fps"_q, 144 },
 		{ u"maw_motion_blur"_q, true },
 		{ u"maw_avatar_rotate"_q, false },
@@ -365,6 +375,7 @@ constexpr auto kResolvedCacheLimit = 512;
 
 		{ u"margy_badges"_q, true },
 		{ u"margy_othergram_badges"_q, true },
+		{ u"margy_markup"_q, true },
 		{ u"margy_markup_size"_q, true },
 		{ u"margy_markup_dim"_q, true },
 		{ u"margy_markup_rainbow"_q, true },
@@ -372,8 +383,10 @@ constexpr auto kResolvedCacheLimit = 512;
 		{ u"margy_markup_emoji"_q, true },
 		{ u"margy_markup_outline"_q, true },
 		{ u"margy_profile_banners"_q, true },
+		{ u"margy_chatlist_banners"_q, true },
 		{ u"margy_profile_gradients"_q, true },
 		{ u"margy_streaks"_q, true },
+		{ u"maw_hide_chatlist_avatars"_q, false },
 	};
 	return result;
 }

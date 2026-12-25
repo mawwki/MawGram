@@ -25,6 +25,7 @@
 
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QKeyEvent>
 #include "styles/style_layers.h"
 #include "extera/extera_plugins.h"
 #include "extera/maw_optimization.h"
@@ -74,6 +75,8 @@ enum class Button {
 	Repeat,
 	ShowMessage,
 	CopyLyrics,
+	Queue,
+	QueueToggle,
 };
 
 [[nodiscard]] std::vector<Line> ParseSynced(const QString &text) {
@@ -116,6 +119,100 @@ enum class Button {
 		QRegularExpression::CaseInsensitiveOption);
 	const auto parts = artist.split(split, Qt::SkipEmptyParts);
 	return parts.isEmpty() ? artist : parts.front().trimmed();
+}
+
+struct ScriptCounts {
+	int cyrillic = 0;
+	int latin = 0;
+	int cjk = 0;
+	int totalLetters = 0;
+};
+
+[[nodiscard]] ScriptCounts CountScripts(const QString &text) {
+	auto c = ScriptCounts();
+	for (const auto ch : text) {
+		const auto u = ch.unicode();
+		if ((u >= 0x0400 && u <= 0x052F) || (u >= 0x2DE0 && u <= 0x2DFF)
+			|| (u >= 0xA640 && u <= 0xA69F)) {
+			++c.cyrillic;
+			++c.totalLetters;
+		} else if ((u >= 0x4E00 && u <= 0x9FFF)
+			|| (u >= 0x3400 && u <= 0x4DBF)
+			|| (u >= 0x3040 && u <= 0x30FF)
+			|| (u >= 0xAC00 && u <= 0xD7AF)) {
+			++c.cjk;
+			++c.totalLetters;
+		} else if (ch.isLetter() && u < 0x0250) {
+			++c.latin;
+			++c.totalLetters;
+		}
+	}
+	return c;
+}
+
+[[nodiscard]] QString NormalizeForMatch(const QString &text) {
+	auto out = QString();
+	out.reserve(text.size());
+	auto prevSpace = true;
+	for (const auto ch : CleanTitle(text).toLower()) {
+		if (ch.isLetterOrNumber()) {
+			out.append(ch);
+			prevSpace = false;
+		} else if (!prevSpace) {
+			out.append(' ');
+			prevSpace = true;
+		}
+	}
+	return out.trimmed();
+}
+
+[[nodiscard]] bool LyricsScriptMatches(
+		const QString &queryText,
+		const QString &lyricsText) {
+	const auto l = CountScripts(lyricsText);
+	if (l.totalLetters < 12) {
+		return true;
+	}
+	const auto q = CountScripts(queryText);
+	const auto cjkRatio = double(l.cjk) / l.totalLetters;
+	const auto cyrRatio = double(l.cyrillic) / l.totalLetters;
+	// Reject CJK lyrics when the track title/artist has no CJK characters.
+	if (q.cjk == 0 && (cjkRatio >= 0.12 || l.cjk >= 8)) {
+		return false;
+	}
+	// Reject non-Cyrillic lyrics when the track metadata is strongly Cyrillic.
+	if (q.cyrillic >= 3 && q.cyrillic >= q.latin && cyrRatio < 0.10) {
+		return false;
+	}
+	return true;
+}
+
+[[nodiscard]] int TextMatchScore(
+		const QString &queryRaw,
+		const QString &candidateRaw) {
+	const auto q = NormalizeForMatch(queryRaw);
+	const auto c = NormalizeForMatch(candidateRaw);
+	if (q.isEmpty() || c.isEmpty()) {
+		return 0;
+	}
+	if (q == c) {
+		return 120;
+	}
+	if (c.contains(q) || q.contains(c)) {
+		return 80;
+	}
+	const auto qWords = q.split(' ', Qt::SkipEmptyParts);
+	const auto cWords = c.split(' ', Qt::SkipEmptyParts);
+	if (qWords.isEmpty() || cWords.isEmpty()) {
+		return 0;
+	}
+	auto hits = 0;
+	for (const auto &w : qWords) {
+		if (cWords.contains(w)) {
+			++hits;
+		}
+	}
+	return (hits > 0) ? (hits * 60 / int(qWords.size())) : -40;
 }
 
 [[nodiscard]] QString FormatTime(crl::time ms) {
@@ -188,11 +285,23 @@ protected:
 	void mousePressEvent(QMouseEvent *e) override;
 	void mouseReleaseEvent(QMouseEvent *e) override;
 	void wheelEvent(QWheelEvent *e) override;
+	void keyPressEvent(QKeyEvent *e) override;
 	void leaveEventHook(QEvent *e) override;
 	void contextMenuEvent(QContextMenuEvent *e) override;
 
 private:
+	struct QueueEntry {
+		AudioMsgId id;
+		int index = 0;
+		QString title;
+		QString performer;
+		QString duration;
+	};
+
 	void loadTrack();
+	void reloadQueue();
+	void paintQueue(QPainter &p);
+	void seekRelative(crl::time delta);
 	base::unique_qptr<Ui::PopupMenu> _pluginMenu;
 	void checkCover();
 	void applyCover(QImage image);
@@ -206,7 +315,7 @@ private:
 	void loadNetEaseLyric(int requestId, qint64 id);
 	bool applyLyrics(const QJsonObject &object);
 	void layoutLines();
-	void updateCurrentLine();
+	bool updateCurrentLine();
 	void seekTo(float64 progress);
 	void paintControls(QPainter &p);
 	void paintControlsMd3(QPainter &p);
@@ -219,6 +328,9 @@ private:
 	[[nodiscard]] QPoint buttonCenter(Button button) const;
 	[[nodiscard]] QRect lyricsRect() const;
 	[[nodiscard]] QRect lyricsCardRect() const;
+	[[nodiscard]] QRect queueRect() const;
+	[[nodiscard]] int queueVisibleRows() const;
+	[[nodiscard]] int queueRowAt(int y) const;
 
 	const not_null<Window::SessionController*> _controller;
 	const int _height = 0;
@@ -234,6 +346,8 @@ private:
 	QString _title;
 	QString _performer;
 	QImage _cover;
+	QImage _coverScaled;
+	QSize _coverScaledFor;
 	QImage _backdrop;
 	QColor _top;
 	QColor _bottom;
@@ -244,7 +358,18 @@ private:
 	Media::Player::TrackState _state;
 	bool _seeking = false;
 	float64 _seekValue = 0.;
+	float64 _hoverValue = -1.;
 	Button _over = Button::None;
+	bool _previousAvailable = false;
+	bool _nextAvailable = false;
+	Ui::Animations::Simple _handleAnim;
+
+	std::vector<QueueEntry> _queue;
+	int _queueCurrent = -1;
+	int _queueScroll = 0;
+	int _queueOver = -1;
+	bool _queueExpanded = false;
+	bool _queueHidden = false;
 
 	QPointer<QNetworkReply> _activeReply;
 	int _requestId = 0;
@@ -281,18 +406,30 @@ View::View(
 , _wasTop(_top)
 , _wasBottom(_bottom) {
 	setMouseTracking(true);
+	setFocusPolicy(Qt::StrongFocus);
 
 	const auto instance = Media::Player::instance();
 	instance->updatedNotifier(
 	) | rpl::filter([](const Media::Player::TrackState &state) {
 		return state.id.type() == Type::Song;
 	}) | rpl::on_next([=](const Media::Player::TrackState &state) {
+		const auto previous = _state;
+		const auto changed = (state.id.audio() != _document);
 		_state = state;
-		if (state.id.audio() != _document) {
+		if (changed) {
 			loadTrack();
 		}
-		updateCurrentLine();
-		update();
+		const auto lineChanged = updateCurrentLine();
+		_previousAvailable = instance->previousAvailable(Type::Song);
+		_nextAvailable = instance->nextAvailable(Type::Song);
+		if (changed
+			|| _seeking
+			|| lineChanged
+			|| (previous.state != state.state)) {
+			update();
+		} else {
+			update(sliderRect().marginsAdded({ S(8), S(18), S(8), S(18) }));
+		}
 	}, lifetime());
 
 	instance->trackChanged(
@@ -300,6 +437,13 @@ View::View(
 		rpl::mappers::_1 == Type::Song
 	) | rpl::on_next([=] {
 		loadTrack();
+	}, lifetime());
+
+	instance->playlistChanges(
+		Type::Song
+	) | rpl::on_next([=] {
+		reloadQueue();
+		update(queueRect());
 	}, lifetime());
 
 	controller->session().downloaderTaskFinished(
@@ -316,10 +460,15 @@ View::~View() {
 	if (const auto reply = base::take(_activeReply)) {
 		reply->abort();
 	}
+	if (_seeking) {
+		Media::Player::instance()->cancelSeeking(Type::Song);
+	}
 }
 
 int View::resizeGetHeight(int newWidth) {
 	_linesWidth = 0;
+	_coverScaled = QImage();
+	_coverScaledFor = QSize();
 	return _height;
 }
 
@@ -327,7 +476,7 @@ crl::time View::length() const {
 	if (_state.length > 0 && _state.frequency > 0) {
 		return _state.length * 1000 / _state.frequency;
 	}
-	return _document ? _document->duration() : 0;
+	return _document ? crl::time(_document->duration()) * 1000 : 0;
 }
 
 crl::time View::position() const {
@@ -344,6 +493,10 @@ void View::loadTrack() {
 	const auto document = current.audio();
 	if (document == _document && current.contextId() == _context) {
 		return;
+	}
+	if (_seeking) {
+		_seeking = false;
+		Media::Player::instance()->cancelSeeking(Type::Song);
 	}
 	_document = document;
 	_context = current.contextId();
@@ -377,7 +530,50 @@ void View::loadTrack() {
 	applyCover(QImage());
 	checkCover();
 	requestLyrics();
+	reloadQueue();
+	_previousAvailable = Media::Player::instance()->previousAvailable(Type::Song);
+	_nextAvailable = Media::Player::instance()->nextAvailable(Type::Song);
 	update();
+}
+
+void View::reloadQueue() {
+	const auto instance = Media::Player::instance();
+	const auto count = instance->playlistCount(Type::Song);
+	_queue.clear();
+	_queue.reserve(count);
+	for (auto i = 0; i != count; ++i) {
+		if (const auto id = instance->playlistTrackAt(Type::Song, i)) {
+			const auto document = id.audio();
+			const auto song = document ? document->song() : nullptr;
+			auto title = song ? song->title : QString();
+			if (title.isEmpty() && document) {
+				title = document->filename();
+			}
+			_queue.push_back({
+				.id = id,
+				.index = i,
+				.title = std::move(title),
+				.performer = song ? song->performer : QString(),
+				.duration = FormatTime(crl::time(document ? document->duration() : 0) * 1000),
+			});
+		}
+	}
+	const auto current = instance->playlistCurrentIndex(Type::Song);
+	_queueCurrent = -1;
+	for (auto i = 0; i != int(_queue.size()); ++i) {
+		if (_queue[i].index == current) {
+			_queueCurrent = i;
+			break;
+		}
+	}
+	const auto visible = queueVisibleRows();
+	_queueScroll = std::clamp(
+		_queueCurrent - visible / 2,
+		0,
+		std::max(0, int(_queue.size()) - visible));
+	if (_queueOver >= int(_queue.size())) {
+		_queueOver = -1;
+	}
 }
 
 void View::checkCover() {
@@ -392,6 +588,8 @@ void View::checkCover() {
 void View::applyCover(QImage image) {
 	_wasTop = _top;
 	_wasBottom = _bottom;
+	_coverScaled = QImage();
+	_coverScaledFor = QSize();
 	if (image.isNull()) {
 		_top = QColor(52, 52, 64);
 		_bottom = QColor(18, 18, 24);
@@ -513,15 +711,35 @@ void View::tryLyrics(
 			const auto duration = weak->length() / 1000;
 			auto best = QJsonObject();
 			auto bestScore = -1;
+			const auto queryMeta = weak->_title + ' ' + weak->_performer;
+			const auto expectedArtist = FirstArtist(CleanTitle(weak->_performer));
 			for (const auto &entry : document.array()) {
 				const auto object = entry.toObject();
-				const auto synced = !object.value(
-					u"syncedLyrics"_q).toString().isEmpty();
-				const auto plain = !object.value(
-					u"plainLyrics"_q).toString().isEmpty();
+				const auto syncedText = object.value(
+					u"syncedLyrics"_q).toString();
+				const auto plainText = object.value(
+					u"plainLyrics"_q).toString();
+				const auto synced = !syncedText.isEmpty();
+				const auto plain = !plainText.isEmpty();
 				if (!synced && !plain) {
 					continue;
 				}
+				if (!LyricsScriptMatches(
+						queryMeta,
+						synced ? syncedText : plainText)) {
+					continue;
+				}
+				const auto titleScore = TextMatchScore(
+					weak->_title,
+					object.value(u"trackName"_q).toString());
+				if (titleScore < 0) {
+					continue;
+				}
+				const auto artistScore = expectedArtist.isEmpty()
+					? 0
+					: TextMatchScore(
+						expectedArtist,
+						object.value(u"artistName"_q).toString());
 				const auto diff = duration
 					? std::abs(object.value(u"duration"_q).toDouble()
 						- duration)
@@ -530,7 +748,9 @@ void View::tryLyrics(
 					continue;
 				}
 				const auto score = (synced ? 100 : 0)
-					+ (diff <= 3. ? 50 : diff <= 8. ? 20 : 0);
+					+ (diff <= 3. ? 50 : diff <= 8. ? 20 : 0)
+					+ titleScore
+					+ artistScore;
 				if (score > bestScore) {
 					bestScore = score;
 					best = object;
@@ -575,9 +795,30 @@ void View::tryNetEase(int requestId) {
 		).value(u"result"_q).toObject().value(u"songs"_q).toArray();
 		const auto duration = weak->length();
 		auto best = qint64(0);
-		auto bestDiff = crl::time(-1);
+		auto bestScore = -1;
+		const auto expectedTitle = CleanTitle(weak->_title);
+		const auto expectedArtist = FirstArtist(CleanTitle(weak->_performer));
+		const auto expectedQuery = expectedTitle + ' ' + expectedArtist;
 		for (const auto &entry : songs) {
 			const auto song = entry.toObject();
+			const auto songName = song.value(u"name"_q).toString();
+			if (!LyricsScriptMatches(expectedQuery, songName)) {
+				continue;
+			}
+			const auto titleScore = TextMatchScore(expectedTitle, songName);
+			if (titleScore <= 0) {
+				continue;
+			}
+			auto artistScore = 0;
+			if (!expectedArtist.isEmpty()) {
+				for (const auto &a : song.value(u"artists"_q).toArray()) {
+					artistScore = std::max(
+						artistScore,
+						TextMatchScore(
+							expectedArtist,
+							a.toObject().value(u"name"_q).toString()));
+				}
+			}
 			const auto diff = duration
 				? std::abs(crl::time(song.value(u"duration"_q).toDouble())
 					- duration)
@@ -585,8 +826,10 @@ void View::tryNetEase(int requestId) {
 			if (duration && diff > 15000) {
 				continue;
 			}
-			if (bestDiff < 0 || diff < bestDiff) {
-				bestDiff = diff;
+			const auto score = titleScore + artistScore
+				+ (diff <= 3000 ? 50 : diff <= 8000 ? 20 : 0);
+			if (score > bestScore) {
+				bestScore = score;
 				best = qint64(song.value(u"id"_q).toDouble());
 			}
 		}
@@ -637,6 +880,11 @@ void View::loadNetEaseLyric(int requestId, qint64 id) {
 bool View::applyLyrics(const QJsonObject &object) {
 	const auto synced = object.value(u"syncedLyrics"_q).toString();
 	const auto plain = object.value(u"plainLyrics"_q).toString();
+	const auto sample = !synced.isEmpty() ? synced : plain;
+	if (!sample.isEmpty()
+		&& !LyricsScriptMatches(_title + ' ' + _performer, sample)) {
+		return false;
+	}
 	if (!synced.isEmpty()) {
 		_lines = ParseSynced(synced);
 		if (!_lines.empty()) {
@@ -688,9 +936,43 @@ QPoint View::buttonCenter(Button button) const {
 	}
 }
 
+QRect View::queueRect() const {
+	if ((width() < S(980) && !_queueExpanded)
+		|| (width() >= S(980) && _queueHidden)) {
+		return QRect();
+	}
+	const auto w = std::min(S(320), std::max(0, width() - S(64)));
+	return QRect(width() - S(32) - w, S(36), w, _height - S(64));
+}
+
+int View::queueVisibleRows() const {
+	const auto rect = queueRect();
+	return rect.isEmpty()
+		? 0
+		: std::max(0, (rect.height() - S(64)) / S(54));
+}
+
+int View::queueRowAt(int y) const {
+	const auto rect = queueRect();
+	const auto top = rect.y() + S(56);
+	if (rect.isEmpty() || y < top || y >= top + queueVisibleRows() * S(54)) {
+		return -1;
+	}
+	const auto index = _queueScroll + (y - top) / S(54);
+	return (index >= 0 && index < int(_queue.size())) ? index : -1;
+}
+
 QRect View::lyricsCardRect() const {
 	const auto left = coverRect().x() + coverRect().width() + S(40);
-	return QRect(left, S(36), width() - left - S(32), _height - S(64));
+	const auto queue = queueRect();
+	const auto right = (queue.isEmpty() || width() < S(980))
+		? width() - S(32)
+		: queue.left() - S(24);
+	return QRect(
+		left,
+		S(36),
+		std::max(right - left, S(220)),
+		_height - S(64));
 }
 
 QRect View::lyricsRect() const {
@@ -699,7 +981,15 @@ QRect View::lyricsRect() const {
 			QMargins(S(24), S(22), S(24), S(22)));
 	}
 	const auto left = coverRect().right() + S(48);
-	return QRect(left, S(24), width() - left - S(32), _height - S(48));
+	const auto queue = queueRect();
+	const auto right = (queue.isEmpty() || width() < S(980))
+		? width() - S(32)
+		: queue.left() - S(24);
+	return QRect(
+		left,
+		S(24),
+		std::max(right - left, S(220)),
+		_height - S(48));
 }
 
 void View::layoutLines() {
@@ -709,6 +999,7 @@ void View::layoutLines() {
 	}
 	_linesWidth = rect.width();
 	const auto md3 = style::Md3Enabled();
+	const auto width = std::max(rect.width(), 1);
 	auto top = 0;
 	for (auto i = 0; i != int(_lines.size()); ++i) {
 		auto &line = _lines[i];
@@ -716,7 +1007,7 @@ void View::layoutLines() {
 		const auto &font = (!md3 || i == _current) ? _currentFont : _lineFont;
 		line.top = top;
 		line.height = QFontMetrics(font->f).boundingRect(
-			QRect(0, 0, rect.width(), 10000),
+			QRect(0, 0, width, 10000),
 			Qt::TextWordWrap,
 			text).height();
 		top += line.height + (md3 ? S(10) : S(14));
@@ -724,9 +1015,9 @@ void View::layoutLines() {
 	_linesHeight = top;
 }
 
-void View::updateCurrentLine() {
+bool View::updateCurrentLine() {
 	if (_lyrics != Lyrics::Synced || _lines.empty()) {
-		return;
+		return false;
 	}
 	layoutLines();
 	const auto now = position();
@@ -739,13 +1030,36 @@ void View::updateCurrentLine() {
 		}
 	}
 	if (current == _current) {
-		return;
+		return false;
 	}
+	const auto old = _current;
 	_current = current;
-	if (style::Md3Enabled()) {
-		_linesWidth = 0;
-		layoutLines();
-	}
+	const auto md3 = style::Md3Enabled();
+	const auto width = std::max(lyricsRect().width(), 1);
+	const auto relayout = [&](int index) {
+		if (index < 0 || index >= int(_lines.size())) {
+			return;
+		}
+		auto &line = _lines[index];
+		const auto text = line.text.isEmpty() ? u"..."_q : line.text;
+		const auto &font = (!md3 || index == _current)
+			? _currentFont
+			: _lineFont;
+		const auto height = QFontMetrics(font->f).boundingRect(
+			QRect(0, 0, width, 10000),
+			Qt::TextWordWrap,
+			text).height();
+		const auto diff = height - line.height;
+		if (diff) {
+			line.height = height;
+			for (auto j = index + 1; j != int(_lines.size()); ++j) {
+				_lines[j].top += diff;
+			}
+			_linesHeight += diff;
+		}
+	};
+	relayout(old);
+	relayout(current);
 	const auto rect = lyricsRect();
 	const auto &line = _lines[std::max(current, 0)];
 	const auto target = std::clamp(
@@ -758,11 +1072,20 @@ void View::updateCurrentLine() {
 	_scrollAnimation.start([=] {
 		_scroll = _scrollFrom
 			+ (_scrollTo - _scrollFrom) * _scrollAnimation.value(1.);
-		update();
+		update(lyricsRect());
 	}, 0., 1., 420, anim::easeOutCirc);
+	return true;
 }
 
 Button View::buttonAt(QPoint point, int *line) const {
+	const auto toggle = coverRect().topRight() + QPoint(-S(22), S(22));
+	if ((point - toggle).manhattanLength() <= S(22)) {
+		return Button::QueueToggle;
+	}
+	if (width() < S(980) && _queueExpanded && !queueRect().isEmpty()
+		&& QRect(queueRect().topLeft(), QSize(queueRect().width(), S(50))).contains(point)) {
+		return Button::QueueToggle;
+	}
 	const auto radius = S(26);
 	for (const auto button : { Button::Previous, Button::Play, Button::Next }) {
 		const auto center = buttonCenter(button);
@@ -782,6 +1105,16 @@ Button View::buttonAt(QPoint point, int *line) const {
 	}
 	if (sliderRect().marginsAdded({ S(6), S(12), S(6), S(12) }).contains(point)) {
 		return Button::Slider;
+	}
+	if (!queueRect().isEmpty() && queueRect().contains(point)) {
+		const auto row = queueRowAt(point.y());
+		if (row >= 0) {
+			if (line) {
+				*line = row;
+			}
+			return Button::Queue;
+		}
+		return Button::None;
 	}
 	const auto rect = lyricsRect();
 	if (_lyrics == Lyrics::Synced && rect.contains(point)) {
@@ -805,29 +1138,104 @@ void View::seekTo(float64 progress) {
 	instance->finishSeeking(Type::Song, std::clamp(progress, 0., 1.));
 }
 
+void View::seekRelative(crl::time delta) {
+	const auto total = length();
+	if (total <= 0) {
+		return;
+	}
+	const auto target = std::clamp(
+		position() + delta,
+		crl::time(0),
+		std::max(total - 500, crl::time(0)));
+	seekTo(float64(target) / total);
+}
+
+void View::keyPressEvent(QKeyEvent *e) {
+	const auto instance = Media::Player::instance();
+	if (e->key() == Qt::Key_Left || e->key() == Qt::Key_Right) {
+		const auto step = (e->modifiers() & Qt::ControlModifier)
+			? crl::time(30000)
+			: (e->modifiers() & Qt::ShiftModifier)
+			? crl::time(15000)
+			: crl::time(5000);
+		seekRelative(e->key() == Qt::Key_Left ? -step : step);
+		return;
+	}
+	switch (e->key()) {
+	case Qt::Key_Space:
+		instance->playPause(Type::Song);
+		return;
+	case Qt::Key_Home:
+		seekTo(0.);
+		return;
+	case Qt::Key_End:
+		seekTo(0.999);
+		return;
+	case Qt::Key_N:
+		if (_nextAvailable) {
+			instance->next(Type::Song);
+		}
+		return;
+	case Qt::Key_P:
+		if (_previousAvailable) {
+			instance->previous(Type::Song);
+		}
+		return;
+	default:
+		break;
+	}
+	Ui::RpWidget::keyPressEvent(e);
+}
+
 void View::mouseMoveEvent(QMouseEvent *e) {
+	const auto sliderArea = sliderRect().marginsAdded({ S(8), S(18), S(8), S(18) });
 	if (_seeking) {
 		const auto rect = sliderRect();
+		if (rect.width() <= 0) {
+			return;
+		}
 		_seekValue = std::clamp(
 			float64(e->pos().x() - rect.x()) / rect.width(),
 			0.,
 			1.);
-		update();
+		update(sliderArea);
 		return;
 	}
-	const auto over = buttonAt(e->pos());
-	if (_over != over) {
+	auto line = -1;
+	const auto over = buttonAt(e->pos(), &line);
+	if (_over != over || (over == Button::Queue && _queueOver != line)) {
+		const auto wasSlider = (_over == Button::Slider);
 		_over = over;
+		_queueOver = (over == Button::Queue) ? line : -1;
+		_hoverValue = (over == Button::Slider && length() > 0)
+			? std::clamp(
+				float64(e->pos().x() - sliderRect().x()) / sliderRect().width(),
+				0.,
+				1.)
+			: -1.;
+		if (wasSlider != (over == Button::Slider)) {
+			_handleAnim.start([=] {
+				update(sliderArea);
+			}, 0., (over == Button::Slider) ? 1. : 0., 160, anim::easeOutCubic);
+		}
 		setCursor((over == Button::None)
 			? style::cur_default
 			: style::cur_pointer);
 		update();
+	} else if (over == Button::Slider && length() > 0) {
+		_hoverValue = std::clamp(
+			float64(e->pos().x() - sliderRect().x()) / sliderRect().width(),
+			0.,
+			1.);
+		update(sliderArea);
 	}
 }
 
 void View::leaveEventHook(QEvent *e) {
-	if (!_seeking && _over != Button::None) {
+	if (!_seeking && (_over != Button::None || _queueOver >= 0)) {
 		_over = Button::None;
+		_queueOver = -1;
+		_hoverValue = -1.;
 		setCursor(style::cur_default);
 		update();
 	}
@@ -839,7 +1247,11 @@ void View::mousePressEvent(QMouseEvent *e) {
 	}
 	if (buttonAt(e->pos()) == Button::Slider && length() > 0) {
 		_seeking = true;
+		_hoverValue = -1.;
 		Media::Player::instance()->startSeeking(Type::Song);
+		_handleAnim.start([=] {
+			update(sliderRect().marginsAdded({ S(8), S(18), S(8), S(18) }));
+		}, 0., 1., 140, anim::easeOutCubic);
 		mouseMoveEvent(e);
 	}
 }
@@ -849,16 +1261,42 @@ void View::mouseReleaseEvent(QMouseEvent *e) {
 		return;
 	}
 	if (_seeking) {
+		mouseMoveEvent(e);
 		_seeking = false;
 		Media::Player::instance()->finishSeeking(Type::Song, _seekValue);
+		_handleAnim.start([=] {
+			update(sliderRect().marginsAdded({ S(8), S(18), S(8), S(18) }));
+		}, 0., (_over == Button::Slider) ? 1. : 0., 180, anim::easeOutCubic);
 		update();
 		return;
 	}
 	auto line = -1;
 	const auto instance = Media::Player::instance();
 	switch (buttonAt(e->pos(), &line)) {
-	case Button::Previous: instance->previous(Type::Song); break;
-	case Button::Next: instance->next(Type::Song); break;
+	case Button::QueueToggle:
+		if (width() < S(980)) {
+			_queueExpanded = !_queueExpanded;
+		} else {
+			_queueHidden = !_queueHidden;
+		}
+		_linesWidth = 0;
+		update();
+		break;
+	case Button::Previous:
+		if (_previousAvailable) {
+			instance->previous(Type::Song);
+		}
+		break;
+	case Button::Next:
+		if (_nextAvailable) {
+			instance->next(Type::Song);
+		}
+		break;
+	case Button::Queue:
+		if (line >= 0 && line < int(_queue.size())) {
+			instance->playPlaylistIndex(Type::Song, _queue[line].index);
+		}
+		break;
 	case Button::Play: instance->playPause(Type::Song); break;
 	case Button::Shuffle: {
 		auto &settings = Core::App().settings();
@@ -912,6 +1350,20 @@ void View::mouseReleaseEvent(QMouseEvent *e) {
 }
 
 void View::wheelEvent(QWheelEvent *e) {
+	const auto queue = queueRect();
+	if (!queue.isEmpty() && queue.contains(e->position().toPoint())) {
+		if (!e->angleDelta().y()) {
+			return;
+		}
+		const auto visible = queueVisibleRows();
+		const auto step = (e->angleDelta().y() > 0) ? -3 : 3;
+		_queueScroll = std::clamp(
+			_queueScroll + step,
+			0,
+			std::max(0, int(_queue.size()) - visible));
+		update(queue);
+		return;
+	}
 	if (_lyrics != Lyrics::Plain && _lyrics != Lyrics::Synced) {
 		return;
 	}
@@ -963,18 +1415,27 @@ void View::paintEvent(QPaintEvent *e) {
 		colors.md3 ? S(20) : S(16),
 		colors.md3 ? S(20) : S(16));
 	if (!_cover.isNull()) {
+		const auto dpr = devicePixelRatioF();
+		const auto target = QSize(
+			std::max(1, qRound(cover.width() * dpr)),
+			std::max(1, qRound(cover.height() * dpr)));
+		if (_coverScaled.isNull() || _coverScaledFor != target) {
+			auto scaled = _cover.scaled(
+				target,
+				Qt::KeepAspectRatioByExpanding,
+				Qt::SmoothTransformation);
+			if (scaled.size() != target) {
+				const auto x = (scaled.width() - target.width()) / 2;
+				const auto y = (scaled.height() - target.height()) / 2;
+				scaled = scaled.copy(QRect(x, y, target.width(), target.height()));
+			}
+			_coverScaled = std::move(scaled);
+			_coverScaled.setDevicePixelRatio(dpr);
+			_coverScaledFor = target;
+		}
 		p.save();
 		p.setClipPath(path);
-		const auto scaled = _cover.size().scaled(
-			cover.size(),
-			Qt::KeepAspectRatioByExpanding);
-		p.drawImage(
-			QRect(
-				cover.x() - (scaled.width() - cover.width()) / 2,
-				cover.y() - (scaled.height() - cover.height()) / 2,
-				scaled.width(),
-				scaled.height()),
-			_cover);
+		p.drawImage(QPointF(cover.topLeft()), _coverScaled);
 		p.restore();
 	} else {
 		p.fillPath(path, colors.md3 ? colors.raised : QColor(255, 255, 255, 28));
@@ -985,6 +1446,131 @@ void View::paintEvent(QPaintEvent *e) {
 
 	paintControls(p);
 	paintLyrics(p);
+	paintQueue(p);
+	const auto center = coverRect().topRight() + QPoint(-S(22), S(22));
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(Qt::NoPen);
+	p.setBrush(QColor(24, 24, 28, 190));
+	p.drawEllipse(QPointF(center), S(17), S(17));
+	auto pen = QPen(Qt::white);
+	pen.setWidthF(S(2));
+	pen.setCapStyle(Qt::RoundCap);
+	p.setPen(pen);
+	for (auto i = -1; i <= 1; ++i) {
+		const auto y = center.y() + i * S(5);
+		p.drawLine(center.x() - S(7), y, center.x() - S(5), y);
+		p.drawLine(center.x() - S(1), y, center.x() + S(7), y);
+	}
+	p.restore();
+}
+
+void View::paintQueue(QPainter &p) {
+	const auto rect = queueRect();
+	if (rect.isEmpty()) {
+		return;
+	}
+	const auto colors = ExdPalette();
+	const auto radius = S(20);
+	auto cardPath = QPainterPath();
+	cardPath.addRoundedRect(rect, radius, radius);
+	p.save();
+	p.fillPath(cardPath, colors.md3 ? colors.card : QColor(255, 255, 255, 18));
+	p.setClipPath(cardPath);
+
+	p.setPen(colors.md3 ? colors.fg : QColor(255, 255, 255));
+	p.setFont(_subtitleFont->f);
+	p.drawText(
+		QRect(rect.x() + S(18), rect.y() + S(12), rect.width() - S(36), S(28)),
+		Qt::AlignLeft | Qt::AlignVCenter,
+		u"Очередь"_q);
+	p.setPen(colors.md3 ? colors.sub : QColor(255, 255, 255, 150));
+	p.setFont(_timeFont->f);
+	p.drawText(
+		QRect(rect.x() + S(18), rect.y() + S(12), rect.width() - S(36), S(28)),
+		Qt::AlignRight | Qt::AlignVCenter,
+		(width() < S(980) && _queueExpanded)
+			? u"×"_q
+			: QString::number(_queue.size()));
+
+	if (_queue.empty()) {
+		p.setPen(colors.md3 ? colors.sub : QColor(255, 255, 255, 140));
+		p.setFont(_subtitleFont->f);
+		p.drawText(
+			QRect(
+				rect.x() + S(20),
+				rect.y() + S(64),
+				rect.width() - S(40),
+				rect.height() - S(80)),
+			Qt::AlignCenter | Qt::TextWordWrap,
+			u"Нет очереди"_q);
+		p.restore();
+		return;
+	}
+
+	const auto top = rect.y() + S(56);
+	const auto rowH = S(54);
+	const auto visible = queueVisibleRows();
+	const auto rowX = rect.x() + S(10);
+	const auto rowW = rect.width() - S(20);
+	for (auto r = 0; r != visible; ++r) {
+		const auto index = _queueScroll + r;
+		if (index >= int(_queue.size())) {
+			break;
+		}
+		const auto row = QRect(rowX, top + r * rowH + S(2), rowW, rowH - S(4));
+		const auto current = (index == _queueCurrent);
+		const auto hovered = (index == _queueOver && !current);
+		if (current) {
+			auto highlight = QPainterPath();
+			highlight.addRoundedRect(row, S(14), S(14));
+			p.fillPath(highlight, colors.tonal);
+		} else if (hovered) {
+			auto highlight = QPainterPath();
+			highlight.addRoundedRect(row, S(14), S(14));
+			p.fillPath(highlight, colors.raised);
+		}
+
+		const auto &entry = _queue[index];
+		const auto &title = entry.title;
+		const auto &performer = entry.performer;
+
+		const auto iconSize = S(34);
+		const auto icon = QRect(
+			row.x() + S(8),
+			row.y() + (row.height() - iconSize) / 2,
+			iconSize,
+			iconSize);
+		auto iconPath = QPainterPath();
+		iconPath.addRoundedRect(icon, S(10), S(10));
+		p.fillPath(iconPath, current ? colors.accent : colors.raised);
+		p.setPen(current ? colors.onAccent : colors.sub);
+		p.setFont(_timeFont->f);
+		p.drawText(icon, Qt::AlignCenter, QString(QChar(0x266B)));
+
+		const auto textLeft = icon.right() + S(10);
+		const auto &durationText = entry.duration;
+		const auto durationW = _timeFont->width(durationText) + S(6);
+		const auto textRight = row.right() - S(10) - durationW;
+		const auto textW = std::max(textRight - textLeft, S(40));
+		p.setPen(colors.md3 ? colors.fg : QColor(255, 255, 255));
+		p.setFont(_subtitleFont->f);
+		p.drawText(
+			QRect(textLeft, row.y() + S(7), textW, S(20)),
+			Qt::AlignLeft | Qt::AlignVCenter,
+			_subtitleFont->elided(title.isEmpty() ? u"..."_q : title, textW));
+		p.setPen(colors.md3 ? colors.sub : QColor(255, 255, 255, 150));
+		p.setFont(_timeFont->f);
+		p.drawText(
+			QRect(textLeft, row.y() + S(27), textW, S(18)),
+			Qt::AlignLeft | Qt::AlignVCenter,
+			_timeFont->elided(performer, textW));
+		p.drawText(
+			QRect(row.right() - S(10) - durationW, row.y(), durationW, row.height()),
+			Qt::AlignRight | Qt::AlignVCenter,
+			durationText);
+	}
+	p.restore();
 }
 
 void View::paintControlsMd3(QPainter &p) {

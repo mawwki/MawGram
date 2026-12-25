@@ -13,6 +13,7 @@
 #include "extera/extera_config.h"
 #include "extera/maw_glass.h"
 #include "extera/maw_live_wallpapers.h"
+#include "extera/maw_studio_bg.h"
 #include "extera/maw_motion.h"
 #include "extera/maw_optimization.h"
 #include "history/history.h"
@@ -80,8 +81,10 @@ extern "C" {
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -673,7 +676,10 @@ public:
 			|| ((crl::now() - _lastUsedAt) > crl::time(1600))
 			|| ((PauseWhenInactive() || Extera::Bool(u"maw_opt_pause_bg"_q))
 				&& QApplication::applicationState() != Qt::ApplicationActive);
-		_pausedAtomic.store(paused);
+		const auto wasPaused = _pausedAtomic.exchange(paused);
+		if (wasPaused && !paused) {
+			_sleepCv.notify_all();
+		}
 		_speedPercent.store(SpeedPercent());
 		const auto cap = Extera::Bool(u"maw_opt_video_lite"_q)
 			? std::min(TargetFps(), 20)
@@ -710,7 +716,11 @@ private:
 
 	void stopThread() {
 		_generation.fetch_add(1);
-		_stopFlag.store(true);
+		{
+			std::lock_guard<std::mutex> lock(_sleepMutex);
+			_stopFlag.store(true);
+		}
+		_sleepCv.notify_all();
 		if (_thread.joinable()) {
 			_thread.join();
 		}
@@ -729,7 +739,12 @@ private:
 		const auto startSec = _startSec;
 		const auto durationSec = _durationSec;
 		_thread = std::thread([this, utf8Path, startSec, durationSec, gen] {
-			decodeLoop(utf8Path, startSec, durationSec, gen);
+			try {
+				decodeLoop(utf8Path, startSec, durationSec, gen);
+			} catch (...) {
+				_failed.store(true);
+				_running.store(false);
+			}
 		});
 	}
 
@@ -865,7 +880,12 @@ private:
 						}
 					});
 				}
-				std::this_thread::sleep_for(std::chrono::milliseconds(100));
+				{
+					std::unique_lock<std::mutex> sl(_sleepMutex);
+					_sleepCv.wait_for(sl, std::chrono::milliseconds(100), [&] {
+						return _stopFlag.load() || !_pausedAtomic.load();
+					});
+				}
 				lastTick = std::chrono::steady_clock::now();
 				continue;
 			}
@@ -1017,7 +1037,10 @@ private:
 				const auto now = std::chrono::steady_clock::now();
 				const auto nextDue = lastTick + frameInterval;
 				if (nextDue > now) {
-					std::this_thread::sleep_until(nextDue);
+					std::unique_lock<std::mutex> sl(_sleepMutex);
+					_sleepCv.wait_until(sl, nextDue, [&] {
+						return _stopFlag.load();
+					});
 					lastTick = nextDue;
 				} else {
 					lastTick = now;
@@ -1125,6 +1148,8 @@ private:
 	crl::time _lastUsedAt = 0;
 
 	std::thread _thread;
+	std::mutex _sleepMutex;
+	std::condition_variable _sleepCv;
 	std::atomic<bool> _stopFlag = false;
 	std::atomic<bool> _running = false;
 	std::atomic<bool> _failed = false;
@@ -1197,22 +1222,30 @@ public:
 	}
 
 	void trimMemory(bool aggressive) {
-		_processedImageCache.clear();
-		_imageCache.clear();
+		const auto now = crl::now();
+		const auto hasVisibleWindow = HasVisibleTopWindow();
+		if (!hasVisibleWindow) {
+			_processedImageCache.clear();
+			_imageCache.clear();
+		}
 		if (aggressive) {
 			_thumbs.clear();
 			Maw::LiveWallpapers::ClearThumbCache();
 		}
-		const auto now = crl::now();
-		const auto hasVisibleWindow = HasVisibleTopWindow();
 		if (!hasVisibleWindow) {
 			_videoSlots.clear();
 		} else {
+			const auto activePeerWp = _activePeerId ? peerOverride(_activePeerId) : QString();
 			const auto idleLimit = aggressive
 				? crl::time(1600)
 				: kVideoIdleTimeout;
 			_videoSlots.erase(
 				std::remove_if(_videoSlots.begin(), _videoSlots.end(), [&](const auto &slot) {
+					const auto isCurrent = (slot->key() == _activeGlobalId)
+						|| (!activePeerWp.isEmpty() && slot->key() == activePeerWp);
+					if (isCurrent) {
+						return false;
+					}
 					return (now - slot->lastUsedAt()) > idleLimit;
 				}),
 				_videoSlots.end());
@@ -1810,9 +1843,6 @@ public:
 			};
 			_dlChanges.fire_copy(_dlStatus);
 			_libraryChanges.fire({});
-			if (controller) {
-				controller->showToast(msg);
-			}
 		};
 
 		// Case 1: Direct image/video URL -> download cleanly with Qt Network.
@@ -1967,8 +1997,8 @@ public:
 		}
 
 		// Case 2: YouTube / TikTok / Vimeo / any web video via yt-dlp!
-		const auto runYtDlp = std::make_shared<Fn<void(QString, bool)>>();
-		*runYtDlp = [=](const QString &ytBin, bool fallbackLowRes) {
+		const auto runYtDlp = std::make_shared<Fn<void(QString, int)>>();
+		*runYtDlp = [=](const QString &ytBin, int attempt) {
 			if (_dlGen != gen) return;
 
 			auto ffmpegBin = QStandardPaths::findExecutable(u"ffmpeg"_q);
@@ -1983,7 +2013,8 @@ public:
 
 			const auto baseId = MakeUniqueId(u"yt"_q);
 			const auto outTemplate = WallpapersDir() + u"/"_q + baseId + u".%(ext)s"_q;
-			const auto fmtCap = fallbackLowRes
+			const auto lowRes = (attempt >= 3);
+			const auto fmtCap = lowRes
 				? 480
 				: std::clamp(maxHeight, 480, 1080);
 
@@ -2004,8 +2035,36 @@ public:
 				 << u"--no-part"_q
 				 << u"--newline"_q
 				 << u"--progress"_q;
-			if (fallbackLowRes) {
-				args << u"--extractor-args"_q << u"youtube:player_client=android_vr,tv,web"_q;
+
+			// Use saved YouTube cookies.txt if present
+			const auto cookiesFile = ToolsDir() + u"/cookies.txt"_q;
+			const auto hasCookiesFile = QFileInfo::exists(cookiesFile)
+				&& QFileInfo(cookiesFile).size() > 32;
+			if (hasCookiesFile) {
+				args << u"--cookies"_q << cookiesFile;
+			}
+
+			// Enable JS runtime (deno/node) if installed so yt-dlp can solve YouTube n-challenge
+			if (!QStandardPaths::findExecutable(u"deno"_q).isEmpty()) {
+				args << u"--js-runtimes"_q << u"deno"_q << u"--remote-components"_q << u"ejs:github"_q;
+			} else if (!QStandardPaths::findExecutable(u"node"_q).isEmpty()) {
+				args << u"--js-runtimes"_q << u"node"_q << u"--remote-components"_q << u"ejs:github"_q;
+			}
+
+			if (attempt == 0) {
+				args << u"--extractor-args"_q << u"youtube:player_client=default,-visionos"_q;
+			} else if (attempt == 1) {
+				args << u"--extractor-args"_q << u"youtube:player_client=web_safari,android_vr,mweb,ios"_q;
+				if (!hasCookiesFile) {
+					args << u"--cookies-from-browser"_q << u"firefox"_q;
+				}
+			} else if (attempt == 2) {
+				args << u"--extractor-args"_q << u"youtube:player_client=web_safari,android_vr,mweb,tv"_q;
+				if (!hasCookiesFile) {
+					args << u"--cookies-from-browser"_q << u"edge"_q;
+				}
+			} else {
+				args << u"--extractor-args"_q << u"youtube:player_client=android_vr,web_safari,mweb"_q;
 			}
 			if (Core::IsAppLaunched()) {
 				const auto &ps = Core::App().settings().proxy();
@@ -2033,15 +2092,17 @@ public:
 					 << u"--download-sections"_q
 					 << (u"*"_q + FormatSeconds(urlStartSec) + u"-"_q + FormatSeconds(endSec));
 				trimmedByYtDlp = true;
-			} else if (!fallbackLowRes) {
+			} else if (!lowRes) {
 				args << u"--max-filesize"_q << u"150M"_q;
 			}
 
 			args << u"-o"_q << outTemplate << urlStr;
 
-			_dlStatus.statusText = fallbackLowRes
-				? u"Видео большое — пробую 480p..."_q
-				: (u"Скачивание с YouTube ("_q + QString::number(fmtCap) + u"p)..."_q);
+			_dlStatus.statusText = (attempt == 0)
+				? (u"Скачивание с YouTube ("_q + QString::number(fmtCap) + u"p)..."_q)
+				: (attempt < 3)
+				? u"YouTube просит проверку — пробую другой метод..."_q
+				: u"Пробую резервный формат (480p)..."_q;
 			_dlStatus.progress = 0.;
 			_dlChanges.fire_copy(_dlStatus);
 
@@ -2124,16 +2185,18 @@ public:
 					}
 
 					const auto errLower = (*stderrBuf + u"\n"_q + *stdoutBuf).toLower();
-					if (!fallbackLowRes
+					if (attempt < 3
 						&& (errLower.contains(u"filesize"_q)
 							|| errLower.contains(u"larger than"_q)
 							|| errLower.contains(u"requested format"_q)
 							|| errLower.contains(u"nsig"_q)
+							|| errLower.contains(u"n challenge"_q)
 							|| errLower.contains(u"403"_q)
 							|| errLower.contains(u"sign in"_q)
 							|| errLower.contains(u"bot"_q)
+							|| errLower.contains(u"cookie"_q)
 							|| code == 0)) {
-						(*runYtDlp)(ytBin, true);
+						(*runYtDlp)(ytBin, attempt + 1);
 						return;
 					}
 
@@ -2142,8 +2205,10 @@ public:
 						reason = u"Видео приватное или недоступно"_q;
 					} else if (errLower.contains(u"unavailable"_q)) {
 						reason = u"Видео недоступно на YouTube"_q;
-					} else if (errLower.contains(u"sign in"_q) || errLower.contains(u"age"_q)) {
-						reason = u"YouTube требует вход или подтверждение возраста"_q;
+					} else if (errLower.contains(u"sign in"_q) || errLower.contains(u"age"_q) || errLower.contains(u"bot"_q)) {
+						reason = u"YouTube заблокировал анонимный IP — подключите cookies.txt ниже"_q;
+					} else if (errLower.contains(u"403"_q)) {
+						reason = u"YouTube вернул 403 — попробуйте подключить cookies.txt или сменить VPN"_q;
 					} else if (errLower.contains(u"unable to download"_q) || errLower.contains(u"urlopen"_q)) {
 						reason = u"Нет доступа к YouTube (проверьте сеть или VPN)"_q;
 					}
@@ -2163,7 +2228,7 @@ public:
 			ytBin = bundledYt;
 		}
 		if (!ytBin.isEmpty()) {
-			(*runYtDlp)(ytBin, false);
+			(*runYtDlp)(ytBin, 0);
 			return;
 		}
 
@@ -2256,7 +2321,7 @@ public:
 				&& !*writeError
 				&& *totalBytes > 500000
 				&& saveFile->commit()) {
-				(*runYtDlp)(bundledYt, false);
+				(*runYtDlp)(bundledYt, 0);
 				return;
 			}
 			saveFile->cancelWriting();
@@ -2502,11 +2567,19 @@ private:
 
 	void cleanupIdleVideoSlots() {
 		const auto now = crl::now();
+		const auto hasVisibleWindow = HasVisibleTopWindow();
+		const auto activePeerWp = _activePeerId ? peerOverride(_activePeerId) : QString();
 		const auto timeout = Extera::Bool(u"maw_opt_aggressive_gc"_q)
 			? crl::time(2500)
 			: kVideoIdleTimeout;
 		_videoSlots.erase(
 			std::remove_if(_videoSlots.begin(), _videoSlots.end(), [&](const auto &slot) {
+				if (hasVisibleWindow
+					&& slot->isPaused()
+					&& (slot->key() == _activeGlobalId
+						|| (!activePeerWp.isEmpty() && slot->key() == activePeerWp))) {
+					return false;
+				}
 				return (now - slot->lastUsedAt()) > timeout;
 			}),
 			_videoSlots.end());
@@ -2871,8 +2944,13 @@ void ShowPickChatBox(
 					} else if (e->type() == QEvent::MouseButtonRelease) {
 						const auto me = static_cast<QMouseEvent*>(e.get());
 						if (me->button() == Qt::LeftButton && row->rect().contains(me->pos())) {
+							const auto chosen = onChosen;
 							box->closeBox();
-							onChosen(peer);
+							crl::on_main(controller, [=] {
+								if (chosen) {
+									chosen(peer);
+								}
+							});
 							return base::EventFilterResult::Cancel;
 						}
 					}
@@ -3413,7 +3491,28 @@ Ui::RpWidget *AddWallpaperGrid(
 					: Maw::Glass::BlendColors(st::windowBgOver->c, accent, hovered ? 0.16 : 0.05);
 				p.fillRect(r, bg);
 
-				if (tile.type == Tile::Type::GlobalDefault || tile.type == Tile::Type::PeerInherit) {
+				auto drewStudioPreview = false;
+				if (tile.type == Tile::Type::GlobalDefault) {
+					const auto effStyle = Maw::StudioBg::EffectiveStyle();
+					if (effStyle >= 1) {
+						const auto guard = QPointer<Ui::RpWidget>(grid);
+						const auto thumb = Maw::StudioBg::Preview(
+							effStyle,
+							QSize(std::max(1, int(r.width())), std::max(1, int(r.height()))),
+							accent,
+							dark,
+							[=] { if (guard) guard->update(); });
+						if (!thumb.isNull()) {
+							DrawCoverImage(p, r, thumb);
+							QLinearGradient sc(r.left(), r.bottom() - 30., r.left(), r.bottom());
+							sc.setColorAt(0., QColor(0, 0, 0, 0));
+							sc.setColorAt(1., QColor(0, 0, 0, 200));
+							p.fillRect(QRectF(r.left(), r.bottom() - 30., r.width(), 30.), sc);
+							drewStudioPreview = true;
+						}
+					}
+				}
+				if (!drewStudioPreview && (tile.type == Tile::Type::GlobalDefault || tile.type == Tile::Type::PeerInherit)) {
 					auto c1 = pal.primaryContainer;
 					c1.setAlpha(dark ? 110 : 140);
 					p.setPen(Qt::NoPen);
@@ -3452,7 +3551,7 @@ Ui::RpWidget *AddWallpaperGrid(
 				QFont tf = st::semiboldFont;
 				tf.setPixelSize(11);
 				p.setFont(tf);
-				p.setPen(selected ? accent : st::windowFg->c);
+				p.setPen(drewStudioPreview ? Qt::white : (selected ? accent : st::windowFg->c));
 				p.drawText(
 					QRectF(r.left() + 6., r.bottom() - 24., r.width() - 12., 18.),
 					Qt::AlignCenter,
@@ -3530,7 +3629,17 @@ Ui::RpWidget *AddWallpaperGrid(
 				}
 				switch (tile.type) {
 				case Tile::Type::GlobalDefault:
-					WallpaperEngine::Instance().setGlobalWallpaper(QString());
+					if (controller) {
+						const auto guard = QPointer<Ui::RpWidget>(grid);
+						Maw::StudioBg::ShowPickerBox(controller, [=] {
+							WallpaperEngine::Instance().setGlobalWallpaper(QString());
+							if (guard) {
+								guard->update();
+							}
+						});
+					} else {
+						WallpaperEngine::Instance().setGlobalWallpaper(QString());
+					}
 					break;
 				case Tile::Type::PeerInherit:
 					if (targetPeer) {
@@ -4085,6 +4194,33 @@ void ShowAddUrlBox(
 
 		AddDownloadProgressBanner(content, QMargins(st::boxRowPadding.left(), 8, st::boxRowPadding.right(), 4));
 
+		const auto cookiesPath = ToolsDir() + u"/cookies.txt"_q;
+		const auto cookiesLabel = [=] {
+			return (QFileInfo::exists(cookiesPath) && QFileInfo(cookiesPath).size() > 32)
+				? u"YouTube cookies.txt подключён (заменить...)"_q
+				: u"Подключить cookies.txt для YouTube (если просит вход)..."_q;
+		};
+		const auto cookiesBtn = content->add(
+			object_ptr<Ui::SettingsButton>(
+				content,
+				rpl::single(cookiesLabel()),
+				st::settingsButtonNoIcon));
+		cookiesBtn->setClickedCallback([=] {
+			const auto picked = QFileDialog::getOpenFileName(
+				nullptr,
+				u"Выберите файл cookies.txt (Netscape)"_q,
+				QString(),
+				u"Cookies (*.txt);;Все файлы (*.*)"_q);
+			if (picked.isEmpty()) {
+				return;
+			}
+			QDir().mkpath(ToolsDir());
+			QFile::remove(cookiesPath);
+			if (QFile::copy(picked, cookiesPath)) {
+				controller->showToast(u"cookies.txt сохранён — нажмите «Скачать и применить»"_q);
+			}
+		});
+
 		Ui::AddDividerText(
 			content,
 			rpl::single(
@@ -4484,129 +4620,6 @@ void ShowSettingsBox(not_null<Window::SessionController*> controller) {
 				addSlider(u"Скорость видео"_q, u"maw_video_bg_speed"_q, 25, 200, u"%"_q);
 				addSlider(u"Макс. частота кадров (FPS)"_q, u"maw_video_bg_fps"_q, 15, 120, u" fps"_q);
 
-				// Built-in 21 Live Wallpapers Catalog
-				Ui::AddSubsectionTitle(
-					tabContainer,
-					rpl::single(u"Каталог готовых живых обоев (21)"_q));
-				const auto catalog = tabContainer->add(
-					object_ptr<Ui::RpWidget>(tabContainer),
-					st::boxRowPadding);
-				const auto catCount = Maw::LiveWallpapers::Count();
-				const auto catRows = (catCount + 2) / 3;
-				const auto catTileH = 74;
-				const auto catGap = 8;
-				catalog->resize(catalog->width(), catRows * catTileH + (catRows - 1) * catGap + 4);
-				catalog->setCursor(style::cur_pointer);
-				catalog->setMouseTracking(true);
-
-				struct CatState {
-					int hovered = -1;
-					int loadingIdx = 0;
-				};
-				const auto cs = catalog->lifetime().make_state<CatState>();
-
-				const auto catRectAt = [=](int zeroIdx) -> QRectF {
-					const auto col = zeroIdx % 3;
-					const auto row = zeroIdx / 3;
-					const auto cw = qreal(std::max(1, catalog->width() - 2 * catGap)) / 3.;
-					return QRectF(col * (cw + catGap), 2. + row * (catTileH + catGap), cw, catTileH);
-				};
-
-				catalog->paintRequest() | rpl::on_next([=](QRect) {
-					QPainter p(catalog);
-					auto hq = PainterHighQualityEnabler(p);
-					const auto accent = Maw::Glass::AccentColor();
-					const auto guard = QPointer<Ui::RpWidget>(catalog);
-					for (auto i = 0; i < catCount; ++i) {
-						const auto idx = i + 1;
-						const auto r = catRectAt(i);
-						const auto thumb = Maw::LiveWallpapers::Thumbnail(idx, [=] {
-							if (guard) guard->update();
-						});
-						QPainterPath clip;
-						clip.addRoundedRect(r, 11., 11.);
-						p.save();
-						p.setClipPath(clip);
-						if (!thumb.isNull()) {
-							DrawCoverImage(p, r, thumb);
-						} else {
-							p.fillRect(r, st::windowBgOver->c);
-						}
-						QLinearGradient sc(r.left(), r.bottom() - 28., r.left(), r.bottom());
-						sc.setColorAt(0., QColor(0, 0, 0, 0));
-						sc.setColorAt(1., QColor(0, 0, 0, 200));
-						p.fillRect(QRectF(r.left(), r.bottom() - 28., r.width(), 28.), sc);
-
-						QFont tf = st::semiboldFont;
-						tf.setPixelSize(10);
-						p.setFont(tf);
-						p.setPen(Qt::white);
-						const auto label = (cs->loadingIdx == idx)
-							? u"Загрузка..."_q
-							: Maw::LiveWallpapers::Name(idx);
-						p.drawText(
-							QRectF(r.left() + 6., r.bottom() - 19., r.width() - 12., 15.),
-							Qt::AlignLeft | Qt::AlignVCenter,
-							QFontMetrics(tf).elidedText(label, Qt::ElideRight, std::max(10, int(r.width() - 12.))));
-						p.restore();
-
-						if (cs->hovered == i) {
-							p.setPen(QPen(accent, 1.8));
-							p.setBrush(Qt::NoBrush);
-							p.drawRoundedRect(r.adjusted(0.9, 0.9, -0.9, -0.9), 11., 11.);
-						}
-					}
-				}, catalog->lifetime());
-
-				base::install_event_filter(catalog, [=](not_null<QEvent*> e) {
-					const auto hit = [&](QPointF pos) {
-						for (auto i = 0; i < catCount; ++i) {
-							if (catRectAt(i).contains(pos)) return i;
-						}
-						return -1;
-					};
-					if (e->type() == QEvent::MouseMove) {
-						const auto idx = hit(static_cast<QMouseEvent*>(e.get())->position());
-						if (idx != cs->hovered) {
-							cs->hovered = idx;
-							catalog->update();
-						}
-					} else if (e->type() == QEvent::Leave) {
-						cs->hovered = -1;
-						catalog->update();
-					} else if (e->type() == QEvent::MouseButtonRelease) {
-						const auto me = static_cast<QMouseEvent*>(e.get());
-						const auto i = hit(me->position());
-						if (me->button() == Qt::LeftButton && i >= 0) {
-							const auto idx = i + 1;
-							cs->loadingIdx = idx;
-							catalog->update();
-							const auto guard = QPointer<Ui::RpWidget>(catalog);
-							const auto name = Maw::LiveWallpapers::Name(idx);
-							Maw::LiveWallpapers::DownloadVideo(idx, [=](QString mp4Path) {
-								if (guard) {
-									cs->loadingIdx = 0;
-									guard->update();
-								}
-								if (!mp4Path.isEmpty()) {
-									const auto id = WallpaperEngine::Instance().addLocalFile(
-										mp4Path,
-										name,
-										MediaKind::Preset,
-										false);
-									if (!id.isEmpty()) {
-										WallpaperEngine::Instance().setGlobalWallpaper(id);
-										controller->showToast(u"Обои установлены: "_q + name);
-									}
-								} else {
-									controller->showToast(u"Не удалось скачать обои"_q);
-								}
-							});
-							return base::EventFilterResult::Cancel;
-						}
-					}
-					return base::EventFilterResult::Continue;
-				});
 			}
 
 			tabContainer->resizeToWidth(box->width());

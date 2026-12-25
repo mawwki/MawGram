@@ -1695,12 +1695,8 @@ void PeerListContent::paintEvent(QPaintEvent *e) {
 	Painter p(this);
 
 	const auto clip = e->rect();
-	if (style::Md3Grouped()
-		&& property("md3GroupedRow").toBool()
-		&& _controller->computeListSt().bg->c.alpha() == 0) {
-		p.fillRect(clip, st::windowBg);
-		Ui::PaintGroupedRow(p, this, st::windowBg->c, false);
-	}
+	// Grouped row background is painted by SetupGroupedRowBackground's sibling widget;
+	// do not fill clip with opaque windowBg behind rounded corners.
 	const auto repaintByStatusAfter = _repaintByStatus.remainingTime();
 	auto repaintAfterMin = repaintByStatusAfter;
 
@@ -1710,7 +1706,8 @@ void PeerListContent::paintEvent(QPaintEvent *e) {
 	const auto yTo = clip.y() + clip.height() - rowsTopCached;
 	const auto count = shownRowsCount();
 	const auto exdGrouped = style::Md3Grouped()
-		&& property("exdGroupedList").toBool();
+		&& (property("exdGroupedList").toBool()
+			|| property("md3GroupedRow").toBool());
 	if (property("mawTransparentBg").toBool()) {
 		if (Maw::Glass::Enabled()) {
 			if (!Maw::Glass::UnifiedBackground()) {
@@ -2183,7 +2180,8 @@ crl::time PeerListContent::paintRow(
 		&& st.button.textBg->c.alpha() == 255
 		&& !property("mawTransparentBg").toBool()
 		&& !(style::Md3Grouped()
-			&& property("exdGroupedList").toBool())) {
+			&& (property("exdGroupedList").toBool()
+				|| property("md3GroupedRow").toBool()))) {
 		const auto ratio = style::DevicePixelRatio();
 		_rowsScrollCache.paintRow(
 			p,
@@ -2241,19 +2239,55 @@ void PeerListContent::paintRowContent(
 			p.fillRect(0, 0, outerWidth, _rowHeight, st::windowBgOver);
 		}
 	} else if (!(style::Md3Grouped()
-			&& property("exdGroupedList").toBool())) {
-		p.fillRect(0, 0, outerWidth, _rowHeight, bg);
+			&& (property("exdGroupedList").toBool()
+				|| property("md3GroupedRow").toBool()))) {
+		const auto rowFill = (style::Md3ExpressiveSurface()
+			&& !selected
+			&& bg->c == st::windowBg->c)
+			? QBrush(style::CurrentMd3Palette(
+				Window::Theme::IsNightMode()).surfaceContainerLow)
+			: QBrush(bg);
+		p.fillRect(0, 0, outerWidth, _rowHeight, rowFill);
 	} else if (selected) {
 		auto hq = PainterHighQualityEnabler(p);
+		const auto inset = style::ConvertScale(10);
 		const auto radius = style::ConvertScale(12);
+		const auto hoverRect = QRectF(
+			inset + style::ConvertScale(2),
+			style::ConvertScale(1),
+			std::max(0, outerWidth - 2 * (inset + style::ConvertScale(2))),
+			std::max(0, _rowHeight - style::ConvertScale(2)));
 		p.setPen(Qt::NoPen);
-		p.setBrush(st.button.textBgOver);
-		p.drawRoundedRect(
-			QRect(0, 0, outerWidth, _rowHeight),
-			radius,
-			radius);
+		if (style::Md3ExpressiveSurface()) {
+			const auto pal = style::CurrentMd3Palette(
+				Window::Theme::IsNightMode());
+			auto hoverFill = pal.primaryContainer;
+			hoverFill.setAlphaF(0.32);
+			p.setBrush(hoverFill);
+		} else {
+			p.setBrush(st.button.textBgOver);
+		}
+		p.drawRoundedRect(hoverRect, radius, radius);
 	}
-	row->paintRipple(p, st, 0, 0, outerWidth);
+	if (style::Md3Grouped()
+		&& (property("exdGroupedList").toBool()
+			|| property("md3GroupedRow").toBool())) {
+		const auto inset = style::ConvertScale(10);
+		const auto radius = style::ConvertScale(12);
+		const auto clipRect = QRectF(
+			inset,
+			0,
+			std::max(0, outerWidth - 2 * inset),
+			_rowHeight);
+		auto clipPath = QPainterPath();
+		clipPath.addRoundedRect(clipRect, radius, radius);
+		p.save();
+		p.setClipPath(clipPath, Qt::IntersectClip);
+		row->paintRipple(p, st, 0, 0, outerWidth);
+		p.restore();
+	} else {
+		row->paintRipple(p, st, 0, 0, outerWidth);
+	}
 	row->paintUserpic(
 		p,
 		st,

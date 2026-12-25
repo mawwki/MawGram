@@ -27,6 +27,7 @@
 #include <QtGui/QRadialGradient>
 #include <QtGui/QTextCursor>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QScrollBar>
 #include <QtWidgets/QTextEdit>
 
 #include <algorithm>
@@ -163,6 +164,31 @@ public:
 				}
 			});
 
+		if (const auto vbar = _edit->verticalScrollBar()) {
+			QObject::connect(
+				vbar,
+				&QScrollBar::valueChanged,
+				this,
+				[=] {
+					if (Enabled()) {
+						syncCaretTarget(true);
+						update();
+					}
+				});
+		}
+		if (const auto hbar = _edit->horizontalScrollBar()) {
+			QObject::connect(
+				hbar,
+				&QScrollBar::valueChanged,
+				this,
+				[=] {
+					if (Enabled()) {
+						syncCaretTarget(true);
+						update();
+					}
+				});
+		}
+
 		Extera::Config::Instance().changes(
 		) | rpl::on_next([=](const QString &key) {
 			if (key.startsWith(u"maw_typing_"_q)) {
@@ -195,7 +221,9 @@ protected:
 			if (Enabled()) {
 				_prevCaretRect = _edit->cursorRect();
 				_blinkClock = 0.f;
-				syncCaretTarget(false);
+				if (SmoothCaret() && _focused) {
+					startTicking();
+				}
 			}
 		}
 		return RpWidget::eventFilter(watched, event);
@@ -628,6 +656,17 @@ private:
 			}),
 			_sparks.end());
 
+		if (_edit) {
+			const auto cr = _edit->cursorRect();
+			const auto liveTarget = QPointF(cr.left() + 1.0, cr.top());
+			_caretH = std::max(14.f, float(cr.height()));
+			if (!_hasCaret
+				|| std::abs(liveTarget.y() - _caretCur.y()) > _caretH * 2.5f) {
+				_caretCur = liveTarget;
+				_hasCaret = true;
+			}
+			_caretTarget = liveTarget;
+		}
 		const auto speedMul = std::clamp(Speed() / 100.f, 0.5f, 2.0f);
 		const auto follow = 1.f - std::exp(-22.f * speedMul * dt);
 		_caretCur.setX(_caretCur.x() + (_caretTarget.x() - _caretCur.x()) * follow);
@@ -656,8 +695,8 @@ private:
 				int(std::floor(_caretCur.y())) - 4,
 				14,
 				int(std::ceil(_caretH)) + 8);
-			update(caretRect.united(_prevCaretRect).intersected(rect()));
-			_prevCaretRect = caretRect;
+			update(caretRect.united(_lastRepaintRect).intersected(rect()));
+			_lastRepaintRect = caretRect;
 		}
 	}
 
@@ -672,6 +711,7 @@ private:
 	std::vector<Spark> _sparks;
 
 	QRect _prevCaretRect;
+	QRect _lastRepaintRect;
 	QPointF _caretCur;
 	QPointF _caretTarget;
 	float _caretH = 18.f;

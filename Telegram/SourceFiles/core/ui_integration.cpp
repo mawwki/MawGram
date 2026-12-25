@@ -537,9 +537,15 @@ bool UiIntegration::handleUrlClick(
 		const QVariant &context) {
 	// Only our own token may be added below, never one that came with it,
 	// unless the url itself was given to us by the server for this login.
-	const auto url = context.value<ClickHandlerContext>().keepWebAuthTokens
+	auto url = context.value<ClickHandlerContext>().keepWebAuthTokens
 		? original
 		: UrlWithoutWebAuthTokens(original);
+	if (url.startsWith(u"margybtn://"_q, Qt::CaseInsensitive)) {
+		const auto uPos = url.indexOf(u"&u="_q);
+		if (uPos > 0) {
+			url = url.mid(uPos + 3);
+		}
+	}
 	const auto local = Core::TryConvertUrlToLocal(url);
 	if (Core::InternalPassportOrOAuthLink(local)) {
 		return true;

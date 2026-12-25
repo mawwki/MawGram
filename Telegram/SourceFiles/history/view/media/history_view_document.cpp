@@ -811,7 +811,7 @@ QSize Document::countOptimalSize() {
 		auto previeww = maxWidth
 			- st::msgPadding.left()
 			- st::msgPadding.right();
-		minHeight += _textPreview.countHeight(previeww, true);
+		minHeight += _textPreview.countHeight(previeww, false);
 		if (isBubbleBottom() && !hasTranscribe) {
 			minHeight += st::msgPadding.bottom();
 			if (!Get<HistoryDocumentCaptioned>()) {
@@ -872,7 +872,7 @@ QSize Document::countCurrentSize(int newWidth) {
 	}
 	auto captionw = newWidth - st::msgPadding.left() - st::msgPadding.right();
 	if (preview) {
-		newHeight += _textPreview.countHeight(captionw, true);
+		newHeight += _textPreview.countHeight(captionw, false);
 		if (captioned || hasTranscribe) {
 			newHeight += st::mediaCaptionSkip;
 		} else if (isBubbleBottom()) {
@@ -1275,6 +1275,11 @@ void Document::draw(
 	if (mode == LayoutMode::Full
 		&& !_textPreview.isEmpty()
 		&& _textPreviewLaidOut) {
+		const auto previewHeight = _textPreview.countHeight(captionw, false);
+		p.save();
+		p.setClipRect(
+			QRect(st::msgPadding.left(), captiontop, captionw, previewHeight),
+			Qt::IntersectClip);
 		p.setPen(stm->historyTextFg);
 		_textPreview.draw(p, {
 			.position = { st::msgPadding.left(), captiontop },
@@ -1288,8 +1293,8 @@ void Document::draw(
 			.now = context.now,
 			.useFullWidth = true,
 		});
-		captiontop += _textPreview.countHeight(captionw, true)
-			+ st::mediaCaptionSkip;
+		p.restore();
+		captiontop += previewHeight + st::mediaCaptionSkip;
 	}
 	if (voice && !voice->transcribeText.isEmpty()) {
 		p.setPen(stm->historyTextFg);
@@ -1640,7 +1645,7 @@ TextState Document::textState(
 		const auto previeww = width
 			- st::msgPadding.left()
 			- st::msgPadding.right();
-		const auto previewHeight = _textPreview.countHeight(previeww, true);
+		const auto previewHeight = _textPreview.countHeight(previeww, false);
 		if (point.y() >= bottom && point.y() < bottom + previewHeight) {
 			const auto inner = _textPreview.getState(
 				point - QPoint(st::msgPadding.left(), bottom),

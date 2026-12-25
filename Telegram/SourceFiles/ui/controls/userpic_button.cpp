@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/controls/userpic_button.h"
+#include "ui/userpic_view.h"
+#include "extera/maw_glass.h"
 #include "extera/extera_plugins.h"
 #include "extera/extera_streamer.h"
 
@@ -65,6 +67,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Ui {
 namespace {
+
+[[nodiscard]] QPainterPath UserpicButtonShapePath(const QRectF &rect) {
+	const auto shape = Maw::Glass::AvatarShape();
+	if (shape > 0) {
+		return Maw::Glass::AvatarShapePath(rect, shape, Maw::Glass::AvatarRotate());
+	}
+	auto path = QPainterPath();
+	const auto corners = Ui::UserpicCorners();
+	if (corners >= 28) {
+		path.addEllipse(rect);
+	} else {
+		const auto radius = rect.width() * corners / 56.;
+		path.addRoundedRect(rect, radius, radius);
+	}
+	return path;
+}
 
 [[nodiscard]] bool IsCameraAvailable() {
 	return (Core::App().calls().currentCall() == nullptr)
@@ -743,12 +761,7 @@ void UserpicButton::paintUserpicFrame(Painter &p, QPoint photoPosition) {
 			auto hq = PainterHighQualityEnabler(p);
 			auto path = QPainterPath();
 			const auto rect = QRectF(photoPosition, QSizeF(_st.photoSize, _st.photoSize));
-			if (Ui::UserpicCorners() < 28) {
-				const auto radius = _st.photoSize * Ui::UserpicCorners() / 56.;
-				path.addRoundedRect(rect, radius, radius);
-			} else {
-				path.addEllipse(rect);
-			}
+			path = UserpicButtonShapePath(rect);
 			p.save();
 			p.setClipPath(path);
 			p.drawImage(
@@ -790,11 +803,6 @@ void UserpicButton::paintUserpicFrame(Painter &p, QPoint photoPosition) {
 				_roundingCorners = Images::CornersMask(radius);
 			}
 			request.rounding = Images::CornersMaskRef(_roundingCorners);
-		} else {
-			if (_ellipseMask.size() != request.outer) {
-				_ellipseMask = Images::EllipseMask(size);
-			}
-			request.mask = _ellipseMask;
 		}
 		auto frame = _streamed->frame(request);
 
@@ -813,7 +821,13 @@ void UserpicButton::paintUserpicFrame(Painter &p, QPoint photoPosition) {
 				_monoforumMask);
 			q.end();
 		}
+		p.save();
+		if (!useForumShape() && _shape != PeerUserpicShape::Monoforum) {
+			p.setRenderHint(QPainter::Antialiasing);
+			p.setClipPath(UserpicButtonShapePath(QRectF(photoPosition, size)));
+		}
 		p.drawImage(QRect(photoPosition, size), frame);
+		p.restore();
 		if (!paused) {
 			_streamed->markFrameShown();
 		}
@@ -1270,7 +1284,7 @@ void UserpicButton::fillShape(QPainter &p, QBrush brush) const {
 		const auto radius = size * Ui::ForumUserpicRadiusMultiplier();
 		p.drawRoundedRect(0, 0, size, size, radius, radius);
 	} else {
-		p.drawEllipse(0, 0, size, size);
+		Ui::DrawUserpicShape(p, QRectF(0, 0, size, size));
 	}
 }
 

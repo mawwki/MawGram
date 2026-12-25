@@ -1388,7 +1388,7 @@ void ShowStore(not_null<Window::SessionController*> controller) {
 		const auto guard = QPointer<Ui::GenericBox>(box.get());
 		auto req = QNetworkRequest(QUrl(kCatalogUrl));
 		req.setTransferTimeout(10000);
-		req.setRawHeader("User-Agent", "MawGram/0.6.8");
+		req.setRawHeader("User-Agent", "MawGram/0.7.0");
 		const auto reply = Extera::SharedNetworkManager()->get(req);
 		QObject::connect(reply, &QNetworkReply::finished, [=] {
 			reply->deleteLater();

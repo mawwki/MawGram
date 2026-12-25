@@ -575,6 +575,58 @@ HistoryItem *Instance::itemByIndex(not_null<Data*> data, int index) {
 	return data->history->owner().message(fullId);
 }
 
+int Instance::playlistCount(AudioMsgId::Type type) const {
+	const auto data = getData(type);
+	return (data && data->playlistSlice)
+		? data->playlistSlice->size()
+		: 0;
+}
+
+AudioMsgId Instance::playlistTrackAt(
+		AudioMsgId::Type type,
+		int index) const {
+	const auto data = getData(type);
+	if (!data
+		|| !data->playlistSlice
+		|| !data->history
+		|| index < 0
+		|| index >= data->playlistSlice->size()) {
+		return {};
+	}
+	const auto fullId = (*data->playlistSlice)[index];
+	const auto item = data->history->owner().message(fullId);
+	const auto media = item ? item->media() : nullptr;
+	const auto document = media ? media->document() : nullptr;
+	return document ? AudioMsgId(document, fullId) : AudioMsgId();
+}
+
+int Instance::playlistCurrentIndex(AudioMsgId::Type type) const {
+	const auto data = getData(type);
+	return (data && data->playlistIndex)
+		? *data->playlistIndex
+		: -1;
+}
+
+bool Instance::playPlaylistIndex(AudioMsgId::Type type, int index) {
+	const auto data = getData(type);
+	if (!data) {
+		return false;
+	}
+	const auto item = itemByIndex(data, index);
+	const auto media = item ? item->media() : nullptr;
+	const auto document = media ? media->document() : nullptr;
+	if (!document || media->ttlSeconds()) {
+		return false;
+	}
+	play(
+		AudioMsgId(document, item->fullId()),
+		PlaylistContext{
+			data->topicRootId,
+			data->monoforumPeerId,
+		});
+	return true;
+}
+
 AudioMsgId Instance::trackInItem(
 		not_null<const Data*> data,
 		int delta) const {

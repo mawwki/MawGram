@@ -20,6 +20,9 @@
     <file alias="art/cats/cat_fat.png">../../icons/extera/cats/cat_fat.png</file>
     <file alias="art/cats/cat_round.png">../../icons/extera/cats/cat_round.png</file>
     <file alias="art/cats/cat_sit.png">../../icons/extera/cats/cat_sit.png</file>
+    <file alias="art/komaru_silver.png">../../art/komaru_silver.png</file>
+    <file alias="art/komaru_gold.png">../../art/komaru_gold.png</file>
+    <file alias="art/komaru_diamond.png">../../art/komaru_diamond.png</file>
     <file alias="art/themeimage.jpg">../../art/themeimage.jpg</file>
     <file alias="art/round_placeholder.jpg">../../art/round_placeholder.jpg</file>
     <file alias="art/cocoon.webp">../../art/cocoon.webp</file>

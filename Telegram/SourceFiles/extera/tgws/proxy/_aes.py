@@ -19,15 +19,31 @@ except ImportError:
     import ctypes.util
 
     def _load_libcrypto():
+        import os
+        import sys
         name = ctypes.util.find_library("crypto")
         candidates = []
         if name:
             candidates.append(name)
         candidates += [
+            "libcrypto-3-x64.dll", "libcrypto-3.dll",
+            "libcrypto-1_1-x64.dll", "libcrypto-1_1.dll", "libcrypto.dll",
             "libcrypto.so.3", "libcrypto.so.1.1", "libcrypto.so.1.0.0",
             "libcrypto.so", "/opt/lib/libcrypto.so",
             "/opt/lib/libcrypto.so.1.1", "/opt/lib/libcrypto.so.3",
         ]
+        for base in (getattr(sys, "_MEIPASS", None), sys.prefix,
+                     os.path.dirname(sys.executable),
+                     os.path.dirname(os.path.dirname(sys.executable))):
+            if base:
+                for sub in ("", "DLLs", "bin", "lib"):
+                    d = os.path.join(base, sub)
+                    candidates += [
+                        os.path.join(d, "libcrypto-3-x64.dll"),
+                        os.path.join(d, "libcrypto-3.dll"),
+                        os.path.join(d, "libcrypto.so.3"),
+                        os.path.join(d, "libcrypto.so.1.1"),
+                    ]
         last_err = None
         for c in candidates:
             try:

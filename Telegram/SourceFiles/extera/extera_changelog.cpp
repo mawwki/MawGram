@@ -121,7 +121,7 @@ void Load(Fn<void()> done) {
 	}
 	state.loading = true;
 	auto request = QNetworkRequest(QUrl(
-		u"https://api.github.com/repos/metawka/MawGram/releases?per_page=%1"_q
+		u"https://api.github.com/repos/mawwki/MawGram/releases?per_page=%1"_q
 			.arg(kMaxReleases)));
 	request.setRawHeader("Accept", "application/vnd.github+json");
 	request.setRawHeader("User-Agent", "MawGram");

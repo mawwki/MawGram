@@ -9953,6 +9953,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_exd_ws_secure" = "Secure port 443 for Cloudflare";
 "lng_exd_ws_log" = "Log to tdata/tgws.log";
 "lng_exd_ws_settings_about" = "Lists are separated by commas. The proxy restarts after saving.";
+"lng_exd_ws_auto" = "Automatic setup (hardware and network)";
+"lng_exd_ws_repair" = "Check and repair";
+"lng_exd_mtproxy_use" = "Use MTProto proxy (auto)";
+"lng_exd_mtproxy_about" = "Automatically finds working MTProto proxies at t.me/ProxyMTProto, checks them and can use a fallback proxy if tg-ws-proxy fails.";
+"lng_exd_mtproxy_settings" = "MTProto proxy settings";
+"lng_exd_mtproxy_auto" = "Auto-update proxy list";
+"lng_exd_mtproxy_fallback" = "Fallback if tg-ws-proxy fails";
+"lng_exd_mtproxy_refresh" = "Find working proxies now";
+"lng_exd_mtproxy_connect" = "Connect best proxy";
+"lng_exd_mtproxy_settings_about" = "The proxy list is loaded from @ProxyMTProto and checked for availability. Settings are saved on this device.";
 "lng_exd_right_click_incoming" = "Double right click on incoming";
 "lng_exd_right_click_outgoing" = "Double right click on outgoing";
 "lng_exd_local_premium" = "Local Telegram Premium";

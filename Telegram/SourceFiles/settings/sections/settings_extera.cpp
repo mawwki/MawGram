@@ -1,6 +1,7 @@
 #include "settings/sections/settings_extera.h"
 
 #include <QtCore/QRegularExpression>
+#include <QtCore/QTimer>
 
 #include "ui/search_field_controller.h"
 
@@ -11,6 +12,7 @@
 #include "extera/extera_app_icon.h"
 #include "extera/exd_md3.h"
 #include "extera/maw_glass.h"
+#include "extera/maw_margygram.h"
 #include "extera/maw_typing_anim.h"
 #include "extera/maw_video_bg.h"
 #include "extera/maw_optimization.h"
@@ -23,6 +25,7 @@
 #include "ui/widgets/popup_menu.h"
 #include "base/event_filter.h"
 #include "extera/extera_ws_proxy.h"
+#include "extera/extera_mtproxy.h"
 #include "ui/style/style_core_font.h"
 #include "core/core_settings.h"
 #include "ui/boxes/choose_language_box.h"
@@ -1574,17 +1577,13 @@ void ShowWsProxySettings(not_null<Window::SessionController*> controller) {
 			field(u"ws_proxy_fake_tls"_q, tr::lng_exd_ws_fake_tls(), false),
 		};
 		const auto checks = std::vector{
+			check(u"ws_proxy_auto"_q, tr::lng_exd_ws_auto()),
 			check(u"ws_proxy_cf"_q, tr::lng_exd_ws_cf()),
 			check(u"ws_proxy_h2"_q, tr::lng_exd_ws_h2()),
 			check(u"ws_proxy_secure"_q, tr::lng_exd_ws_secure()),
 			check(u"ws_proxy_log"_q, tr::lng_exd_ws_log()),
 		};
-		Ui::AddSkip(box->verticalLayout());
-		box->addRow(object_ptr<Ui::FlatLabel>(
-			box,
-			tr::lng_exd_ws_settings_about(),
-			st::boxDividerLabel));
-		box->addButton(tr::lng_settings_save(), [=] {
+		const auto saveFields = [=] {
 			for (const auto &[key, input] : numbers) {
 				auto ok = false;
 				const auto value = input->getLastText().trimmed().toInt(&ok);
@@ -1598,7 +1597,104 @@ void ShowWsProxySettings(not_null<Window::SessionController*> controller) {
 			for (const auto &[key, checkbox] : checks) {
 				Config().setBool(key, checkbox->checked());
 			}
+		};
+		const auto status = box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			Extera::WsProxy::StatusText()
+				+ u"\n"_q
+				+ Extera::WsProxy::AutoSummary(),
+			st::boxDividerLabel));
+		const auto updateStatus = [=] {
+			status->setText(
+				Extera::WsProxy::StatusText()
+				+ u"\n"_q
+				+ Extera::WsProxy::AutoSummary());
+		};
+		const auto statusTimer = new QTimer(box);
+		QObject::connect(
+			statusTimer,
+			&QTimer::timeout,
+			box,
+			updateStatus);
+		statusTimer->start(1000);
+		const auto repair = box->addRow(object_ptr<Ui::SettingsButton>(
+			box,
+			tr::lng_exd_ws_repair(),
+			st::settingsButtonNoIcon));
+		repair->setClickedCallback([=] {
+			saveFields();
+			Extera::WsProxy::ForceRepair();
+			updateStatus();
+		});
+		Ui::AddSkip(box->verticalLayout());
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			tr::lng_exd_ws_settings_about(),
+			st::boxDividerLabel));
+		box->addButton(tr::lng_settings_save(), [=] {
+			saveFields();
 			Extera::WsProxy::Restart();
+			box->closeBox();
+		});
+		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+	}));
+}
+
+void ShowMtProxySettings(not_null<Window::SessionController*> controller) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(tr::lng_exd_mtproxy_settings());
+		box->setWidth(st::boxWideWidth);
+		const auto check = [&](const QString &key, rpl::producer<QString> text) {
+			const auto result = box->addRow(
+				object_ptr<Ui::Checkbox>(
+					box,
+					std::move(text),
+					Extera::Bool(key),
+					st::defaultBoxCheckbox),
+				st::boxRowPadding + QMargins(0, st::boxLittleSkip, 0, 0));
+			return std::make_pair(key, result);
+		};
+		const auto checks = std::vector{
+			check(u"mtproxy_auto"_q, tr::lng_exd_mtproxy_auto()),
+			check(u"mtproxy_fallback"_q, tr::lng_exd_mtproxy_fallback()),
+		};
+		const auto status = box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			Extera::MtProxy::StatusText(),
+			st::boxDividerLabel));
+		const auto refresh = box->addRow(object_ptr<Ui::SettingsButton>(
+			box,
+			tr::lng_exd_mtproxy_refresh(),
+			st::settingsButtonNoIcon));
+		refresh->setClickedCallback([=] {
+			Extera::MtProxy::Refresh();
+			status->setText(Extera::MtProxy::StatusText());
+		});
+		const auto connect = box->addRow(object_ptr<Ui::SettingsButton>(
+			box,
+			tr::lng_exd_mtproxy_connect(),
+			st::settingsButtonNoIcon));
+		connect->setClickedCallback([=] {
+			Extera::MtProxy::ActivateBest();
+			status->setText(Extera::MtProxy::StatusText());
+		});
+		Ui::AddSkip(box->verticalLayout());
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			tr::lng_exd_mtproxy_settings_about(),
+			st::boxDividerLabel));
+		const auto timer = new QTimer(box);
+		QObject::connect(timer, &QTimer::timeout, box, [=] {
+			status->setText(Extera::MtProxy::StatusText());
+		});
+		timer->start(1000);
+		box->addButton(tr::lng_settings_save(), [=] {
+			for (const auto &[key, checkbox] : checks) {
+				Config().setBool(key, checkbox->checked());
+			}
+			if (Extera::Bool(u"mtproxy_auto"_q)) {
+				Extera::MtProxy::Refresh();
+			}
 			box->closeBox();
 		});
 		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
@@ -1632,6 +1728,28 @@ void PartGeneral1(SectionBuilder &builder) {
 		});
 		builder.addAbout(tr::lng_exd_ws_proxy_about());
 	}
+
+	builder.addSkip();
+	builder.card([&] {
+		AddCoreToggle(
+			builder,
+			u"mtproxy_use"_q,
+			tr::lng_exd_mtproxy_use(),
+			[] { return Extera::MtProxy::Enabled(); },
+			[](bool v) { Extera::MtProxy::SetEnabled(v); });
+		builder.addButton({
+			.id = u"extera/mtproxy_settings"_q,
+			.title = tr::lng_exd_mtproxy_settings(),
+			.st = &st::settingsButtonNoIcon,
+			.onClick = [=] {
+				if (controller) {
+					ShowMtProxySettings(controller);
+				}
+			},
+			.keywords = { u"proxy"_q, u"mtproto"_q, u"mtproxy"_q },
+		});
+	});
+	builder.addAbout(tr::lng_exd_mtproxy_about());
 }
 
 void PartGeneral2(SectionBuilder &builder) {
@@ -2467,6 +2585,11 @@ void PartAppearance1(SectionBuilder &builder) {
 			builder,
 			u"sender_mini_avatars"_q,
 			tr::lng_extera_mini_avatars());
+		AddToggle(
+			builder,
+			u"maw_hide_chatlist_avatars"_q,
+			rpl::single(u"Скрыть аватарки в списке чатов"_q),
+			{ u"avatar"_q, u"аватар"_q, u"аватарки"_q, u"скрыть"_q, u"чаты"_q });
 	});
 	AddAbout(builder, tr::lng_extera_chat_list_about());
 }
@@ -5468,101 +5591,34 @@ void BuildFun(SectionBuilder &builder) {
 		});
 		AddAbout(builder, tr::lng_exd_cat_fun_about());
 		builder.addSkip();
+		const auto controller = builder.controller();
 		builder.card([&] {
-			AddToggle(
-				builder,
-				u"margy_badges"_q,
-				rpl::single(u"Значки MargyGram"_q),
-				{ u"margy"_q, u"badge"_q, u"значки"_q, u"бейджи"_q },
-				nullptr,
-				false,
-				&st::menuIconInfo);
-			AddToggle(
-				builder,
-				u"margy_othergram_badges"_q,
-				rpl::single(u"Значки OtherGram"_q),
-				{ u"othergram"_q, u"margy"_q, u"badge"_q, u"значки"_q },
-				nullptr,
-				false,
-				&st::menuIconInfo);
-			AddToggle(
-				builder,
-				u"margy_profile_banners"_q,
-				rpl::single(u"Баннеры профилей MargyGram"_q),
-				{ u"margy"_q, u"banner"_q, u"баннер"_q, u"профиль"_q },
-				nullptr,
-				false,
-				&st::menuIconPhoto);
-			AddToggle(
-				builder,
-				u"margy_profile_gradients"_q,
-				rpl::single(u"Градиенты профилей MargyGram"_q),
-				{ u"margy"_q, u"gradient"_q, u"градиент"_q, u"профиль"_q },
-				nullptr,
-				false,
-				&st::menuIconPalette);
-			AddToggle(
-				builder,
-				u"margy_streaks"_q,
-				rpl::single(u"Серии сообщений (огоньки) MargyGram"_q),
-				{ u"margy"_q, u"streak"_q, u"огонек"_q, u"серия"_q },
-				nullptr,
-				false,
-				&st::menuIconFave);
-		});
-		builder.card([&] {
-			AddToggle(
-				builder,
-				u"margy_markup_size"_q,
-				rpl::single(u"Форматирование: размер текста"_q),
-				{ u"margy"_q, u"markup"_q, u"size"_q, u"размер"_q },
-				nullptr,
-				false,
-				&st::menuIconCustomize);
-			AddToggle(
-				builder,
-				u"margy_markup_dim"_q,
-				rpl::single(u"Форматирование: затемнение текста"_q),
-				{ u"margy"_q, u"markup"_q, u"dim"_q, u"затемнение"_q },
-				nullptr,
-				false,
-				&st::menuIconCustomize);
-			AddToggle(
-				builder,
-				u"margy_markup_rainbow"_q,
-				rpl::single(u"Форматирование: радужный текст"_q),
-				{ u"margy"_q, u"markup"_q, u"rainbow"_q, u"радуга"_q },
-				nullptr,
-				false,
-				&st::menuIconCustomize);
-			AddToggle(
-				builder,
-				u"margy_markup_outline"_q,
-				rpl::single(u"Форматирование: обводка текста"_q),
-				{ u"margy"_q, u"markup"_q, u"outline"_q, u"обводка"_q },
-				nullptr,
-				false,
-				&st::menuIconCustomize);
-			AddToggle(
-				builder,
-				u"margy_markup_button"_q,
-				rpl::single(u"Форматирование: кнопки-ссылки"_q),
-				{ u"margy"_q, u"markup"_q, u"button"_q, u"кнопка"_q },
-				nullptr,
-				false,
-				&st::menuIconLinks);
-			AddToggle(
-				builder,
-				u"margy_markup_emoji"_q,
-				rpl::single(u"Форматирование: кастомные эмодзи"_q),
-				{ u"margy"_q, u"markup"_q, u"emoji"_q, u"эмодзи"_q },
-				nullptr,
-				false,
-				&st::menuIconEmoji);
+			builder.addButton({
+				.id = u"margy_settings_tab"_q,
+				.title = rpl::single(u"Настройки MargyGram"_q),
+				.icon = { &st::menuIconPalette },
+				.onClick = [=] {
+					if (controller) {
+						Maw::Margy::ShowSettingsBox(controller);
+					}
+				},
+				.keywords = { u"margy"_q, u"margygram"_q, u"banner"_q, u"баннер"_q, u"значки"_q, u"форматирование"_q, u"серии"_q },
+			});
+			builder.addButton({
+				.id = u"margy_install_banner"_q,
+				.title = rpl::single(u"Установить баннер профиля..."_q),
+				.icon = { &st::menuIconPhoto },
+				.onClick = [=] {
+					if (controller) {
+						Maw::Margy::PickAndInstallBanner(controller);
+					}
+				},
+				.keywords = { u"margy"_q, u"banner"_q, u"баннер"_q, u"профиль"_q },
+			});
 		});
 		AddAbout(
 			builder,
-			rpl::single(u"Совместимость с MargyGram (git.narez.xyz/narezany/MargyGram): значки, баннеры и градиенты профилей, серии сообщений и форматирование текста. Каждый элемент можно отключить отдельно."_q));
+			rpl::single(u"Баннеры профилей и списка чатов, градиенты, значки MargyGram/OtherGram, серии сообщений и форматирование текста. Все функции включены по умолчанию."_q));
 	});
 }
 

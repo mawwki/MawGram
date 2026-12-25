@@ -651,14 +651,24 @@ AiChatWidget::AiChatWidget(
 	setupTopBar();
 	setupComposer();
 	refresh();
+	const auto refreshQueued = lifetime().make_state<bool>(false);
 	Extera::AiChatUpdates(
 	) | rpl::on_next([=] {
-		refresh();
-		updateControlsGeometry();
-		_topBar->update();
-		if (_modelButton) {
-			_modelButton->update();
+		if (*refreshQueued) {
+			return;
 		}
+		*refreshQueued = true;
+		crl::on_main(this, [=] {
+			*refreshQueued = false;
+			refresh();
+			updateControlsGeometry();
+			if (_topBar) {
+				_topBar->update();
+			}
+			if (_modelButton) {
+				_modelButton->update();
+			}
+		});
 	}, lifetime());
 }
 
@@ -1030,7 +1040,9 @@ void AiChatWidget::refresh() {
 			const auto w = st::normalFont->width(label) + 28;
 			chip->resize(w, 34);
 			chip->setClickedCallback([=, prompt = prompt] {
-				Extera::AiChatSend(controller(), prompt);
+				crl::on_main(this, [=, prompt = prompt] {
+					Extera::AiChatSend(controller(), prompt);
+				});
 			});
 			chip->paintRequest() | rpl::on_next([=, label = label] {
 				auto p = QPainter(chip);

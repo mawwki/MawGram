@@ -1985,6 +1985,8 @@ PRIVATE
     extera/extera_round_video.h
     extera/extera_ws_proxy.cpp
     extera/extera_ws_proxy.h
+    extera/extera_mtproxy.cpp
+    extera/extera_mtproxy.h
     extera/extera_badges.cpp
     extera/extera_badges.h
     extera/extera_supporter_gifts.cpp
@@ -2020,6 +2022,10 @@ PRIVATE
     extera/maw_side_rail.h
     extera/maw_live_wallpapers.cpp
     extera/maw_live_wallpapers.h
+    extera/maw_studio_bg.cpp
+    extera/maw_studio_bg.h
+    extera/maw_radial_menu.cpp
+    extera/maw_radial_menu.h
     extera/maw_onboarding.cpp
     extera/maw_onboarding.h
     extera/maw_presets_store.cpp
@@ -3038,24 +3044,24 @@ else()
 endif()
 if (WIN32)
     target_link_libraries(Telegram PRIVATE Dnsapi)
-    # MawGram: bundle the embedded interpreter and tg-ws-proxy sources so the
-    # built-in WebSocket proxy is actually available at runtime.
-    # Use the real CPython interpreter, not a venv launcher (which needs pyvenv.cfg).
-    set(MAWGRAM_PYTHONW "$ENV{LOCALAPPDATA}/Programs/Python/Python312/pythonw.exe")
-    if (EXISTS "${MAWGRAM_PYTHONW}")
-        add_custom_command(TARGET Telegram POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${MAWGRAM_PYTHONW}"
-                "$<TARGET_FILE_DIR:Telegram>/python/pythonw.exe"
-        )
+    # MawGram: bundle the full CPython runtime, the embedded interpreter and
+    # tg-ws-proxy sources + pure-python deps so the built-in WebSocket proxy
+    # works on clean Windows machines without Python installed.
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" -c "import sys; print(sys.base_prefix)"
+        OUTPUT_VARIABLE MAWGRAM_PYTHON_BASE
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if (NOT MAWGRAM_PYTHON_BASE OR NOT EXISTS "${MAWGRAM_PYTHON_BASE}/Lib/os.py")
+        set(MAWGRAM_PYTHON_BASE "$ENV{LOCALAPPDATA}/Programs/Python/Python312")
     endif()
     add_custom_command(TARGET Telegram POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/extera/tgws"
-            "$<TARGET_FILE_DIR:Telegram>/python/tgws"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/extera/python/tgws_lib"
-            "$<TARGET_FILE_DIR:Telegram>/python/Lib/site-packages"
+        COMMAND ${CMAKE_COMMAND}
+            "-DPY_BASE=${MAWGRAM_PYTHON_BASE}"
+            "-DPY_OUT=$<TARGET_FILE_DIR:Telegram>/python"
+            "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/BundlePython.cmake"
     )
 elseif (LINUX)
     # MawGram: the bundled Python 3.11 runtime lives next to the binary.

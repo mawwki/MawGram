@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QPainterPath>
 #include "extera/extera_config.h"
+#include "extera/maw_margygram.h"
 #include "extera/extera_streamer.h"
 #include "extera/maw_glass.h"
 
@@ -612,6 +613,24 @@ void PaintRow(
 	} else {
 		p.fillRect(geometry, bg);
 	}
+	if (!context.narrow
+		&& from
+		&& from->isUser()
+		&& !(flags & Flag::SavedMessages)
+		&& !(flags & Flag::RepliesMessages)
+		&& !(flags & Flag::MyNotes)
+		&& Maw::Margy::ChatListBannersEnabled()) {
+		const auto bannerRect = (activeRadius > 0) ? highlight : QRectF(geometry);
+		const auto bannerRad = (activeRadius > 0)
+			? qreal(std::min(Maw::Glass::CornerRadius(), int(bannerRect.height() / 2)))
+			: 0.;
+		Maw::Margy::PaintChatListBanner(
+			p,
+			bannerRect,
+			peerToUser(from->id).bare,
+			bannerRad,
+			context.active);
+	}
 	if (!(flags & Flag::TopicJumpRipple)) {
 		auto ripple = context.active
 			? st::dialogsRippleBgActive
@@ -628,7 +647,11 @@ void PaintRow(
 		}
 	}
 
-	if (flags & Flag::SavedMessages) {
+	const auto hideChatlistAvatar = !context.narrow
+		&& Extera::Bool(u"maw_hide_chatlist_avatars"_q);
+	if (hideChatlistAvatar) {
+		// User chose to hide avatars in the chat list
+	} else if (flags & Flag::SavedMessages) {
 		EmptyUserpic::PaintSavedMessages(
 			p,
 			context.st->padding.left(),
@@ -685,7 +708,9 @@ void PaintRow(
 				&& !item->isEmpty()));
 	}
 
-	const auto nameleft = context.st->nameLeft;
+	const auto nameleft = hideChatlistAvatar
+		? context.st->padding.left()
+		: context.st->nameLeft;
 	const auto exdRightPadding = Extera::Md3::RoundedSelection()
 		? std::max(
 			context.st->padding.right(),

@@ -507,11 +507,16 @@ MainMenu::MainMenu(
 			) | rpl::on_next([=](bool shown) {
 				snow->setPaused(!shown);
 			}, snowRaw->lifetime());
+			if (Maw::Glass::Enabled()) {
+				snowRaw->setAttribute(Qt::WA_TranslucentBackground, true);
+			}
 			snowRaw->paintRequest(
 			) | rpl::on_next([=](const QRect &r) {
 				auto p = Painter(snowRaw);
-				p.fillRect(r, st::mainMenuBg);
-				drawName(p);
+				if (!Maw::Glass::Enabled()) {
+					p.fillRect(r, st::mainMenuBg);
+					drawName(p);
+				}
 				snow->paint(p, snowRaw->rect());
 			}, snowRaw->lifetime());
 			widthValue(
@@ -1145,6 +1150,7 @@ void MainMenu::paintEvent(QPaintEvent *e) {
 	const auto clip = e->rect();
 	const auto cover = QRect(0, 0, width(), st::mainMenuCoverHeight);
 
+	const auto glass = Maw::Glass::Enabled();
 	const auto md3e = Maw::Glass::Md3ExpressiveMode();
 	const auto md3Bg = md3e
 		? style::CurrentMd3Palette(Window::Theme::IsNightMode()).surfaceContainerLow
@@ -1164,20 +1170,34 @@ void MainMenu::paintEvent(QPaintEvent *e) {
 			radius,
 			radius);
 		auto hq = PainterHighQualityEnabler(p);
-		p.fillPath(path, md3Bg);
-		if (md3e) {
+		if (glass) {
 			p.save();
 			p.setClipPath(path, Qt::IntersectClip);
-			Maw::Glass::PaintMd3eDecorations(p, rect(), true);
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(rect()), 0., -1., QColor(), false);
 			p.restore();
+		} else {
+			p.fillPath(path, md3Bg);
+			if (md3e) {
+				p.save();
+				p.setClipPath(path, Qt::IntersectClip);
+				Maw::Glass::PaintMd3eDecorations(p, rect(), true);
+				p.restore();
+			}
 		}
 	} else {
-		p.fillRect(clip, md3Bg);
-		if (md3e) {
+		if (glass) {
 			p.save();
 			p.setClipRect(clip);
-			Maw::Glass::PaintMd3eDecorations(p, rect(), true);
+			Maw::Glass::PaintGlassPanel(p, this, QRectF(rect()), 0., -1., QColor(), false);
 			p.restore();
+		} else {
+			p.fillRect(clip, md3Bg);
+			if (md3e) {
+				p.save();
+				p.setClipRect(clip);
+				Maw::Glass::PaintMd3eDecorations(p, rect(), true);
+				p.restore();
+			}
 		}
 	}
 	if (cover.intersects(clip)) {

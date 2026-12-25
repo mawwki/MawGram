@@ -29,6 +29,8 @@
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 
+#include <map>
+#include <set>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -38,6 +40,7 @@
 #include <QtCore/QUrlQuery>
 #include <QtGui/QColor>
 #include <QtGui/QFont>
+#include <QtGui/QGuiApplication>
 #include <QtGui/QFontMetricsF>
 #include <QtGui/QHideEvent>
 #include <QtGui/QLinearGradient>
@@ -581,7 +584,7 @@ struct SharedState {
 
 	void ensureAmbientFrame(bool isLightBg) {
 		const auto now = crl::now();
-		const auto minInterval = backdropCrossfadeAnim.animating() ? 16 : 33;
+		const auto minInterval = backdropCrossfadeAnim.animating() ? 50 : 120;
 		if (!ambientFrameDirty
 			&& !ambientFrameCache.isNull()
 			&& (now - ambientFrameLastMs) < minInterval) {
@@ -695,6 +698,22 @@ struct SharedState {
 		shimmer.setColorAt(Clamp01(wavePos + 0.18), QColor(255, 255, 255, 0));
 		shimmer.setColorAt(1.0, QColor(255, 255, 255, 0));
 		ap.fillRect(0, 0, kW, kH, shimmer);
+
+		// Bake tint & vignette directly into the 160x96 cache instead of evaluating
+		// a full-screen QRadialGradient on every widget slice every frame!
+		if (isLightBg) {
+			ap.fillRect(0, 0, kW, kH, QColor(250, 250, 252, 76));
+			QRadialGradient vig(QPointF(kW * 0.5, kH * 0.5), std::hypot(kW, kH) * 0.68);
+			vig.setColorAt(0., QColor(255, 255, 255, 0));
+			vig.setColorAt(1., QColor(0, 0, 0, 32));
+			ap.fillRect(0, 0, kW, kH, vig);
+		} else {
+			ap.fillRect(0, 0, kW, kH, QColor(8, 8, 12, 112));
+			QRadialGradient vig(QPointF(kW * 0.5, kH * 0.5), std::hypot(kW, kH) * 0.64);
+			vig.setColorAt(0., QColor(0, 0, 0, 0));
+			vig.setColorAt(1., QColor(0, 0, 0, 108));
+			ap.fillRect(0, 0, kW, kH, vig);
+		}
 
 		ap.end();
 		ambientFrameCache = QPixmap::fromImage(ambientScratch);
@@ -950,6 +969,21 @@ struct SharedState {
 
 [[nodiscard]] SharedState &GlobalState() {
 	static SharedState state;
+	static bool cleanupRegistered = false;
+	if (!cleanupRegistered) {
+		if (const auto app = QCoreApplication::instance()) {
+			cleanupRegistered = true;
+			QObject::connect(app, &QCoreApplication::aboutToQuit, [] {
+				auto &s = GlobalState();
+				s.backdropCrossfadeAnim.stop();
+				s.wallpaperFadeAnim.stop();
+				s.cover = QPixmap();
+				s.ambientFrameCache = QPixmap();
+				s.wpLayer = QPixmap();
+				s.wallpaperTargets.clear();
+			});
+		}
+	}
 	return state;
 }
 
@@ -1211,22 +1245,10 @@ void PaintAmbientBackdropSlice(
 		p.drawPixmap(winRect, st.ambientFrameCache);
 	}
 
-	if (isLightBg) {
-		p.fillRect(winRect, QColor(250, 250, 252, blurred ? 92 : 72));
-		QRadialGradient vig(
-			QPointF(winSize.width() * 0.5, winSize.height() * 0.5),
-			std::hypot(winSize.width(), winSize.height()) * 0.68);
-		vig.setColorAt(0., QColor(255, 255, 255, 0));
-		vig.setColorAt(1., QColor(0, 0, 0, 32));
-		p.fillRect(winRect, vig);
-	} else {
-		p.fillRect(winRect, QColor(8, 8, 12, blurred ? 128 : 108));
-		QRadialGradient vig(
-			QPointF(winSize.width() * 0.5, winSize.height() * 0.5),
-			std::hypot(winSize.width(), winSize.height()) * 0.64);
-		vig.setColorAt(0., QColor(0, 0, 0, 0));
-		vig.setColorAt(1., QColor(0, 0, 0, 108));
-		p.fillRect(winRect, vig);
+	if (blurred) {
+		p.fillRect(
+			rect.translated(origin - rect.topLeft()),
+			isLightBg ? QColor(250, 250, 252, 22) : QColor(8, 8, 12, 26));
 	}
 	p.restore();
 }
@@ -1299,142 +1321,128 @@ void PaintLyricsWallpaper(QPainter &p, QWidget *widget, const QRect &clip) {
 		return;
 	}
 
-	const auto dpr = widget->devicePixelRatioF();
-	const auto needW = std::max(1, int(std::ceil(vp.width() * dpr)));
-	const auto needH = std::max(1, int(std::ceil(vp.height() * dpr)));
-	if (st.wpLayer.size() != QSize(needW, needH) || st.wpLayerDpr != dpr) {
-		st.wpLayer = QPixmap(needW, needH);
-		st.wpLayer.setDevicePixelRatio(dpr);
-		st.wpLayerDpr = dpr;
-	}
-	st.wpLayer.fill(Qt::transparent);
+	p.setClipRect(vp, Qt::IntersectClip);
+	p.setRenderHint(QPainter::TextAntialiasing, true);
 
-	{
-		QPainter lp(&st.wpLayer);
-		lp.setRenderHint(QPainter::Antialiasing, true);
-		lp.setRenderHint(QPainter::TextAntialiasing, true);
+	const auto isSynced = (st.lyricsState == LyricsState::Synced);
+	const auto activeIdx = isSynced ? st.activeLineIndex() : -1;
+	const auto leftX = qreal(vp.left() + S(8));
+	const auto vpH = qreal(vp.height());
+	const auto edgeFade = [&](qreal localCenterY) {
+		const auto topFade = Clamp01(localCenterY / std::max(1.0, vpH * 0.14));
+		const auto botFade = Clamp01((vpH - localCenterY) / std::max(1.0, vpH * 0.16));
+		return std::min(topFade, botFade);
+	};
 
-		const auto isSynced = (st.lyricsState == LyricsState::Synced);
-		const auto activeIdx = isSynced ? st.activeLineIndex() : -1;
-		const auto leftX = qreal(S(8));
-
-		if (isSynced && activeIdx < 0 && st.isInstrumentalNow()) {
-			DrawPulsingDots(
-				lp,
-				QPointF(leftX + S(26), vp.height() * 0.24),
-				S(5),
-				S(16),
-				st.phaseSec,
-				WithAlpha(inkBase, 210));
-		}
-
-		for (const auto &entry : st.wpLines) {
-			const auto y = entry.top - st.wpScroll;
-			if (y + entry.height < -S(60) || y > vp.height() + S(60)) {
-				continue;
-			}
-			const auto isActive = isSynced && (entry.index == activeIdx);
-			const auto isPast = isSynced && (activeIdx >= 0 && entry.index < activeIdx);
-
-			if (entry.empty) {
-				if (isActive) {
-					DrawPulsingDots(
-						lp,
-						QPointF(leftX + S(26), y + entry.height * 0.5),
-						S(5),
-						S(16),
-						st.phaseSec,
-						WithAlpha(inkBase, 210));
-				}
-				continue;
-			}
-
-			if (!isSynced) {
-				lp.setFont(st.wpPlainFont);
-				lp.setPen(WithAlpha(inkBase, 175));
-				for (const auto &sub : entry.subLines) {
-					lp.drawText(
-						QRectF(leftX, y + sub.yOffset, vp.width() - leftX, sub.height),
-						Qt::AlignLeft | Qt::AlignVCenter,
-						sub.text);
-				}
-				continue;
-			}
-
-			const auto focus = Clamp01(entry.focus);
-			// Apple Music–style subtle upward lift & scale-up on active line
-			const auto liftY = -S(3) * focus;
-			const auto scale = 1.0 + 0.045 * focus;
-			const auto anchorY = y + entry.height * 0.5 + liftY;
-
-			lp.save();
-			if (scale > 1.001) {
-				lp.translate(leftX, anchorY);
-				lp.scale(scale, scale);
-				lp.translate(-leftX, -anchorY);
-			}
-			lp.setFont(st.wpSyncedFont);
-
-			const auto dimAlpha = isPast ? 78 : 96;
-			const auto activeDimAlpha = int(std::round(dimAlpha + (126 - dimAlpha) * focus));
-			const auto brightAlpha = int(std::round(dimAlpha + (245 - dimAlpha) * focus));
-			const auto dimColor = WithAlpha(inkBase, activeDimAlpha);
-			const auto brightColor = WithAlpha(inkBase, brightAlpha);
-
-			if (isActive || focus > 0.01) {
-				const auto prog = isActive
-					? st.lineProgress(entry.index)
-					: (isPast ? 1.0 : 0.0);
-				for (const auto &sub : entry.subLines) {
-					const auto span = std::max(0.001, sub.endRatio - sub.startRatio);
-					const auto subProg = Clamp01((prog - sub.startRatio) / span);
-					const auto subRect = QRectF(
-						leftX,
-						y + liftY + sub.yOffset,
-						std::max(sub.width + S(8), qreal(vp.width() - leftX)),
-						sub.height);
-					if (subProg <= 0.002) {
-						lp.setPen(dimColor);
-						lp.drawText(subRect, Qt::AlignLeft | Qt::AlignVCenter, sub.text);
-					} else if (subProg >= 0.998) {
-						lp.setPen(brightColor);
-						lp.drawText(subRect, Qt::AlignLeft | Qt::AlignVCenter, sub.text);
-					} else {
-						const auto feather = 0.14;
-						const auto s1 = Clamp01(subProg - feather);
-						const auto s2 = Clamp01(subProg + feather);
-						QLinearGradient grad(leftX, 0., leftX + sub.width, 0.);
-						grad.setColorAt(0., brightColor);
-						grad.setColorAt(s1, brightColor);
-						grad.setColorAt(s2, dimColor);
-						grad.setColorAt(1., dimColor);
-						lp.setPen(QPen(QBrush(grad), 0.));
-						lp.drawText(subRect, Qt::AlignLeft | Qt::AlignVCenter, sub.text);
-					}
-				}
-			} else {
-				lp.setPen(dimColor);
-				for (const auto &sub : entry.subLines) {
-					lp.drawText(
-						QRectF(leftX, y + sub.yOffset, vp.width() - leftX, sub.height),
-						Qt::AlignLeft | Qt::AlignVCenter,
-						sub.text);
-				}
-			}
-			lp.restore();
-		}
-
-		// Soft top & bottom fade so lyrics dissolve behind top bar & compose bar
-		lp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-		QLinearGradient mask(0., 0., 0., vp.height());
-		mask.setColorAt(0.0, QColor(0, 0, 0, 0));
-		mask.setColorAt(0.14, QColor(0, 0, 0, 255));
-		mask.setColorAt(0.84, QColor(0, 0, 0, 255));
-		mask.setColorAt(1.0, QColor(0, 0, 0, 0));
-		lp.fillRect(QRectF(0., 0., vp.width(), vp.height()), mask);
+	if (isSynced && activeIdx < 0 && st.isInstrumentalNow()) {
+		DrawPulsingDots(
+			p,
+			QPointF(leftX + S(26), vp.top() + vpH * 0.24),
+			S(5),
+			S(16),
+			st.phaseSec,
+			WithAlpha(inkBase, 210));
 	}
 
-	p.drawPixmap(vp.topLeft(), st.wpLayer);
+	for (const auto &entry : st.wpLines) {
+		const auto localY = entry.top - st.wpScroll;
+		if (localY + entry.height < -S(40) || localY > vpH + S(40)) {
+			continue;
+		}
+		const auto fade = edgeFade(localY + entry.height * 0.5);
+		if (fade <= 0.02) {
+			continue;
+		}
+		const auto y = vp.top() + localY;
+		const auto isActive = isSynced && (entry.index == activeIdx);
+		const auto isPast = isSynced && (activeIdx >= 0 && entry.index < activeIdx);
+
+		if (entry.empty) {
+			if (isActive) {
+				DrawPulsingDots(
+					p,
+					QPointF(leftX + S(26), y + entry.height * 0.5),
+					S(5),
+					S(16),
+					st.phaseSec,
+					WithAlpha(inkBase, int(210 * fade)));
+			}
+			continue;
+		}
+
+		if (!isSynced) {
+			p.setFont(st.wpPlainFont);
+			p.setPen(WithAlpha(inkBase, int(175 * fade)));
+			for (const auto &sub : entry.subLines) {
+				p.drawText(
+					QRectF(leftX, y + sub.yOffset, vp.right() - leftX, sub.height),
+					Qt::AlignLeft | Qt::AlignVCenter,
+					sub.text);
+			}
+			continue;
+		}
+
+		const auto focus = Clamp01(entry.focus);
+		const auto liftY = -S(3) * focus;
+		const auto scale = 1.0 + 0.04 * focus;
+		const auto anchorY = y + entry.height * 0.5 + liftY;
+
+		p.save();
+		if (scale > 1.001) {
+			p.translate(leftX, anchorY);
+			p.scale(scale, scale);
+			p.translate(-leftX, -anchorY);
+		}
+		p.setFont(st.wpSyncedFont);
+
+		const auto dimAlpha = isPast ? 78 : 96;
+		const auto activeDimAlpha = int(std::round((dimAlpha + (126 - dimAlpha) * focus) * fade));
+		const auto brightAlpha = int(std::round((dimAlpha + (245 - dimAlpha) * focus) * fade));
+		const auto dimColor = WithAlpha(inkBase, activeDimAlpha);
+		const auto brightColor = WithAlpha(inkBase, brightAlpha);
+
+		if (isActive || focus > 0.01) {
+			const auto prog = isActive
+				? st.lineProgress(entry.index)
+				: (isPast ? 1.0 : 0.0);
+			for (const auto &sub : entry.subLines) {
+				const auto span = std::max(0.001, sub.endRatio - sub.startRatio);
+				const auto subProg = Clamp01((prog - sub.startRatio) / span);
+				const auto subRect = QRectF(
+					leftX,
+					y + liftY + sub.yOffset,
+					std::max(sub.width + S(8), qreal(vp.right() - leftX)),
+					sub.height);
+				if (subProg <= 0.002) {
+					p.setPen(dimColor);
+					p.drawText(subRect, Qt::AlignLeft | Qt::AlignVCenter, sub.text);
+				} else if (subProg >= 0.998) {
+					p.setPen(brightColor);
+					p.drawText(subRect, Qt::AlignLeft | Qt::AlignVCenter, sub.text);
+				} else {
+					const auto feather = 0.14;
+					const auto s1 = Clamp01(subProg - feather);
+					const auto s2 = Clamp01(subProg + feather);
+					QLinearGradient grad(leftX, 0., leftX + sub.width, 0.);
+					grad.setColorAt(0., brightColor);
+					grad.setColorAt(s1, brightColor);
+					grad.setColorAt(s2, dimColor);
+					grad.setColorAt(1., dimColor);
+					p.setPen(QPen(QBrush(grad), 0.));
+					p.drawText(subRect, Qt::AlignLeft | Qt::AlignVCenter, sub.text);
+				}
+			}
+		} else {
+			p.setPen(dimColor);
+			for (const auto &sub : entry.subLines) {
+				p.drawText(
+					QRectF(leftX, y + sub.yOffset, vp.right() - leftX, sub.height),
+					Qt::AlignLeft | Qt::AlignVCenter,
+					sub.text);
+			}
+		}
+		p.restore();
+	}
 	p.restore();
 }
 
@@ -1507,8 +1515,8 @@ struct Widget::Impl {
 			|| owner->height() < S(16)) {
 			return QRect();
 		}
-		const auto pillW = S(188);
-		const auto pillH = S(40);
+		const auto pillW = S(224);
+		const auto pillH = S(60);
 		const auto islandR = owner->geometry();
 		const auto minX = anchorArea.left() + S(8);
 		const auto maxX = std::max(minX, anchorArea.right() - pillW - S(8));
@@ -1537,11 +1545,11 @@ struct Widget::Impl {
 		const auto barBottomY = (anchorTopY > 0)
 			? (anchorArea.y() + anchorTopY)
 			: islandR.bottom();
-		const auto trigW = std::max(islandR.width() + S(16), S(188));
+		const auto trigW = std::max(islandR.width() + S(16), S(224));
 		const auto minX = anchorArea.left() + S(8);
 		const auto maxX = std::max(minX, anchorArea.right() - trigW - S(8));
 		const auto x = std::clamp(islandR.center().x() - trigW / 2, minX, maxX);
-		const auto top = islandR.bottom() - S(4);
+		const auto top = islandR.top();
 		const auto bottom = barBottomY + S(18);
 		return QRect(x, top, trigW, std::max(S(16), bottom - top + 1));
 	}
@@ -1599,10 +1607,20 @@ struct Widget::Impl {
 	void onFrame() {
 		auto &st = GlobalState();
 		const auto now = crl::now();
-		const auto dt = std::clamp(float64(now - lastFrameMs) / 1000., 0.004, 0.05);
+		if (QGuiApplication::applicationState() != Qt::ApplicationActive) {
+			lastFrameMs = now;
+			return;
+		}
+		if (!owner->isVisible() && st.wallpaperAlpha() <= 0.002) {
+			lastFrameMs = now;
+			return;
+		}
+		const auto dt = std::clamp(float64(now - lastFrameMs) / 1000., 0.004, 0.08);
 		lastFrameMs = now;
 		st.advanceClock(dt);
-		st.ambientFrameDirty = true;
+		if (st.wallpaperAlpha() > 0.002) {
+			st.ambientFrameDirty = true;
+		}
 
 		int activeIdx = -1;
 		if (hasSyncedLyrics()) {
@@ -1664,17 +1682,19 @@ struct Widget::Impl {
 				st.wpScroll = st.wpTargetScroll;
 			}
 
-			const auto highRate = st.playing
-				|| scrolling
+			const auto animating = scrolling
 				|| anyFocusMoving
 				|| st.wallpaperFadeAnim.animating()
 				|| st.backdropCrossfadeAnim.animating();
-			if (highRate || (now - lastWallpaperRepaintMs) >= 33) {
+			const auto repaintInterval = animating ? 33 : 50;
+			if ((now - lastWallpaperRepaintMs) >= repaintInterval) {
 				lastWallpaperRepaintMs = now;
 				st.repaintTargets();
 			}
 		}
-		owner->update();
+		if (owner->isVisible()) {
+			owner->update();
+		}
 	}
 
 	void syncFrameTimer() {
@@ -1682,7 +1702,7 @@ struct Widget::Impl {
 		const auto need = st.active && (st.playing || hasSyncedLyrics() || st.wallpaperAlpha() > 0.002);
 		if (need && !frameTimer.isActive()) {
 			lastFrameMs = crl::now();
-			frameTimer.callEach(16);
+			frameTimer.callEach(33);
 		} else if (!need && frameTimer.isActive()) {
 			frameTimer.cancel();
 		}
@@ -1719,6 +1739,83 @@ struct Widget::Impl {
 		}
 		st.cover = QPixmap();
 		st.setAmbientCover(QImage());
+		fetchCoverOnline(st.docId, st.artist, st.title);
+	}
+
+	void fetchCoverOnline(DocumentId docId, const QString &artist, const QString &title) {
+		if (!docId || title.trimmed().isEmpty()) {
+			return;
+		}
+		static auto cache = std::map<DocumentId, QImage>();
+		static auto failed = std::set<DocumentId>();
+		if (const auto it = cache.find(docId); it != cache.end()) {
+			auto &st = GlobalState();
+			if (st.docId == docId && !it->second.isNull()) {
+				st.cover = QPixmap::fromImage(it->second);
+				st.setAmbientCover(it->second);
+				st.repaintTargets();
+				owner->update();
+			}
+			return;
+		}
+		if (failed.contains(docId)) {
+			return;
+		}
+		const auto query = (artist.trimmed().isEmpty()
+			? title.trimmed()
+			: (artist.trimmed() + u" "_q + title.trimmed()));
+		QUrl url(u"https://itunes.apple.com/search"_q);
+		QUrlQuery q;
+		q.addQueryItem(u"term"_q, query);
+		q.addQueryItem(u"entity"_q, u"song"_q);
+		q.addQueryItem(u"limit"_q, u"1"_q);
+		url.setQuery(q);
+		auto req = QNetworkRequest(url);
+		req.setRawHeader("User-Agent", "MawGram/7.4");
+		const auto reply = SharedNetworkManager()->get(req);
+		QObject::connect(reply, &QNetworkReply::finished, owner, [this, reply, docId] {
+			reply->deleteLater();
+			if (reply->error() != QNetworkReply::NoError) {
+				failed.insert(docId);
+				return;
+			}
+			const auto doc = QJsonDocument::fromJson(reply->readAll());
+			const auto results = doc.object().value(u"results"_q).toArray();
+			if (results.isEmpty()) {
+				failed.insert(docId);
+				return;
+			}
+			auto artUrl = results.first().toObject().value(u"artworkUrl100"_q).toString();
+			if (artUrl.isEmpty()) {
+				failed.insert(docId);
+				return;
+			}
+			artUrl.replace(u"100x100bb"_q, u"600x600bb"_q);
+			const auto imgReply = SharedNetworkManager()->get(QNetworkRequest(QUrl(artUrl)));
+			QObject::connect(imgReply, &QNetworkReply::finished, owner, [this, imgReply, docId] {
+				imgReply->deleteLater();
+				if (imgReply->error() != QNetworkReply::NoError) {
+					failed.insert(docId);
+					return;
+				}
+				const auto img = QImage::fromData(imgReply->readAll());
+				if (img.isNull()) {
+					failed.insert(docId);
+					return;
+				}
+				if (cache.size() >= 64) {
+					cache.clear();
+				}
+				cache[docId] = img;
+				auto &st = GlobalState();
+				if (st.docId == docId) {
+					st.cover = QPixmap::fromImage(img);
+					st.setAmbientCover(img);
+					st.repaintTargets();
+					owner->update();
+				}
+			});
+		});
 	}
 
 	void finishLyrics(
@@ -2182,11 +2279,11 @@ protected:
 			return;
 		}
 		const auto radius = isGlass
-			? std::min(pill.height() / 2., std::max<qreal>(S(16), Maw::Glass::CornerRadius()))
+			? std::min<qreal>(S(20), std::max<qreal>(S(16), Maw::Glass::CornerRadius()))
 			: isMd3e
-			? (pill.height() / 2.)
+			? float64(S(20))
 			: isBaseMd3
-			? std::min(pill.height() / 2., float64(st::exdTopBarPlaqueRadius))
+			? std::min<qreal>(S(20), float64(st::exdTopBarPlaqueRadius))
 			: float64(S(16));
 
 		// Elevation shadow
@@ -2384,10 +2481,86 @@ protected:
 				p.restore();
 			}
 		}
+
+		// Slim interactive seek bar underneath the control buttons.
+		const auto durMs = st.durationMs;
+		const auto curMs = _seeking
+			? crl::time(std::round(_seekValue * double(durMs)))
+			: std::clamp(st.currentTimeMs(), crl::time(0), durMs);
+		const auto prog = (durMs > 0)
+			? Clamp01(_seeking ? _seekValue : (double(curMs) / double(durMs)))
+			: 0.;
+		const auto trackR = seekTrackRect();
+		const auto barActive = _seeking || _seekHovered;
+		const auto trackH = qreal(barActive ? S(4) : S(3));
+		const auto lineR = QRectF(
+			trackR.left(),
+			trackR.center().y() - trackH * 0.5,
+			trackR.width(),
+			trackH);
+
+		auto timeFont = _impl ? _impl->compactFont : p.font();
+		timeFont.setPixelSize(std::max(10, S(10)));
+		p.setFont(timeFont);
+		const auto formatClock = [](crl::time ms) {
+			const auto s = std::max<crl::time>(0, ms) / 1000;
+			return u"%1:%2"_q.arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
+		};
+		const auto leftLabel = (durMs > 0) ? formatClock(curMs) : u"0:00"_q;
+		const auto rightLabel = (durMs > 0) ? formatClock(durMs) : u"--:--"_q;
+		const auto labelColor = WithAlpha(fgNormal, barActive ? 205 : 135);
+		p.setPen(labelColor);
+		p.drawText(
+			QRectF(pill.left() + S(10), trackR.top(), S(34), trackR.height()),
+			Qt::AlignLeft | Qt::AlignVCenter,
+			leftLabel);
+		p.drawText(
+			QRectF(pill.right() - S(44), trackR.top(), S(34), trackR.height()),
+			Qt::AlignRight | Qt::AlignVCenter,
+			rightLabel);
+
+		p.setPen(Qt::NoPen);
+		p.setBrush(WithAlpha(fgNormal, dark ? 44 : 28));
+		p.drawRoundedRect(lineR, trackH * 0.5, trackH * 0.5);
+		if (prog > 0.002) {
+			const auto fillW = std::max(trackH, lineR.width() * prog);
+			p.setBrush(accent);
+			p.drawRoundedRect(
+				QRectF(lineR.left(), lineR.top(), fillW, trackH),
+				trackH * 0.5,
+				trackH * 0.5);
+		}
+		if (durMs > 0) {
+			const auto thumbX = lineR.left() + lineR.width() * prog;
+			const auto thumbR = qreal(_seeking ? S(5) : (_seekHovered ? S(4.5) : S(3.5)));
+			if (barActive) {
+				p.setBrush(WithAlpha(accent, 60));
+				p.drawEllipse(QPointF(thumbX, lineR.center().y()), thumbR + S(2.5), thumbR + S(2.5));
+			}
+			p.setBrush(accent);
+			p.drawEllipse(QPointF(thumbX, lineR.center().y()), thumbR, thumbR);
+		}
 	}
 
 	void mouseMoveEvent(QMouseEvent *e) override {
-		const auto idx = hitTest(e->pos());
+		if (_seeking) {
+			_seekValue = seekProgressAt(e->pos().x());
+			update();
+			e->accept();
+			return;
+		}
+		const auto overSeek = (GlobalState().durationMs > 0)
+			&& seekHitRect().contains(e->pos());
+		if (overSeek != _seekHovered) {
+			_seekHovered = overSeek;
+			if (overSeek) {
+				_hovered = -1;
+				Ui::Tooltip::Hide();
+				setCursor(style::cur_pointer);
+			}
+			update();
+		}
+		const auto idx = overSeek ? -1 : hitTest(e->pos());
 		if (idx != _hovered) {
 			const auto old = _hovered;
 			_hovered = idx;
@@ -2407,7 +2580,7 @@ protected:
 					Maw::Motion::Duration(140),
 					Maw::Motion::EffectsIn());
 			}
-			setCursor((_hovered >= 0 && isButtonEnabled(_hovered))
+			setCursor((_seekHovered || (_hovered >= 0 && isButtonEnabled(_hovered)))
 				? style::cur_pointer
 				: style::cur_default);
 			Ui::Tooltip::Hide();
@@ -2421,6 +2594,17 @@ protected:
 
 	void mousePressEvent(QMouseEvent *e) override {
 		if (e->button() == Qt::LeftButton) {
+			if (GlobalState().active
+				&& GlobalState().durationMs > 0
+				&& seekHitRect().contains(e->pos())) {
+				_seeking = true;
+				_seekValue = seekProgressAt(e->pos().x());
+				Media::Player::instance()->startSeeking(kAudioType);
+				Ui::Tooltip::Hide();
+				update();
+				e->accept();
+				return;
+			}
 			const auto idx = hitTest(e->pos());
 			if (idx >= 0 && isButtonEnabled(idx)) {
 				_pressed = idx;
@@ -2435,6 +2619,21 @@ protected:
 
 	void mouseReleaseEvent(QMouseEvent *e) override {
 		if (e->button() == Qt::LeftButton) {
+			if (_seeking) {
+				_seeking = false;
+				const auto target = Clamp01(seekProgressAt(e->pos().x()));
+				_seekValue = target;
+				Media::Player::instance()->finishSeeking(kAudioType, target);
+				auto &st = GlobalState();
+				if (st.durationMs > 0) {
+					st.syncReportedTime(
+						crl::time(std::round(target * double(st.durationMs))),
+						st.playing);
+				}
+				update();
+				e->accept();
+				return;
+			}
 			const auto pressed = _pressed;
 			_pressed = -1;
 			const auto idx = hitTest(e->pos());
@@ -2463,6 +2662,7 @@ protected:
 			update();
 		}
 		_pressed = -1;
+		_seekHovered = false;
 		Ui::Tooltip::Hide();
 		if (_impl && _shown) {
 			if (const auto parent = parentWidget()) {
@@ -2487,16 +2687,40 @@ private:
 	}
 
 	[[nodiscard]] QRectF buttonRect(int idx) const {
-		const auto margin = S(6);
-		const auto padX = S(6);
-		const auto padY = S(4);
+		const auto pill = QRectF(pillRect());
 		const auto btnSz = S(32);
-		const auto gap = S(4);
+		const auto gap = S(6);
+		const auto totalW = 5 * btnSz + 4 * gap;
+		const auto startX = pill.left() + (pill.width() - totalW) * 0.5;
 		return QRectF(
-			margin + padX + idx * (btnSz + gap),
-			margin + padY,
+			startX + idx * (btnSz + gap),
+			pill.top() + S(5),
 			btnSz,
 			btnSz);
+	}
+
+	[[nodiscard]] QRectF seekTrackRect() const {
+		const auto pill = QRectF(pillRect());
+		const auto sidePad = S(44);
+		const auto y = pill.top() + S(40);
+		const auto h = qreal(S(14));
+		return QRectF(
+			pill.left() + sidePad,
+			y,
+			std::max<qreal>(S(40), pill.width() - sidePad * 2.),
+			h);
+	}
+
+	[[nodiscard]] QRectF seekHitRect() const {
+		return seekTrackRect().adjusted(-S(6), -S(3), S(6), S(3));
+	}
+
+	[[nodiscard]] float64 seekProgressAt(int x) const {
+		const auto tr = seekTrackRect();
+		if (tr.width() <= 0.) {
+			return 0.;
+		}
+		return Clamp01((double(x) - tr.left()) / tr.width());
 	}
 
 	[[nodiscard]] int hitTest(QPoint pos) const {
@@ -2566,6 +2790,9 @@ private:
 	int _hovered = -1;
 	int _pressed = -1;
 	bool _shown = false;
+	bool _seekHovered = false;
+	bool _seeking = false;
+	float64 _seekValue = 0.;
 	Ui::Animations::Simple _opacityAnim;
 	Ui::Animations::Simple _slideAnim;
 	std::array<Ui::Animations::Simple, 5> _hoverAnims;
@@ -2622,8 +2849,8 @@ void Widget::Impl::updateGeometryNow() {
 	const auto &st = GlobalState();
 	const auto anchorW = anchorArea.width();
 	const auto hasTopBar = (anchorTopY > 0);
-	auto logicalLeftSafe = hasTopBar ? S(116) : S(16);
-	auto logicalRightSafe = hasTopBar ? S(174) : S(16);
+	auto logicalLeftSafe = hasTopBar ? S(188) : S(16);
+	auto logicalRightSafe = hasTopBar ? S(140) : S(16);
 	if (hasTopBar) {
 		auto &entries = TopBarInsets();
 		entries.erase(
@@ -2645,9 +2872,9 @@ void Widget::Impl::updateGeometryNow() {
 	const auto physLeftSafe = rtl ? logicalRightSafe : logicalLeftSafe;
 	const auto physRightSafe = rtl ? logicalLeftSafe : logicalRightSafe;
 	const auto avail = std::max(0, anchorW - physLeftSafe - physRightSafe);
-	const auto canShow = (avail >= S(56));
+	const auto canShow = (avail >= S(140));
 	const auto maxW = std::min(S(420), avail);
-	const auto minW = std::min(S(96), maxW);
+	const auto minW = std::min(S(140), maxW);
 
 	const auto displayText = (hasSyncedLyrics() && !currLineText.isEmpty())
 		? currLineText
@@ -2865,6 +3092,41 @@ void Widget::Impl::showContextMenu(QPoint globalPos) {
 			},
 			&st::menuIconShowInChat);
 	}
+	contextMenu->addSeparator();
+	const auto adjustVolume = [this](float64 delta) {
+		auto &settings = Core::App().settings();
+		const auto cur = settings.songVolume();
+		const auto next = std::clamp(cur + delta, 0., 1.);
+		if (next > 0.) {
+			settings.setRememberedSongVolume(next);
+		}
+		Media::Player::mixer()->setSongVolume(next);
+		settings.setSongVolume(next);
+		Core::App().saveSettingsDelayed();
+		showVolumeIndicator(next);
+	};
+	contextMenu->addAction(
+		u"Громкость +15%"_q,
+		[adjustVolume] { adjustVolume(0.15); },
+		&st::menuIconUnmute);
+	contextMenu->addAction(
+		u"Громкость −15%"_q,
+		[adjustVolume] { adjustVolume(-0.15); },
+		&st::menuIconMute);
+	const auto muted = (Core::App().settings().songVolume() <= 0.001);
+	contextMenu->addAction(
+		muted ? u"Включить звук"_q : u"Без звука"_q,
+		[this, muted] {
+			auto &settings = Core::App().settings();
+			const auto next = muted
+				? std::clamp(settings.rememberedSongVolume(), 0.25, 1.)
+				: 0.;
+			Media::Player::mixer()->setSongVolume(next);
+			settings.setSongVolume(next);
+			Core::App().saveSettingsDelayed();
+			showVolumeIndicator(next);
+		},
+		muted ? &st::menuIconUnmute : &st::menuIconMute);
 	contextMenu->addSeparator();
 	contextMenu->addAction(
 		u"Закрыть плеер"_q,

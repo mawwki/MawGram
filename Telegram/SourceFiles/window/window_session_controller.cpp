@@ -2924,7 +2924,20 @@ int SessionController::countDialogsWidthFromRatio(int bodyWidth) const {
 }
 
 int SessionController::countThirdColumnWidthFromRatio(int bodyWidth) const {
-	auto result = columns().thirdColumnWidth();
+	const auto saved = columns().thirdColumnWidth();
+	if (columns().thirdSectionInfoEnabled() && bodyWidth > 0) {
+		const auto dialogsW = countDialogsWidthFromRatio(bodyWidth);
+		const auto availForChats = bodyWidth - dialogsW;
+		if (availForChats >= st::columnMinimalWidthMain + st::columnMinimalWidthThird
+			&& saved > st::columnMaximalWidthThird) {
+			const auto maxSplit = availForChats - st::columnMinimalWidthMain;
+			return std::clamp(
+				saved,
+				int(st::columnMinimalWidthThird),
+				maxSplit);
+		}
+	}
+	auto result = saved;
 	accumulate_max(result, st::columnMinimalWidthThird);
 	accumulate_min(result, st::columnMaximalWidthThird);
 	return result;

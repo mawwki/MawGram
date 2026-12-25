@@ -13,7 +13,8 @@
 #include "extera/extera_update.h"
 #include "extera/maw_bass_sounds.h"
 #include "extera/maw_glass.h"
-#include "extera/maw_live_wallpapers.h"
+#include "extera/maw_margygram.h"
+#include "extera/maw_studio_bg.h"
 #include "extera/maw_quick_chats_bar.h"
 #include "extera/maw_side_rail.h"
 #include "extera/maw_typing_anim.h"
@@ -55,7 +56,7 @@
 namespace Maw::Onboarding {
 namespace {
 
-constexpr int kTotalSteps = 15;
+constexpr int kTotalSteps = 16;
 
 struct StepInfo {
 	const char *title;
@@ -66,7 +67,7 @@ struct StepInfo {
 constexpr std::array<StepInfo, kTotalSteps> kSteps = {{
 	{ "Добро пожаловать в MawGram", "Настройте клиент под себя за минуту",      "Старт" },
 	{ "Стиль интерфейса",           "Выберите визуальный режим клиента",        "1 / 14" },
-	{ "Живые видео-обои",           "21 реальных MP4-видеообоев или своё видео","2 / 14" },
+	{ "Живые обои",                 "6 студийных обоев под ваш акцент — почти 0% нагрузки", "2 / 14" },
 	{ "Акцентный цвет",             "Основной цвет кнопок и подсветки",         "3 / 14" },
 	{ "Размер интерфейса",          "Комфортный масштаб текста и элементов",    "4 / 14" },
 	{ "Форма аватарок",             "По умолчанию — скруглённые квадраты",      "5 / 14" },
@@ -78,6 +79,7 @@ constexpr std::array<StepInfo, kTotalSteps> kSteps = {{
 	{ "Боковая панель",             "Расположение, компактность и элементы",    "11 / 14" },
 	{ "Быстрые чаты",               "Плавающая нижняя панель любимых чатов",    "12 / 14" },
 	{ "Обновления",                 "Канал обновлений и автопроверка",          "13 / 14" },
+	{ "MargyGram",                  "Баннеры профилей, значки и форматирование","14 / 14" },
 	{ "Смешнявки",                  "Комару на поле ввода и Комару-почтальон",  "Финал" },
 }};
 
@@ -279,6 +281,72 @@ private:
 			(height() - ch) / 2. - 14.,
 			cw,
 			ch);
+	}
+
+	[[nodiscard]] QSize canonicalWallTileSize() const {
+		const auto centerR = centerCardRect();
+		const auto bodyW = centerR.width() - 48.;
+		const auto bodyH = centerR.height() - 128.;
+		const auto gridH = std::max(180., bodyH - 54.);
+		const auto gap = 10.;
+		const auto cellW = (bodyW - gap * 2.) / 3.;
+		const auto cellH = (gridH - gap) / 2.;
+		return QSize(
+			std::max(1, int(std::ceil(cellW))),
+			std::max(1, int(std::ceil(cellH))));
+	}
+
+	[[nodiscard]] QPixmap bakeWallTile(
+			const QImage &thumb,
+			const QString &name,
+			const QSize &size,
+			int ratio,
+			const QFont &baseFont) const {
+		QImage canvas(size * ratio, QImage::Format_ARGB32_Premultiplied);
+		canvas.fill(Qt::transparent);
+		canvas.setDevicePixelRatio(ratio);
+
+		const auto cr = QRectF(0., 0., size.width(), size.height());
+		QPainter tp(&canvas);
+		tp.setRenderHint(QPainter::Antialiasing, true);
+		tp.setRenderHint(QPainter::TextAntialiasing, true);
+		tp.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+		QPainterPath clip;
+		clip.addRoundedRect(cr, 14., 14.);
+		tp.setClipPath(clip);
+
+		const auto physSize = size * ratio;
+		auto scaled = (thumb.size() == physSize)
+			? thumb
+			: thumb.scaled(physSize, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+		if (scaled.size() != physSize) {
+			const auto cropX = std::max(0, (scaled.width() - physSize.width()) / 2);
+			const auto cropY = std::max(0, (scaled.height() - physSize.height()) / 2);
+			scaled = scaled.copy(cropX, cropY, physSize.width(), physSize.height());
+		}
+		scaled.setDevicePixelRatio(ratio);
+		tp.drawImage(QPointF(0., 0.), scaled);
+
+		QLinearGradient sc(0., cr.bottom() - 36., 0., cr.bottom());
+		sc.setColorAt(0., QColor(0, 0, 0, 0));
+		sc.setColorAt(1., QColor(0, 0, 0, 210));
+		tp.fillRect(QRectF(0., cr.bottom() - 36., cr.width(), 36.), sc);
+
+		QFont nf = baseFont;
+		nf.setPixelSize(11);
+		nf.setBold(true);
+		tp.setFont(nf);
+		tp.setPen(QColor(255, 255, 255, 245));
+		tp.drawText(
+			QRectF(10., cr.bottom() - 24., cr.width() - 20., 18.),
+			Qt::AlignLeft | Qt::AlignVCenter,
+			QFontMetrics(nf).elidedText(name, Qt::ElideRight, int(cr.width() - 20.)));
+		tp.end();
+
+		auto pix = QPixmap::fromImage(std::move(canvas));
+		pix.setDevicePixelRatio(ratio);
+		return pix;
 	}
 
 	void paintSideCard(
@@ -669,169 +737,161 @@ private:
 			}
 			break;
 		}
-		case 2: { // 21 Real MP4 Live Video Wallpapers from Mixkit + Off tile + Custom MP4 button
-			const auto gridArea = QRectF(body.x(), body.y(), body.width(), body.height() - 48.);
-			const auto total = Maw::LiveWallpapers::Count() + 1; // 0 = Off, 1..21 = real MP4s
+		case 2: { // 6 Crisp Studio Live Wallpapers + Random / Off / Custom MP4
+			const auto gap = 10.;
 			const auto cols = 3;
-			const auto gap = 8.;
+			const auto rows = 2;
+			const auto gridArea = QRectF(body.x(), body.y() + 2., body.width(), std::max(180., body.height() - 56.));
 			const auto cellW = (gridArea.width() - gap * (cols - 1)) / cols;
-			const auto cellH = 88.;
-			const auto rows = (total + cols - 1) / cols;
-			const auto contentH = rows * cellH + std::max(0, rows - 1) * gap;
-			_wallMaxScroll = std::max(0., contentH - gridArea.height());
-			_wallScrollY = std::clamp(_wallScrollY, 0., _wallMaxScroll);
+			const auto cellH = (gridArea.height() - gap * (rows - 1)) / rows;
+			_wallMaxScroll = 0.;
+			_wallScrollY = 0.;
+
+			const auto ratio = style::DevicePixelRatio();
+			const auto dark = Window::Theme::IsNightMode();
+			const auto tileSize = canonicalWallTileSize();
+			if (_thumbCacheSize != tileSize
+				|| _thumbCacheDpr != ratio
+				|| _thumbCacheAccent != accent
+				|| _thumbCacheDark != dark) {
+				_thumbCache.clear();
+				_thumbCacheSize = tileSize;
+				_thumbCacheDpr = ratio;
+				_thumbCacheAccent = accent;
+				_thumbCacheDark = dark;
+			}
+			const auto isCanonicalDraw = (std::abs(cellW - tileSize.width()) < 1.5)
+				&& (std::abs(cellH - tileSize.height()) < 1.5);
 
 			const auto videoOn = Maw::VideoBg::Enabled();
-			p.save();
-			p.setClipRect(gridArea);
-			for (auto idx = 0; idx < total; ++idx) {
-				const auto col = idx % cols;
-				const auto row = idx / cols;
+			const auto selStyle = Maw::StudioBg::SelectedStyle();
+			const auto effStyle = Maw::StudioBg::EffectiveStyle();
+			const auto guard = QPointer<OnboardingOverlay>(this);
+			const auto baseFont = p.font();
+			const auto prevSmooth = p.testRenderHint(QPainter::SmoothPixmapTransform);
+
+			for (auto i = 0; i < Maw::StudioBg::kCount; ++i) {
+				const auto styleId = i + 1;
+				const auto col = i % cols;
+				const auto row = i / cols;
 				const auto cr = QRectF(
 					gridArea.x() + col * (cellW + gap),
-					gridArea.y() + row * (cellH + gap) - _wallScrollY,
+					gridArea.y() + row * (cellH + gap),
 					cellW,
 					cellH);
-				if (cr.bottom() < gridArea.top() - 4. || cr.top() > gridArea.bottom() + 4.) {
-					continue;
-				}
-				const auto sel = (idx == 0) ? !videoOn : (videoOn && _selectedWallpaper == idx);
-				const auto loading = (idx > 0 && _downloadingWallpaper == idx);
-				QPainterPath clip;
-				clip.addRoundedRect(cr, 12., 12.);
-				p.save();
-				p.setClipPath(clip);
+				const auto sel = !videoOn && (selStyle == styleId);
+				const auto randomActive = !videoOn && (selStyle == Maw::StudioBg::kStyleRandom) && (effStyle == styleId);
 
-				if (idx == 0) {
-					p.fillRect(cr, QColor(30, 28, 38));
-					p.setPen(QColor(215, 215, 228));
-					QFont nf = p.font();
-					nf.setPixelSize(11);
-					nf.setBold(true);
-					p.setFont(nf);
-					p.drawText(cr, Qt::AlignCenter, u"Выключить\nвидео-обои"_q);
-				} else {
-					const auto guard = QPointer<OnboardingOverlay>(this);
-					const auto targetSize = QSize(int(std::ceil(cellW)), int(std::ceil(cellH)));
-					if (_thumbCacheSize != targetSize) {
-						_thumbCache.clear();
-						_thumbCacheSize = targetSize;
-					}
-					auto it = _thumbCache.find(idx);
-					if (it == _thumbCache.end()) {
-						const auto thumb = Maw::LiveWallpapers::Thumbnail(idx, [=] {
+				auto it = _thumbCache.find(styleId);
+				if (it == _thumbCache.end()) {
+					const auto thumb = Maw::StudioBg::Preview(
+						styleId,
+						tileSize * ratio,
+						accent,
+						dark,
+						[=] {
 							if (guard) {
 								guard->update();
 							}
 						});
-						if (!thumb.isNull()) {
-							const auto ratio = style::DevicePixelRatio();
-							auto scaled = thumb.scaled(
-								targetSize * ratio,
-								Qt::KeepAspectRatioByExpanding,
-								Qt::SmoothTransformation);
-							const auto cropX = std::max(0, (scaled.width() - targetSize.width() * ratio) / 2);
-							const auto cropY = std::max(0, (scaled.height() - targetSize.height() * ratio) / 2);
-							scaled = scaled.copy(cropX, cropY, targetSize.width() * ratio, targetSize.height() * ratio);
-							scaled.setDevicePixelRatio(ratio);
-							it = _thumbCache.emplace(idx, QPixmap::fromImage(std::move(scaled))).first;
-						}
+					if (!thumb.isNull()) {
+						it = _thumbCache.emplace(
+							styleId,
+							bakeWallTile(thumb, Maw::StudioBg::Name(styleId), tileSize, ratio, baseFont)
+						).first;
 					}
-					if (it != _thumbCache.end() && !it->second.isNull()) {
-						p.drawPixmap(cr.topLeft(), it->second);
+				}
+
+				if (it != _thumbCache.end() && !it->second.isNull()) {
+					p.setRenderHint(QPainter::SmoothPixmapTransform, !isCanonicalDraw);
+					if (isCanonicalDraw) {
+						p.drawPixmap(QPointF(std::round(cr.x()), std::round(cr.y())), it->second);
 					} else {
-						p.fillRect(cr, QColor(32, 30, 42));
-						p.setPen(QColor(180, 180, 200, 140));
-						QFont lf = p.font();
-						lf.setPixelSize(10);
-						p.setFont(lf);
-						p.drawText(cr, Qt::AlignCenter, u"Загрузка..."_q);
+						p.drawPixmap(cr.toAlignedRect(), it->second);
 					}
-
-					// MP4 badge in top-right corner
-					const auto bRect = QRectF(cr.right() - 42., cr.top() + 5., 37., 15.);
+				} else {
+					QLinearGradient bg(cr.topLeft(), cr.bottomRight());
+					bg.setColorAt(0., QColor(24, 24, 34));
+					bg.setColorAt(1., Maw::Glass::BlendColors(QColor(18, 18, 26), accent, 0.25));
 					p.setPen(Qt::NoPen);
-					p.setBrush(QColor(0, 0, 0, 155));
-					p.drawRoundedRect(bRect, 7.5, 7.5);
-					QFont bf = p.font();
-					bf.setPixelSize(8);
-					bf.setBold(true);
-					p.setFont(bf);
-					p.setPen(QColor(255, 255, 255, 235));
-					p.drawText(bRect, Qt::AlignCenter, u"▶ MP4"_q);
+					p.setBrush(bg);
+					p.drawRoundedRect(cr, 14., 14.);
 
-					QLinearGradient sc(cr.left(), cr.bottom() - 28., cr.left(), cr.bottom());
-					sc.setColorAt(0., QColor(0, 0, 0, 0));
-					sc.setColorAt(1., QColor(0, 0, 0, 205));
-					p.fillRect(QRectF(cr.x(), cr.bottom() - 28., cr.width(), 28.), sc);
-
-					QFont nf = p.font();
-					nf.setPixelSize(10);
+					QFont nf = baseFont;
+					nf.setPixelSize(11);
 					nf.setBold(true);
 					p.setFont(nf);
-					p.setPen(QColor(255, 255, 255, 240));
+					p.setPen(QColor(235, 235, 245, 220));
 					p.drawText(
-						QRectF(cr.x() + 6., cr.bottom() - 20., cr.width() - 12., 16.),
+						QRectF(cr.x() + 10., cr.bottom() - 24., cr.width() - 20., 18.),
 						Qt::AlignLeft | Qt::AlignVCenter,
-						loading
-							? u"Скачивание MP4..."_q
-							: QFontMetrics(nf).elidedText(Maw::LiveWallpapers::Name(idx), Qt::ElideRight, int(cr.width() - 12.)));
+						QFontMetrics(nf).elidedText(Maw::StudioBg::Name(styleId), Qt::ElideRight, int(cr.width() - 20.)));
 				}
-				p.restore();
+
+				// Number badge top-left
+				const auto badgeR = QRectF(cr.x() + 8., cr.y() + 8., 22., 16.);
+				p.setPen(Qt::NoPen);
+				p.setBrush(QColor(0, 0, 0, 145));
+				p.drawRoundedRect(badgeR, 8., 8.);
+				QFont bf = baseFont;
+				bf.setPixelSize(9);
+				bf.setBold(true);
+				p.setFont(bf);
+				p.setPen(sel || randomActive ? brightAccent : QColor(255, 255, 255, 220));
+				p.drawText(badgeR, Qt::AlignCenter, u"0"_q + QString::number(styleId));
 
 				p.setPen(sel
 					? QPen(brightAccent, 2.4)
-					: QPen(QColor(255, 255, 255, cr.contains(_mousePos) ? 95 : 28), 1.0));
+					: randomActive
+					? QPen(brightAccent, 1.7, Qt::DashLine)
+					: QPen(QColor(255, 255, 255, cr.contains(_mousePos) ? 105 : 32), 1.0));
 				p.setBrush(Qt::NoBrush);
-				p.drawRoundedRect(cr.adjusted(0.5, 0.5, -0.5, -0.5), 12., 12.);
+				p.drawRoundedRect(cr.adjusted(0.6, 0.6, -0.6, -0.6), 14., 14.);
 
-				const auto hitR = cr.intersected(gridArea);
-				if (!hitR.isEmpty()) {
-					_hits.push_back({ hitR, [=] {
-						if (idx == 0) {
-							_selectedWallpaper = 0;
-							_downloadingWallpaper = 0;
-							Extera::Config::Instance().setBool(u"maw_video_bg_enabled"_q, false);
-							Maw::VideoBg::Reload();
-							Maw::Glass::InvalidateCache();
-							RepaintAllWindows();
-							update();
-							return;
-						}
-						_downloadingWallpaper = idx;
-						update();
-						const auto guard = QPointer<OnboardingOverlay>(this);
-						Maw::LiveWallpapers::DownloadVideo(idx, [=](QString mp4Path) {
-							if (!guard) return;
-							guard->_downloadingWallpaper = 0;
-							if (!mp4Path.isEmpty()) {
-								guard->_selectedWallpaper = idx;
-								Extera::Config::Instance().setString(u"maw_video_bg_path"_q, mp4Path);
-								Extera::Config::Instance().setBool(u"maw_video_bg_enabled"_q, true);
-								Maw::VideoBg::Reload();
-								Maw::Glass::InvalidateCache();
-								RepaintAllWindows();
-								guard->_controller->showToast(u"Живые видео-обои включены: "_q + Maw::LiveWallpapers::Name(idx));
-							} else {
-								guard->_controller->showToast(u"Не удалось скачать видео-обои"_q);
-							}
-							guard->update();
-						});
-					} });
-				}
+				_hits.push_back({ cr, [=] {
+					Extera::Config::Instance().setBool(u"maw_video_bg_enabled"_q, false);
+					Maw::VideoBg::Reload();
+					Maw::StudioBg::SetStyle(styleId);
+					Maw::Glass::SyncMd3Palette();
+					RepaintAllWindows();
+					update();
+				} });
 			}
-			p.restore();
+			p.setRenderHint(QPainter::SmoothPixmapTransform, prevSmooth);
 
-			if (_wallMaxScroll > 1.) {
-				const auto barH = std::max(28., gridArea.height() * (gridArea.height() / contentH));
-				const auto barY = gridArea.top() + (_wallScrollY / _wallMaxScroll) * (gridArea.height() - barH);
-				p.setPen(Qt::NoPen);
-				p.setBrush(QColor(255, 255, 255, 80));
-				p.drawRoundedRect(QRectF(gridArea.right() - 4., barY, 3.5, barH), 1.8, 1.8);
-			}
+			// Bottom row: Случайно | Выключить | Своё видео (.mp4)...
+			const auto btnGap = 8.;
+			const auto btnY = body.bottom() - 40.;
+			const auto btnH = 38.;
+			const auto randW = body.width() * 0.28;
+			const auto offW = body.width() * 0.28;
+			const auto customW = body.width() - randW - offW - btnGap * 2.;
 
-			const auto vidR = QRectF(body.x(), body.bottom() - 38., body.width(), 38.);
-			drawPillButton(p, vidR, u"Выбрать своё видео (.mp4) / Настройки..."_q, accent, false);
+			const auto randR = QRectF(body.x(), btnY, randW, btnH);
+			drawPillButton(p, randR, u"Случайно"_q, accent, !videoOn && selStyle == Maw::StudioBg::kStyleRandom);
+			_hits.push_back({ randR, [=] {
+				Extera::Config::Instance().setBool(u"maw_video_bg_enabled"_q, false);
+				Maw::VideoBg::Reload();
+				Maw::StudioBg::SetStyle(Maw::StudioBg::kStyleRandom);
+				Maw::Glass::SyncMd3Palette();
+				RepaintAllWindows();
+				update();
+			} });
+
+			const auto offR = QRectF(randR.right() + btnGap, btnY, offW, btnH);
+			drawPillButton(p, offR, u"Выключить"_q, accent, !videoOn && selStyle == Maw::StudioBg::kStyleOff);
+			_hits.push_back({ offR, [=] {
+				Extera::Config::Instance().setBool(u"maw_video_bg_enabled"_q, false);
+				Maw::VideoBg::Reload();
+				Maw::StudioBg::SetStyle(Maw::StudioBg::kStyleOff);
+				Maw::Glass::SyncMd3Palette();
+				Maw::Glass::InvalidateCache();
+				RepaintAllWindows();
+				update();
+			} });
+
+			const auto vidR = QRectF(offR.right() + btnGap, btnY, customW, btnH);
+			drawPillButton(p, vidR, u"Своё видео (.mp4)..."_q, accent, videoOn);
 			_hits.push_back({ vidR, [=] {
 				openSubDialog([=] { Maw::VideoBg::ShowSettingsBox(_controller); });
 			} });
@@ -1646,7 +1706,50 @@ private:
 				});
 			break;
 		}
-		case 14: // Смешнявки: ТОЛЬКО Комару на поле ввода (cats_enabled) и Комару-почтальон (cat_notify)
+		case 14: { // MargyGram: все функции включены по умолчанию, можно отключить лишнее
+			const auto bannersOn = Extera::Bool(u"margy_profile_banners"_q);
+			const auto chatBannersOn = Extera::Bool(u"margy_chatlist_banners"_q);
+			const auto badgesOn = Extera::Bool(u"margy_badges"_q);
+			const auto gradientsOn = Extera::Bool(u"margy_profile_gradients"_q);
+			const auto streaksOn = Extera::Bool(u"margy_streaks"_q);
+			const auto markupOn = Extera::Bool(u"margy_markup"_q);
+
+			const auto rowH = 44.;
+			const auto gap = 6.;
+			auto y = body.y() + 2.;
+			const auto addRow = [&](const QString &title, const QString &sub, const QString &key, bool val) {
+				drawToggleRow(
+					p,
+					QRectF(body.x(), y, body.width(), rowH),
+					title,
+					sub,
+					val,
+					accent,
+					[=] {
+						Extera::Config::Instance().setBool(key, !val);
+						update();
+					});
+				y += rowH + gap;
+			};
+			addRow(u"Баннеры профилей"_q, u"Фоновые баннеры в шапке профиля"_q, u"margy_profile_banners"_q, bannersOn);
+			addRow(u"Баннеры в списке чатов"_q, u"Отображать баннер фоном строки чата"_q, u"margy_chatlist_banners"_q, chatBannersOn);
+			addRow(u"Значки MargyGram"_q, u"Бейджи пользователей MargyGram"_q, u"margy_badges"_q, badgesOn);
+			addRow(u"Градиенты профилей"_q, u"Цветные шапки профилей"_q, u"margy_profile_gradients"_q, gradientsOn);
+			addRow(u"Серии сообщений (огоньки)"_q, u"Счётчик дней переписки"_q, u"margy_streaks"_q, streaksOn);
+			addRow(u"Форматирование MargyGram"_q, u"Размер, радуга, обводка, кнопки (ПКМ в поле ввода)"_q, u"margy_markup"_q, markupOn);
+
+			if (_controller) {
+				const auto btnR = QRectF(body.x() + 12., body.bottom() - 42., body.width() - 24., 40.);
+				drawPillButton(p, btnR, u"Выбрать фото и установить баннер"_q, accent, false);
+				_hits.push_back({ btnR, [=] {
+					if (_controller) {
+						Maw::Margy::PickAndInstallBanner(_controller);
+					}
+				} });
+			}
+			break;
+		}
+		case 15: // Смешнявки: ТОЛЬКО Комару на поле ввода (cats_enabled) и Комару-почтальон (cat_notify)
 		default: {
 			const auto catsOn = Extera::Bool(u"cats_enabled"_q);
 			const auto postmanOn = Extera::Bool(u"cat_notify"_q);
@@ -1726,7 +1829,9 @@ private:
 			bp.setBrush(bgGlow);
 			bp.drawRect(rect());
 		}
+		p.setRenderHint(QPainter::SmoothPixmapTransform, false);
 		p.drawPixmap(0, 0, _bgCache);
+		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
 		const auto nearest = std::clamp(int(std::round(_pos)), 0, kTotalSteps - 1);
 		const std::array<int, 4> sideOffsets = { -2, 2, -1, 1 };
@@ -1792,15 +1897,15 @@ private:
 			sf.setBold(false);
 			p.setFont(sf);
 			p.setPen(QColor(195, 195, 210, 185));
-			p.drawText(QRectF(card.x() + 24., card.y() + 76., card.width() - 48., 20.),
+			p.drawText(QRectF(card.x() + 24., card.y() + 74., card.width() - 48., 22.),
 				Qt::AlignLeft | Qt::AlignVCenter,
 				QString::fromUtf8(info.subtitle));
 
 			const auto body = QRectF(
 				card.x() + 24.,
-				card.y() + 104.,
+				card.y() + 106.,
 				card.width() - 48.,
-				card.height() - 126.);
+				card.height() - 128.);
 			paintCenterStepBody(p, body, nearest, t, accent);
 
 			p.restore();
@@ -1954,6 +2059,9 @@ private:
 	QPixmap _bgCache;
 	QColor _bgCacheAccent;
 	QSize _thumbCacheSize;
+	int _thumbCacheDpr = 0;
+	QColor _thumbCacheAccent;
+	bool _thumbCacheDark = true;
 	std::map<int, QPixmap> _thumbCache;
 
 	QPointF _mousePos;

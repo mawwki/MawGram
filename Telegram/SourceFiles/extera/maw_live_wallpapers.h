@@ -15,6 +15,8 @@ inline constexpr int kCount = 21;
 
 // Returns cached JPEG thumbnail if already downloaded, or null image while loading.
 [[nodiscard]] QImage Thumbnail(int index, Fn<void()> onReady);
+[[nodiscard]] bool ThumbFailed(int index);
+void RetryFailedThumbs();
 
 // Downloads real 720p MP4 video wallpaper to local cache and calls onDone(localMp4Path).
 // On error, calls onDone(QString()).

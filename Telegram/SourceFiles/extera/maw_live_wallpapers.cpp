@@ -1,9 +1,12 @@
 #include "extera/maw_live_wallpapers.h"
 
 #include "extera/maw_optimization.h"
+#include "logs.h"
 
+#include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QSaveFile>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QUrl>
@@ -51,8 +54,11 @@ constexpr std::array<VideoItem, kCount> kItems = {{
 }};
 
 [[nodiscard]] QString CacheDir() {
-	const auto dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
-		+ u"/maw_video_wallpapers"_q;
+	auto base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+	if (base.isEmpty()) {
+		base = QDir::tempPath();
+	}
+	const auto dir = base + u"/maw_video_wallpapers"_q;
 	QDir().mkpath(dir);
 	return dir;
 }
@@ -67,8 +73,31 @@ constexpr std::array<VideoItem, kCount> kItems = {{
 	return u"https://assets.mixkit.co/videos/"_q + id + u"/"_q + id + u"-720.mp4"_q;
 }
 
+constexpr qint64 kThumbRetryCooldownMs = 30000;
+
 std::map<int, QImage> gThumbs;
 std::set<int> gThumbLoading;
+std::map<int, std::vector<Fn<void()>>> gThumbWaiters;
+std::map<int, qint64> gThumbFailedAt;
+
+void FinishThumbLoad(int index, QImage img, bool ok) {
+	gThumbLoading.erase(index);
+	if (ok && !img.isNull()) {
+		gThumbs[index] = std::move(img);
+		gThumbFailedAt.erase(index);
+	} else {
+		gThumbFailedAt[index] = QDateTime::currentMSecsSinceEpoch();
+	}
+	if (const auto it = gThumbWaiters.find(index); it != gThumbWaiters.end()) {
+		auto waiters = std::move(it->second);
+		gThumbWaiters.erase(it);
+		for (auto &cb : waiters) {
+			if (cb) {
+				cb();
+			}
+		}
+	}
+}
 
 } // namespace
 
@@ -99,46 +128,96 @@ QImage Thumbnail(int index, Fn<void()> onReady) {
 	}
 	const auto id = QString::fromLatin1(kItems[index - 1].id);
 	const auto cachePath = CacheDir() + u"/thumb_"_q + id + u".jpg"_q;
-	if (QFile::exists(cachePath)) {
-		QImage img(cachePath);
-		if (!img.isNull()) {
-			if (img.width() > 256 || img.height() > 144) {
-				img = img.scaled(256, 144, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-			}
-			gThumbs[index] = img;
-			return img;
-		}
-	}
 	if (gThumbLoading.count(index)) {
+		if (onReady && gThumbWaiters[index].size() < 4) {
+			gThumbWaiters[index].push_back(std::move(onReady));
+		}
 		return QImage();
 	}
+	if (QFile::exists(cachePath)) {
+		gThumbLoading.insert(index);
+		if (onReady) {
+			gThumbWaiters[index].push_back(std::move(onReady));
+		}
+		crl::async([index, id, cachePath] {
+			QImage img(cachePath);
+			if (!img.isNull() && (img.width() > 256 || img.height() > 144)) {
+				img = img.scaled(256, 144, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+			}
+			const auto ok = !img.isNull();
+			if (!ok) {
+				LOG(("LiveWallpapers: cached thumb %1 decode failed").arg(id));
+			}
+			crl::on_main([index, img = std::move(img), ok]() mutable {
+				FinishThumbLoad(index, std::move(img), ok);
+			});
+		});
+		return QImage();
+	}
+	if (const auto fit = gThumbFailedAt.find(index); fit != gThumbFailedAt.end()) {
+		if (QDateTime::currentMSecsSinceEpoch() - fit->second < kThumbRetryCooldownMs) {
+			return QImage();
+		}
+		gThumbFailedAt.erase(fit);
+	}
 	gThumbLoading.insert(index);
+	if (onReady) {
+		gThumbWaiters[index].push_back(std::move(onReady));
+	}
 	QNetworkRequest req(QUrl(ThumbUrl(index)));
 	req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-	req.setHeader(QNetworkRequest::UserAgentHeader, u"Mozilla/5.0 MawGram/0.6.6"_q);
+	req.setTransferTimeout(15000);
+	req.setHeader(QNetworkRequest::UserAgentHeader, u"Mozilla/5.0 MawGram/0.7.0"_q);
 	const auto reply = Extera::SharedNetworkManager()->get(req);
 	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
-		gThumbLoading.erase(index);
-		if (reply->error() == QNetworkReply::NoError) {
-			const auto data = reply->readAll();
-			QImage img;
-			if (img.loadFromData(data)) {
-				QFile f(cachePath);
-				if (f.open(QIODevice::WriteOnly)) {
-					f.write(data);
+		const auto err = reply->error();
+		const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		if (err == QNetworkReply::NoError && status < 400) {
+			auto data = reply->readAll();
+			reply->deleteLater();
+			crl::async([index, id, cachePath, status, data = std::move(data)] {
+				QImage img;
+				const auto ok = img.loadFromData(data);
+				if (ok) {
+					QSaveFile f(cachePath);
+					if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+						f.write(data);
+						f.commit();
+					}
+					if (img.width() > 256 || img.height() > 144) {
+						img = img.scaled(256, 144, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+					}
+				} else {
+					LOG(("LiveWallpapers: thumb %1 decode failed (http %2, bytes %3)")
+						.arg(id)
+						.arg(status)
+						.arg(data.size()));
 				}
-				if (img.width() > 256 || img.height() > 144) {
-					img = img.scaled(256, 144, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-				}
-				gThumbs[index] = img;
-				if (onReady) {
-					onReady();
-				}
-			}
+				crl::on_main([index, img = std::move(img), ok]() mutable {
+					FinishThumbLoad(index, std::move(img), ok);
+				});
+			});
+			return;
 		}
+		LOG(("LiveWallpapers: thumb %1 failed: http %2, %3")
+			.arg(id)
+			.arg(status)
+			.arg(reply->errorString()));
 		reply->deleteLater();
+		FinishThumbLoad(index, QImage(), false);
 	});
 	return QImage();
+}
+
+bool ThumbFailed(int index) {
+	if (index <= 0 || index > kCount || gThumbs.count(index) || gThumbLoading.count(index)) {
+		return false;
+	}
+	return gThumbFailedAt.count(index) > 0;
+}
+
+void RetryFailedThumbs() {
+	gThumbFailedAt.clear();
 }
 
 void DownloadVideo(int index, Fn<void(QString)> onDone) {
@@ -176,7 +255,7 @@ void DownloadVideo(int index, Fn<void(QString)> onDone) {
 	QNetworkRequest req(QUrl(VideoUrl(index)));
 	req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
 	req.setTransferTimeout(60000);
-	req.setHeader(QNetworkRequest::UserAgentHeader, u"Mozilla/5.0 MawGram/0.6.9"_q);
+	req.setHeader(QNetworkRequest::UserAgentHeader, u"Mozilla/5.0 MawGram/0.7.0"_q);
 	const auto reply = Extera::SharedNetworkManager()->get(req);
 
 	const auto drain = [=] {
@@ -220,6 +299,11 @@ void DownloadVideo(int index, Fn<void(QString)> onDone) {
 			&& saveFile->commit()) {
 			savedPath = cachePath;
 		} else {
+			LOG(("LiveWallpapers: video %1 failed: http %2, bytes %3, %4")
+				.arg(id)
+				.arg(status)
+				.arg(*totalBytes)
+				.arg(reply->errorString()));
 			saveFile->cancelWriting();
 		}
 		reply->deleteLater();
@@ -235,6 +319,7 @@ void DownloadVideo(int index, Fn<void(QString)> onDone) {
 
 void ClearThumbCache() {
 	gThumbs.clear();
+	gThumbFailedAt.clear();
 }
 
 } // namespace Maw::LiveWallpapers

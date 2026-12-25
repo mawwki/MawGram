@@ -157,10 +157,32 @@ void Flush(EXCEPTION_POINTERS *pointers) {
 		CREATE_ALWAYS,
 		FILE_ATTRIBUTE_NORMAL,
 		nullptr);
-	if (file != INVALID_HANDLE_VALUE) {
+	const auto textWritten = (file != INVALID_HANDLE_VALUE);
+	if (textWritten) {
 		auto written = DWORD();
 		WriteFile(file, Buffer, DWORD(BufferSize), &written, nullptr);
 		CloseHandle(file);
+	}
+	if (textWritten) {
+		wchar_t cmd[MAX_PATH + 64] = { 0 };
+		swprintf_s(cmd, L"explorer.exe /select,\"%ls\"", text);
+		auto si = STARTUPINFOW();
+		si.cb = sizeof(si);
+		auto pi = PROCESS_INFORMATION();
+		if (CreateProcessW(
+				nullptr,
+				cmd,
+				nullptr,
+				nullptr,
+				FALSE,
+				CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS,
+				nullptr,
+				nullptr,
+				&si,
+				&pi)) {
+			CloseHandle(pi.hThread);
+			CloseHandle(pi.hProcess);
+		}
 	}
 	if (!pointers) {
 		return;

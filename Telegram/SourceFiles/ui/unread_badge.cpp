@@ -284,7 +284,9 @@ int PeerBadge::drawGetWidth(Painter &p, Descriptor &&descriptor) {
 		const auto sep = style::ConvertScale(3);
 		const auto badgeW = margyBadge ? size : 0;
 		const auto komaruW = supporterGift ? size : 0;
-		const auto flameW = streakDays ? (size + style::ConvertScale(14)) : 0;
+		const auto flameW = streakDays
+			? Maw::Margy::StreakFlameWidth(streakDays, p.font(), size)
+			: 0;
 		const auto reserve = badgeW
 			+ (badgeW && komaruW ? sep : 0) + komaruW
 			+ ((badgeW || komaruW) && flameW ? sep : 0) + flameW
@@ -302,7 +304,7 @@ int PeerBadge::drawGetWidth(Painter &p, Descriptor &&descriptor) {
 			+ result
 			+ gap;
 		const auto y = copy.rectForName.y()
-			+ (st::emojiSize - size) / 2;
+			+ (copy.rectForName.height() - size) / 2;
 		auto added = 0;
 		if (margyBadge) {
 			Maw::Margy::PaintBadge(p, QRectF(x, y, size, size), *margyBadge);

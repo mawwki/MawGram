@@ -40,7 +40,7 @@ namespace Info::PeerGifts {
 namespace {
 
 constexpr auto kCardHeight = 118;
-constexpr auto kModalArtworkSize = 232;
+constexpr auto kModalMedallionSize = 188;
 constexpr auto kShimmerInterval = 40;
 constexpr auto kShimmerPeriod = crl::time(4200);
 
@@ -175,14 +175,44 @@ void PaintKomaru(QPainter &p, const QRectF &box, const QString &tier) {
 	p.restore();
 }
 
+[[nodiscard]] QColor TierAccent(const QString &tier) {
+	if (tier == u"gold"_q) {
+		return QColor(255, 214, 110);
+	} else if (tier == u"diamond"_q) {
+		return QColor(128, 228, 255);
+	}
+	return QColor(208, 220, 242);
+}
+
+[[nodiscard]] QColor TierGlow(const QString &tier) {
+	if (tier == u"gold"_q) {
+		return QColor(246, 178, 56);
+	} else if (tier == u"diamond"_q) {
+		return QColor(56, 198, 244);
+	}
+	return QColor(152, 172, 210);
+}
+
+[[nodiscard]] QPainterPath SparklePath(const QPointF &c, double r) {
+	const auto inner = r * 0.24;
+	QPainterPath path;
+	path.moveTo(c.x(), c.y() - r);
+	path.quadTo(c.x() + inner * 0.35, c.y() - inner * 0.35, c.x() + r, c.y());
+	path.quadTo(c.x() + inner * 0.35, c.y() + inner * 0.35, c.x(), c.y() + r);
+	path.quadTo(c.x() - inner * 0.35, c.y() + inner * 0.35, c.x() - r, c.y());
+	path.quadTo(c.x() - inner * 0.35, c.y() - inner * 0.35, c.x(), c.y() - r);
+	path.closeSubpath();
+	return path;
+}
+
 class SupporterGiftArtwork final : public Ui::RpWidget {
 public:
 	SupporterGiftArtwork(QWidget *parent, const QString &tier, int number)
 	: Ui::RpWidget(parent)
 	, _tier(tier)
-	, _number(number)
-	, _logo(u":/gui/art/mawgram.png"_q) {
-		setFixedSize(kModalArtworkSize + 44, kModalArtworkSize + 44);
+	, _number(number) {
+		setMinimumWidth(260);
+		setFixedHeight(262);
 		setMouseTracking(true);
 		Extera::SupporterGifts::EnsureArtwork(_tier);
 		Extera::SupporterGifts::Changes(
@@ -191,9 +221,9 @@ public:
 		}, lifetime());
 		_animTimer.setInterval(16);
 		QObject::connect(&_animTimer, &QTimer::timeout, this, [this] {
-			_tiltX += (_targetX - _tiltX) * 0.16;
-			_tiltY += (_targetY - _tiltY) * 0.16;
-			_phase += 0.02;
+			_tiltX += (_targetX - _tiltX) * 0.14;
+			_tiltY += (_targetY - _tiltY) * 0.14;
+			_phase += 0.022;
 			update();
 		});
 		_animTimer.start();
@@ -204,8 +234,8 @@ protected:
 		const auto c = QPointF(rect().center());
 		const auto nx = std::clamp((e->position().x() - c.x()) / (width() * 0.5), -1., 1.);
 		const auto ny = std::clamp((e->position().y() - c.y()) / (height() * 0.5), -1., 1.);
-		_targetY = nx * 22.0;
-		_targetX = -ny * 22.0;
+		_targetY = nx * 16.0;
+		_targetX = -ny * 16.0;
 		Ui::RpWidget::mouseMoveEvent(e);
 	}
 
@@ -220,31 +250,56 @@ protected:
 		auto p = QPainter(this);
 		p.setRenderHint(QPainter::Antialiasing, true);
 		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-		const auto full = QRectF(rect());
-		const auto center = full.center();
-		const auto r = QRectF(
-			center.x() - kModalArtworkSize * 0.5,
-			center.y() - kModalArtworkSize * 0.5,
-			kModalArtworkSize,
-			kModalArtworkSize);
 
-		// Orbiting MawGram logos around Komaru with cursor parallax
-		if (!_logo.isNull()) {
-			constexpr auto kLogoCount = 6;
-			const auto orbitR = kModalArtworkSize * 0.5 + 10.0;
-			for (int i = 0; i < kLogoCount; ++i) {
-				const auto angle = _phase + i * (2.0 * 3.14159265 / kLogoCount);
-				const auto lx = center.x() + std::cos(angle) * orbitR - _tiltY * 0.55;
-				const auto ly = center.y() + std::sin(angle) * orbitR + _tiltX * 0.55;
-				const auto sz = 22.0 + 3.0 * std::sin(angle * 2.0);
-				p.save();
-				p.setOpacity(0.72 + 0.2 * std::sin(angle));
-				p.drawImage(QRectF(lx - sz * 0.5, ly - sz * 0.5, sz, sz), _logo);
-				p.restore();
-			}
+		const auto full = QRectF(rect());
+		const auto accent = TierAccent(_tier);
+		const auto glowColor = TierGlow(_tier);
+		constexpr auto kMedal = 166.0;
+		const auto center = QPointF(full.center().x(), 106.0);
+		const auto r = QRectF(
+			center.x() - kMedal * 0.5,
+			center.y() - kMedal * 0.5,
+			kMedal,
+			kMedal);
+
+		// Wide, soft atmospheric glow safely contained within widget bounds
+		auto outerGlow = QRadialGradient(
+			center + QPointF(_tiltY * 0.45, -_tiltX * 0.45),
+			116.0);
+		auto g0 = glowColor;
+		g0.setAlpha(68 + int(14.0 * std::sin(_phase * 1.4)));
+		auto g1 = glowColor;
+		g1.setAlpha(20);
+		auto g2 = glowColor;
+		g2.setAlpha(0);
+		outerGlow.setColorAt(0.0, g0);
+		outerGlow.setColorAt(0.55, g1);
+		outerGlow.setColorAt(1.0, g2);
+		p.fillRect(full, outerGlow);
+
+		// Delicate 4-point sparkles cleanly inside the widget bounds
+		struct SparkleSpec { double angle; double dist; double size; double speed; double offset; };
+		constexpr SparkleSpec kSparkles[] = {
+			{ -0.52, 99.0, 8.0, 1.3, 0.2 },
+			{  0.48, 102.0, 6.0, 1.7, 1.4 },
+			{  2.62, 100.0, 7.5, 1.1, 2.7 },
+			{ -2.48, 98.0, 6.5, 1.9, 3.8 },
+		};
+		for (const auto &s : kSparkles) {
+			const auto drift = 3.0 * std::sin(_phase * s.speed + s.offset);
+			const auto px = std::clamp(
+				center.x() + std::cos(s.angle) * (s.dist + drift) - _tiltY * 0.65,
+				16.0, full.width() - 16.0);
+			const auto py = std::clamp(
+				center.y() + std::sin(s.angle) * (s.dist + drift) + _tiltX * 0.65,
+				16.0, 198.0);
+			const auto twinkle = 0.45 + 0.55 * std::sin(_phase * s.speed * 1.5 + s.offset);
+			p.setPen(Qt::NoPen);
+			p.setBrush(QColor(255, 255, 255, int(100 + 135 * twinkle)));
+			p.drawPath(SparklePath(QPointF(px, py), s.size * (0.7 + 0.3 * twinkle)));
 		}
 
-		// 3D perspective tilt transform following the cursor
+		// Smooth 3D perspective tilt transform
 		QTransform tf;
 		tf.translate(center.x(), center.y());
 		tf.rotate(_tiltX, Qt::XAxis);
@@ -253,80 +308,105 @@ protected:
 		p.save();
 		p.setTransform(tf, true);
 
-		// Round Komaru medallion
-		auto shape = QPainterPath();
-		shape.addEllipse(r.adjusted(6., 6., -6., -6.));
-		p.fillPath(shape, CardGradient(r, _tier));
+		// Subtle metallic ring
+		const auto outerCircle = r.adjusted(1., 1., -1., -1.);
+		auto ringGrad = QLinearGradient(outerCircle.topLeft(), outerCircle.bottomRight());
+		ringGrad.setColorAt(0.0, accent.lighter(124));
+		ringGrad.setColorAt(0.45, accent);
+		ringGrad.setColorAt(1.0, glowColor.darker(135));
+		p.setPen(Qt::NoPen);
+		p.setBrush(ringGrad);
+		p.drawEllipse(outerCircle);
+
+		// Soft luminous interior backdrop so the Komaru sprite feels naturally integrated
+		const auto innerCircle = r.adjusted(5.5, 5.5, -5.5, -5.5);
+		QPainterPath clip;
+		clip.addEllipse(innerCircle);
+		auto innerBg = QRadialGradient(
+			innerCircle.center() - QPointF(0.0, innerCircle.height() * 0.08),
+			innerCircle.width() * 0.56);
+		if (_tier == u"gold"_q) {
+			innerBg.setColorAt(0.0, QColor(172, 122, 42));
+			innerBg.setColorAt(0.65, QColor(98, 62, 18));
+			innerBg.setColorAt(1.0, QColor(48, 28, 10));
+		} else if (_tier == u"diamond"_q) {
+			innerBg.setColorAt(0.0, QColor(88, 178, 224));
+			innerBg.setColorAt(0.65, QColor(34, 92, 146));
+			innerBg.setColorAt(1.0, QColor(16, 42, 78));
+		} else {
+			innerBg.setColorAt(0.0, QColor(142, 156, 182));
+			innerBg.setColorAt(0.65, QColor(78, 88, 112));
+			innerBg.setColorAt(1.0, QColor(38, 44, 62));
+		}
+		p.fillPath(clip, innerBg);
 
 		p.save();
-		p.setClipPath(shape);
+		p.setClipPath(clip);
 		const auto artwork = Extera::SupporterGifts::Artwork(_tier);
-		if (artwork.isNull()) {
-			const auto side = r.width() - 36.;
-			PaintKomaru(p, QRectF(
-				r.center().x() - side / 2.,
-				r.center().y() - side / 2.,
-				side,
-				side), _tier);
-		} else {
-			const auto side = r.width() - 14.;
-			p.drawImage(
-				QRectF(
-					r.center().x() - side / 2.,
-					r.center().y() - side / 2.,
-					side,
-					side),
-				artwork,
-				QRectF(artwork.rect()));
+		if (!artwork.isNull()) {
+			const auto artRect = innerCircle.adjusted(2., 2., -2., -2.);
+			p.drawImage(artRect, artwork, QRectF(artwork.rect()));
 		}
-		// Dynamic cursor-following glare
+
+		// Gentle periodic sheen sweeping across the medallion
+		const auto sweep = std::fmod(_phase * 0.20, 2.4) - 0.7;
+		const auto sheenX = innerCircle.left() + innerCircle.width() * sweep;
+		auto sheen = QLinearGradient(
+			sheenX - 42.0, innerCircle.top(),
+			sheenX + 42.0, innerCircle.bottom());
+		sheen.setColorAt(0.0, QColor(255, 255, 255, 0));
+		sheen.setColorAt(0.5, QColor(255, 255, 255, 48));
+		sheen.setColorAt(1.0, QColor(255, 255, 255, 0));
+		p.fillRect(innerCircle, sheen);
+
+		// Cursor-following specular glare
 		const auto glareCenter = QPointF(
-			r.center().x() + _tiltY * 4.5,
-			r.center().y() - _tiltX * 4.5);
-		auto glare = QRadialGradient(glareCenter, r.width() * 0.65);
-		glare.setColorAt(0., QColor(255, 255, 255, 76));
-		glare.setColorAt(0.5, QColor(255, 255, 255, 18));
-		glare.setColorAt(1., QColor(255, 255, 255, 0));
-		p.fillRect(r, glare);
+			center.x() + _tiltY * 3.2,
+			center.y() - _tiltX * 3.2 - 14.0);
+		auto glare = QRadialGradient(glareCenter, innerCircle.width() * 0.56);
+		glare.setColorAt(0.0, QColor(255, 255, 255, 52));
+		glare.setColorAt(1.0, QColor(255, 255, 255, 0));
+		p.fillRect(innerCircle, glare);
 		p.restore();
 
-		// Metallic rim
-		QColor rim = (_tier == u"gold"_q)
-			? QColor(255, 224, 130, 230)
-			: (_tier == u"diamond"_q)
-			? QColor(178, 248, 255, 230)
-			: QColor(228, 236, 248, 220);
-		p.setPen(QPen(rim, 3.5));
+		p.setPen(QPen(QColor(255, 255, 255, 86), 1.0));
 		p.setBrush(Qt::NoBrush);
-		p.drawPath(shape);
-
-		// Prominent #number pill at the bottom of the medallion
-		if (_number > 0) {
-			const auto pillText = u"#"_q + QString::number(_number);
-			auto font = p.font();
-			font.setPixelSize(15);
-			font.setWeight(QFont::Bold);
-			p.setFont(font);
-			const auto pillW = std::max(58.0, QFontMetricsF(font).horizontalAdvance(pillText) + 24.0);
-			const auto pillRect = QRectF(
-				r.center().x() - pillW * 0.5,
-				r.bottom() - 34.0,
-				pillW,
-				28.0);
-			p.setPen(QPen(rim, 1.4));
-			p.setBrush(QColor(12, 14, 24, 210));
-			p.drawRoundedRect(pillRect, 14.0, 14.0);
-			p.setPen(Qt::white);
-			p.drawText(pillRect, Qt::AlignCenter, pillText);
-		}
-
+		p.drawEllipse(innerCircle.adjusted(0.5, 0.5, -0.5, -0.5));
 		p.restore();
+
+		// Clean centered tier title + #0001 badge directly underneath
+		auto titleFont = p.font();
+		titleFont.setFamily(u"Segoe UI"_q);
+		titleFont.setPixelSize(19);
+		titleFont.setWeight(QFont::DemiBold);
+		p.setFont(titleFont);
+		p.setPen(Qt::white);
+		p.drawText(
+			QRectF(12.0, 202.0, full.width() - 24.0, 26.0),
+			Qt::AlignCenter,
+			TierName(_tier));
+
+		if (_number > 0) {
+			auto subFont = p.font();
+			subFont.setFamily(u"Segoe UI"_q);
+			subFont.setPixelSize(12);
+			subFont.setWeight(QFont::DemiBold);
+			p.setFont(subFont);
+			const auto numStr = u"Коллекционный подарок · #"_q
+				+ QString::number(_number).rightJustified(4, u'0');
+			auto subColor = accent;
+			subColor.setAlpha(218);
+			p.setPen(subColor);
+			p.drawText(
+				QRectF(12.0, 230.0, full.width() - 24.0, 20.0),
+				Qt::AlignCenter,
+				numStr);
+		}
 	}
 
 private:
 	QString _tier;
 	int _number = 0;
-	QImage _logo;
 	QTimer _animTimer;
 	double _tiltX = 0.;
 	double _tiltY = 0.;
@@ -335,18 +415,86 @@ private:
 	double _phase = 0.;
 };
 
+class SupporterGiftMetaCard final : public Ui::RpWidget {
+public:
+	struct Row {
+		QString label;
+		QString value;
+	};
+
+	SupporterGiftMetaCard(QWidget *parent, std::vector<Row> rows)
+	: Ui::RpWidget(parent)
+	, _rows(std::move(rows)) {
+		constexpr auto kRowH = 34;
+		setFixedHeight(int(_rows.size()) * kRowH + 16);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		(void)e;
+		auto p = QPainter(this);
+		p.setRenderHint(QPainter::Antialiasing, true);
+		const auto r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor(255, 255, 255, 16));
+		p.drawRoundedRect(r, 16.0, 16.0);
+
+		auto labelFont = p.font();
+		labelFont.setFamily(u"Segoe UI"_q);
+		labelFont.setPixelSize(13);
+		labelFont.setWeight(QFont::Normal);
+
+		auto valueFont = labelFont;
+		valueFont.setWeight(QFont::DemiBold);
+
+		constexpr auto kRowH = 34.0;
+		for (size_t i = 0; i < _rows.size(); ++i) {
+			const auto y = 8.0 + i * kRowH;
+			if (i > 0) {
+				p.setPen(QPen(QColor(255, 255, 255, 14), 1.0));
+				p.drawLine(QPointF(r.left() + 16.0, y), QPointF(r.right() - 16.0, y));
+			}
+			const auto rowRect = QRectF(r.left() + 16.0, y, r.width() - 32.0, kRowH);
+			p.setFont(labelFont);
+			p.setPen(QColor(255, 255, 255, 148));
+			p.drawText(rowRect, Qt::AlignLeft | Qt::AlignVCenter, _rows[i].label);
+
+			p.setFont(valueFont);
+			p.setPen(QColor(255, 255, 255, 238));
+			const auto maxValW = rowRect.width() * 0.62;
+			const auto elided = QFontMetricsF(valueFont).elidedText(
+				_rows[i].value,
+				Qt::ElideRight,
+				maxValW);
+			p.drawText(rowRect, Qt::AlignRight | Qt::AlignVCenter, elided);
+		}
+	}
+
+private:
+	std::vector<Row> _rows;
+};
+
+[[nodiscard]] bool HasVisibleText(const QString &s) {
+	for (const auto &ch : s) {
+		if (ch.isLetterOrNumber()) {
+			return true;
+		}
+	}
+	return false;
+}
+
 [[nodiscard]] QString IssuerLabel(not_null<PeerData*> peer, uint64 issuerId) {
 	if (!issuerId) {
-		return u"неизвестен"_q;
+		return u"Команда MawGram"_q;
 	}
 	if (const auto issuer = peer->owner().peerLoaded(PeerId(issuerId))) {
 		const auto name = issuer->name().trimmed();
-		const auto username = issuer->username();
-		const auto text = !name.isEmpty()
-			? name
-			: (!username.isEmpty() ? (u"@"_q + username) : QString());
-		if (!text.isEmpty()) {
-			return text + u" (ID "_q + QString::number(issuerId) + u")"_q;
+		if (HasVisibleText(name)) {
+			return name;
+		}
+		const auto username = issuer->username().trimmed();
+		if (HasVisibleText(username)) {
+			return u"@"_q + username;
 		}
 	}
 	return u"ID "_q + QString::number(issuerId);
@@ -354,10 +502,14 @@ private:
 
 [[nodiscard]] QString PeerLabel(not_null<PeerData*> peer) {
 	const auto name = peer->name().trimmed();
-	const auto id = QString::number(peer->id.value);
-	return name.isEmpty()
-		? (u"ID "_q + id)
-		: (name + u" (ID "_q + id + u")"_q);
+	if (HasVisibleText(name)) {
+		return name;
+	}
+	const auto username = peer->username().trimmed();
+	if (HasVisibleText(username)) {
+		return u"@"_q + username;
+	}
+	return u"ID "_q + QString::number(peer->id.value);
 }
 
 } // namespace
@@ -609,51 +761,44 @@ void ShowSupporterGiftBox(
 	const auto tier = TierKey(gift.artKey);
 	const auto issuer = IssuerLabel(peer, gift.issuerId);
 	const auto recipient = PeerLabel(peer);
-	const auto message = gift.message.isEmpty()
-		? u"Котик Комару • подарок от команды MawGram"_q
-		: gift.message;
-	auto meta = u"Подарок #"_q
-		+ QString::number(gift.number).rightJustified(4, u'0')
-		+ u" · "_q
-		+ TierName(tier);
+	const auto message = gift.message.trimmed().isEmpty()
+		? u"Спасибо за поддержку MawGram!"_q
+		: gift.message.trimmed();
+	auto rows = std::vector<SupporterGiftMetaCard::Row>();
+	rows.push_back({ u"Отправитель"_q, issuer });
+	rows.push_back({ u"Получатель"_q, recipient });
 	if (gift.issuedAt > 0) {
-		meta += u"\nВыдан "_q
-			+ QDateTime::fromSecsSinceEpoch(gift.issuedAt).toString(
-				u"dd.MM.yyyy HH:mm"_q);
+		rows.push_back({
+			u"Дата выдачи"_q,
+			QDateTime::fromSecsSinceEpoch(gift.issuedAt).toString(
+				u"dd.MM.yyyy · HH:mm"_q),
+		});
 	}
-	meta += u"\nПолучатель: "_q + recipient;
+	if (gift.number > 0) {
+		rows.push_back({
+			u"Серийный номер"_q,
+			u"#"_q + QString::number(gift.number).rightJustified(4, u'0'),
+		});
+	}
 
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setWidth(st::boxWideWidth);
-		box->setTitle(rpl::single(u"MawGram Supporter Gift"_q));
+		box->setTitle(rpl::single(u"Подарок MawGram"_q));
 		box->addRow(
 			object_ptr<SupporterGiftArtwork>(box, tier, gift.number),
-			st::boxRowPadding + QMargins(0, 0, 0, 6),
-			style::al_center);
+			QMargins(0, 2, 0, 8));
 		const auto text = box->addRow(
 			object_ptr<Ui::FlatLabel>(
 				box,
 				rpl::single(message),
 				st::boxLabel),
-			st::boxRowPadding + QMargins(18, 0, 18, 6),
+			QMargins(28, 0, 28, 14),
 			style::al_center);
 		text->setSelectable(true);
-		const auto sender = box->addRow(
-			object_ptr<Ui::FlatLabel>(
-				box,
-				rpl::single(u"Отправитель: "_q + issuer),
-				st::boxLabel),
-			st::boxRowPadding + QMargins(18, 0, 18, 2),
-			style::al_center);
-		sender->setSelectable(true);
 		box->addRow(
-			object_ptr<Ui::FlatLabel>(
-				box,
-				rpl::single(meta),
-				st::boxLabel),
-			st::boxRowPadding + QMargins(18, 0, 18, 8),
-			style::al_center);
-		box->addButton(rpl::single(u"Закрыть"_q), [=] {
+			object_ptr<SupporterGiftMetaCard>(box, rows),
+			QMargins(20, 0, 20, 12));
+		box->addButton(rpl::single(u"Готово"_q), [=] {
 			box->closeBox();
 		});
 	}));

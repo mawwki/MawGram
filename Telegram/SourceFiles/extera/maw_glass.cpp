@@ -1,6 +1,7 @@
 #include "extera/maw_glass.h"
 #include "extera/maw_music_island.h"
 #include "extera/maw_motion.h"
+#include "extera/maw_studio_bg.h"
 #include "extera/maw_video_bg.h"
 
 #include "core/file_utilities.h"
@@ -243,6 +244,7 @@ void SyncMd3eWallpaperTimer() {
 		targets.resize(writeIdx);
 	});
 	const auto need = Md3ExpressiveMode()
+		&& !Maw::StudioBg::Active()
 		&& Extera::Md3::Expressive()
 		&& AnimIntensity() > 0
 		&& !Extera::Bool(u"maw_opt_static_md3e"_q);
@@ -917,13 +919,24 @@ void PaintMd3eDecorations(QPainter &p, const QRect &rect, bool subtle) {
 
 void InvalidateCache() {
 	Cache() = BlurCache{};
+	Maw::StudioBg::Reload();
 }
 
 void TrimMemory(bool aggressive) {
 	const auto agg = aggressive || Extera::Bool(u"maw_opt_aggressive_gc"_q);
+	auto hasVisibleWindow = false;
+	for (const auto top : QApplication::topLevelWidgets()) {
+		if (top && top->isVisible() && !top->isMinimized()) {
+			hasVisibleWindow = true;
+			break;
+		}
+	}
 	auto &c = Cache();
 	if (agg) {
-		c = BlurCache{};
+		if (!hasVisibleWindow) {
+			c = BlurCache{};
+		}
+		Maw::StudioBg::ClearCaches();
 	} else {
 		if (!ShouldUseAtmosphericWallpaper()) {
 			c.crisp = QImage();
@@ -977,6 +990,10 @@ void PaintWallpaperSlice(
 		return;
 	}
 	if (Maw::VideoBg::Paint(p, widget, rect, blurred)) {
+		Maw::MusicIsland::PaintAmbientBackdropSlice(p, widget, rect, blurred);
+		return;
+	}
+	if (Maw::StudioBg::Paint(p, widget, rect, blurred)) {
 		Maw::MusicIsland::PaintAmbientBackdropSlice(p, widget, rect, blurred);
 		return;
 	}
@@ -1580,6 +1597,7 @@ void BuildSettingsContent(
 		addToggle(tr::lng_maw_glass_frameless(), u"maw_frameless"_q);
 		addToggle(tr::lng_maw_glass_unified_bg(), u"maw_glass_unified_bg"_q);
 		addToggle(tr::lng_maw_glass_border(), u"maw_glass_border"_q);
+
 
 		// Global Animation settings (master toggle, style, speed, FPS, sub-toggles)
 		Ui::AddSubsectionTitle(content, tr::lng_exd_anim_section());

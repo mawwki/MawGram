@@ -14,6 +14,7 @@
 #include <QtGui/QPainterPath>
 
 #ifdef Q_OS_WIN
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #endif
@@ -307,6 +308,15 @@ void MakeDefaultClient() {
 	Core::Application::RegisterUrlScheme();
 #ifdef Q_OS_WIN
 	SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+	// Windows 10/11 protects UserChoice keys against silent registry overwrite,
+	// so open Default Apps directly on MawGram so the user can bind tg:// in one click.
+	ShellExecuteW(
+		nullptr,
+		L"open",
+		L"ms-settings:defaultapps?registeredAppUser=MawGram",
+		nullptr,
+		nullptr,
+		SW_SHOWNORMAL);
 #endif
 }
 

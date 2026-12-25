@@ -125,6 +125,13 @@ public:
 		return {};
 	}
 
+	[[nodiscard]] int playlistCount(AudioMsgId::Type type) const;
+	[[nodiscard]] AudioMsgId playlistTrackAt(
+		AudioMsgId::Type type,
+		int index) const;
+	[[nodiscard]] int playlistCurrentIndex(AudioMsgId::Type type) const;
+	bool playPlaylistIndex(AudioMsgId::Type type, int index);
+
 	[[nodiscard]] Streaming::Instance *roundVideoStreamed(
 		HistoryItem *item) const;
 	[[nodiscard]] View::PlaybackProgress *roundVideoPlayback(

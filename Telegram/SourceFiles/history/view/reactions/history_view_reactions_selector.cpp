@@ -693,11 +693,17 @@ void Selector::paintExpanding(Painter &p, float64 progress) {
 }
 
 Selector::ExpandingRects Selector::updateExpandingRects(float64 progress) {
-	progress = (progress >= kExpandDuration)
-		? 1.
-		: (progress / kExpandDuration);
+	progress = std::clamp(
+		(progress >= kExpandDuration)
+			? 1.
+			: (progress / kExpandDuration),
+		0.,
+		1.);
 	constexpr auto kFramesCount = Ui::RoundAreaWithShadow::kFramesCount;
-	const auto frame = int(base::SafeRound(progress * (kFramesCount - 1)));
+	const auto frame = std::clamp(
+		int(base::SafeRound(progress * (kFramesCount - 1))),
+		0,
+		kFramesCount - 1);
 	const auto radiusStart = st::reactStripHeight / 2.;
 	const auto radiusEnd = st::emojiPanRadius;
 	const auto radius = _reactions.customAllowed

@@ -79,3 +79,11 @@ settings.local.json
 /docs/changelog/
 /tests/test_extera_plugins
 bin/
+
+# Local Linux Docker build & installer build outputs
+/out_linux/
+/.ccache_linux/
+/.tg_owt_compat_linux/
+/.libs_dummy_linux/
+/installer/build/
+/*.obj

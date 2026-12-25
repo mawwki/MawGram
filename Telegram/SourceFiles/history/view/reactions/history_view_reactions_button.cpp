@@ -596,8 +596,14 @@ void Manager::paintButton(
 	const auto scale = button->currentScale();
 	const auto scaleMin = Button::ScaleForState(ButtonState::Hidden);
 	const auto scaleMax = Button::ScaleForState(ButtonState::Active);
-	const auto progress = (scale - scaleMin) / (scaleMax - scaleMin);
-	const auto frame = int(base::SafeRound(progress * (kFramesCount - 1)));
+	const auto progress = std::clamp(
+		(scale - scaleMin) / (scaleMax - scaleMin),
+		0.,
+		1.);
+	const auto frame = std::clamp(
+		int(base::SafeRound(progress * (kFramesCount - 1))),
+		0,
+		kFramesCount - 1);
 	const auto useScale = scaleMin
 		+ (frame / float64(kFramesCount - 1)) * (scaleMax - scaleMin);
 	paintButton(p, context, button, frame, useScale);
@@ -609,7 +615,7 @@ void Manager::paintButton(
 		not_null<Button*> button,
 		int frameIndex,
 		float64 scale) {
-	const auto opacity = button->currentOpacity();
+	const auto opacity = std::clamp(button->currentOpacity(), 0., 1.);
 	if (opacity == 0.) {
 		return;
 	}

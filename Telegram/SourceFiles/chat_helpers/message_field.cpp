@@ -6,6 +6,15 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/message_field.h"
+#include "extera/maw_margygram.h"
+#include "ui/layers/generic_box.h"
+#include "ui/widgets/continuous_sliders.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/labels.h"
+#include "styles/style_settings.h"
+
+#include <QtGui/QTextCursor>
+#include <QtWidgets/QMenu>
 #include "extera/extera_config.h"
 #include "extera/exd_safety.h"
 
@@ -589,6 +598,157 @@ auto InitMessageFieldHandlers(MessageFieldHandlersArgs &&args)
 				args.linkValidator));
 		field->setEditLanguageCallback(DefaultEditLanguageCallback(show));
 		InitSpellchecker(show, field, args.fieldStyle != nullptr);
+		const auto weakField = base::make_weak(field.get());
+		field->addContextMenuHook([=](Ui::InputField::ContextMenuRequest req) {
+			if (!Maw::Margy::MarkupEnabled()) {
+				return;
+			}
+			const auto strong = weakField.get();
+			if (!strong) {
+				return;
+			}
+			auto cursor = strong->textCursor();
+			if (!cursor.hasSelection()) {
+				return;
+			}
+			const auto selStart = cursor.selectionStart();
+			const auto selEnd = cursor.selectionEnd();
+			const auto selectedText = cursor.selectedText().replace(QChar(0x2029), QChar('\n'));
+			if (selectedText.isEmpty()) {
+				return;
+			}
+			const auto applyWrap = [=](int kind, int value, const QString &payload = QString()) {
+				const auto f = weakField.get();
+				if (!f) {
+					return;
+				}
+				auto c = f->textCursor();
+				c.setPosition(selStart);
+				c.setPosition(selEnd, QTextCursor::KeepAnchor);
+				const auto txt = c.selectedText().replace(QChar(0x2029), QChar('\n'));
+				if (txt.isEmpty()) {
+					return;
+				}
+				const auto encoded = Maw::Margy::EncodeMarkup(kind, value, txt, payload);
+				c.beginEditBlock();
+				c.insertText(encoded);
+				const auto endPos = c.position();
+				const auto startPos = endPos - encoded.size();
+				const auto basePt = std::max(8.0, f->rawTextEdit()->font().pointSizeF() > 0
+					? f->rawTextEdit()->font().pointSizeF()
+					: 11.0);
+				if (kind == 2) {
+					// Rainbow live preview in InputField
+					for (int idx = 0; idx < encoded.size(); ++idx) {
+						c.setPosition(startPos + idx);
+						c.setPosition(startPos + idx + 1, QTextCursor::KeepAnchor);
+						QTextCharFormat fmt;
+						const auto hue = std::fmod(double(idx) * 0.12, 1.0);
+						fmt.setForeground(QColor::fromHsvF(hue, 0.85, 0.95));
+						c.mergeCharFormat(fmt);
+					}
+				} else {
+					c.setPosition(startPos);
+					c.setPosition(endPos, QTextCursor::KeepAnchor);
+					QTextCharFormat fmt;
+					if (kind == 0) {
+						const auto scale = 0.6 + 1.4 * std::clamp(value, 0, 13) / 13.0;
+						fmt.setFontPointSize(std::clamp(basePt * scale, 7.0, 26.0));
+					} else if (kind == 1) {
+						auto col = f->rawTextEdit()->palette().color(QPalette::Text);
+						col.setAlpha(110);
+						fmt.setForeground(col);
+					} else if (kind == 3) {
+						fmt.setBackground(QColor(0x4E, 0x9C, 0xF5));
+						fmt.setForeground(Qt::white);
+					} else if (kind == 5) {
+						fmt.setFontWeight(QFont::Bold);
+						fmt.setFontUnderline(true);
+					}
+					c.mergeCharFormat(fmt);
+				}
+				c.setPosition(endPos);
+				c.setCharFormat(QTextCharFormat());
+				c.endEditBlock();
+				f->setTextCursor(c);
+			};
+			auto *sub = req.menu->addMenu(u"Форматирование MargyGram"_q);
+			QObject::connect(sub->addAction(u"Размер текста..."_q), &QAction::triggered, [=] {
+				show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+					box->setTitle(rpl::single(u"Размер текста"_q));
+					const auto state = box->lifetime().make_state<int>(9);
+					const auto label = box->addRow(
+						object_ptr<Ui::FlatLabel>(
+							box,
+							u"Размер: 157%"_q,
+							st::boxLabel));
+					const auto preview = box->addRow(
+						object_ptr<Ui::RpWidget>(box),
+						QMargins(st::boxRowPadding.left(), 8, st::boxRowPadding.right(), 8));
+					preview->resize(preview->width(), style::ConvertScale(54));
+					const auto sample = selectedText.left(32);
+					preview->paintRequest() | rpl::on_next([=] {
+						QPainter p(preview);
+						const auto scale = 0.6 + 1.4 * (*state) / 13.0;
+						auto f = st::normalFont->f;
+						const auto basePx = f.pixelSize() > 0 ? double(f.pixelSize()) : 14.0;
+						f.setPixelSize(std::clamp(int(std::round(basePx * scale)), 8, 36));
+						p.setFont(f);
+						p.setPen(st::windowFg->c);
+						p.drawText(preview->rect(), Qt::AlignCenter, sample);
+					}, preview->lifetime());
+					const auto slider = box->addRow(
+						object_ptr<Ui::MediaSlider>(box, st::defaultContinuousSlider));
+					slider->resize(st::boxWideWidth, st::defaultContinuousSlider.seekSize.height());
+					slider->setPseudoDiscrete(
+						14,
+						[](int i) { return i; },
+						*state,
+						[=](int v) {
+							*state = std::clamp(v, 0, 13);
+							const auto pct = int(std::round((0.6 + 1.4 * (*state) / 13.0) * 100.0));
+							label->setText(u"Размер: %1%"_q.arg(pct));
+							preview->update();
+						});
+					box->addButton(rpl::single(u"Применить"_q), [=] {
+						applyWrap(0, *state);
+						box->closeBox();
+					});
+					box->addButton(rpl::single(u"Отмена"_q), [=] { box->closeBox(); });
+				}));
+			});
+			QObject::connect(sub->addAction(u"Затемнённый текст"_q), &QAction::triggered, [=] {
+				applyWrap(1, 8);
+			});
+			QObject::connect(sub->addAction(u"Радужный текст"_q), &QAction::triggered, [=] {
+				applyWrap(2, 0);
+			});
+			QObject::connect(sub->addAction(u"Обводка текста"_q), &QAction::triggered, [=] {
+				applyWrap(5, 0);
+			});
+			QObject::connect(sub->addAction(u"Кнопка-ссылка..."_q), &QAction::triggered, [=] {
+				show->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+					box->setTitle(rpl::single(u"Кнопка-ссылка MargyGram"_q));
+					const auto urlField = box->addRow(
+						object_ptr<Ui::InputField>(
+							box,
+							st::defaultInputField,
+							rpl::single(u"https://..."_q),
+							u"https://"_q));
+					box->setFocusCallback([=] { urlField->setFocusFast(); });
+					const auto submit = [=] {
+						const auto url = urlField->getLastText().trimmed();
+						if (!url.isEmpty()) {
+							applyWrap(3, 0, url);
+						}
+						box->closeBox();
+					};
+					urlField->submits() | rpl::on_next(submit, urlField->lifetime());
+					box->addButton(rpl::single(u"Применить"_q), submit);
+					box->addButton(rpl::single(u"Отмена"_q), [=] { box->closeBox(); });
+				}));
+			});
+		});
 	}
 	const auto style = std::make_shared<Ui::ChatStyle>(
 		session->colorIndicesValue());

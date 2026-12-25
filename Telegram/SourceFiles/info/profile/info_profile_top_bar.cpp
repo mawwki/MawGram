@@ -620,6 +620,35 @@ TopBar::TopBar(
 					tr::now, lt_name, name));
 				break;
 			case Kind::None:
+				if (const auto badge = Maw::Margy::PrimaryBadgeFor(peer)) {
+					const auto title = badge->title.isEmpty()
+						? (badge->source == Maw::Margy::BadgeSource::OtherGram
+							? u"OtherGram"_q
+							: u"MargyGram"_q)
+						: badge->title;
+					const auto about = badge->about.isEmpty()
+						? u"Значок подтверждённого участника."_q
+						: badge->about;
+					const auto url = badge->url;
+					controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+						box->setTitle(rpl::single(title));
+						box->addRow(
+							object_ptr<Ui::FlatLabel>(
+								box,
+								rpl::single(about),
+								st::boxLabel),
+							st::boxRowPadding);
+						if (!url.isEmpty()) {
+							box->addButton(rpl::single(u"Открыть"_q), [=] {
+								QDesktopServices::openUrl(QUrl(url));
+								box->closeBox();
+							});
+						}
+						box->addButton(rpl::single(u"Закрыть"_q), [=] {
+							box->closeBox();
+						});
+					}));
+				}
 				break;
 			}
 		});
@@ -2007,36 +2036,34 @@ void TopBar::paintEdges(
 void TopBar::paintEdges(QPainter &p, const QRect &clip) const {
 	if (!_solidBg) {
 		if (Maw::Glass::Enabled()) {
-			// While the top bar is expanded, ContentWidget underneath already
-			// paints the glass panel, so a second panel here stacked
-			// tint/wallpaper into a dark dirty band above the profile tabs.
-			// Once it is collapsed, scrolled content can pass under the bar,
-			// where this panel is the only readable glass background.
-			if (height() <= QWidget::minimumHeight()) {
-				const auto r = rect();
-				p.save();
-				if (clipTouchesRoundedCorners(clip)) {
-					auto hq = PainterHighQualityEnabler(p);
-					const auto radius = st::boxRadius;
-					QPainterPath path;
-					path.addRoundedRect(
-						r + QMargins{ 0, 0, 0, radius + 1 },
-						radius,
-						radius);
-					p.setClipPath(path, Qt::IntersectClip);
-				} else {
-					p.setClipRect(r.intersected(clip), Qt::IntersectClip);
-				}
-				Maw::Glass::PaintGlassPanel(
-					p,
-					this,
-					QRectF(r),
-					0.,
-					-1.,
-					QColor(),
-					false);
-				p.restore();
+			// Always cover the profile top bar so chat headers/bars underneath
+			// never bleed through the avatar area inside a layer modal.
+			const auto r = rect();
+			p.save();
+			if (clipTouchesRoundedCorners(clip)) {
+				auto hq = PainterHighQualityEnabler(p);
+				const auto radius = st::boxRadius;
+				QPainterPath path;
+				path.addRoundedRect(
+					r + QMargins{ 0, 0, 0, radius + 1 },
+					radius,
+					radius);
+				p.setClipPath(path, Qt::IntersectClip);
+			} else {
+				p.setClipRect(r.intersected(clip), Qt::IntersectClip);
 			}
+			if (!Maw::Glass::UnifiedBackground()) {
+				p.fillRect(r.intersected(clip), st::boxBg);
+			}
+			Maw::Glass::PaintGlassPanel(
+				p,
+				this,
+				QRectF(r),
+				0.,
+				-1.,
+				QColor(),
+				false);
+			p.restore();
 		} else if (Maw::Glass::Md3ExpressiveMode()) {
 			const auto pal = style::CurrentMd3Palette(
 				Window::Theme::IsNightMode());

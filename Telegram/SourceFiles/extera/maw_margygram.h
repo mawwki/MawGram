@@ -11,8 +11,13 @@
 #include <vector>
 
 class PeerData;
+class QFont;
 class QPainter;
 class QRectF;
+
+namespace Window {
+class SessionController;
+} // namespace Window
 
 namespace Maw::Margy {
 
@@ -50,6 +55,7 @@ void RefreshBadges(bool force = false);
 // Per-element settings toggles (all live in Settings -> Other)
 [[nodiscard]] bool BadgesEnabled();
 [[nodiscard]] bool OtherGramBadgesEnabled();
+[[nodiscard]] bool MarkupEnabled();
 [[nodiscard]] bool MarkupSizeEnabled();
 [[nodiscard]] bool MarkupDimEnabled();
 [[nodiscard]] bool MarkupRainbowEnabled();
@@ -57,6 +63,7 @@ void RefreshBadges(bool force = false);
 [[nodiscard]] bool MarkupEmojiEnabled();
 [[nodiscard]] bool MarkupOutlineEnabled();
 [[nodiscard]] bool ProfileBannersEnabled();
+[[nodiscard]] bool ChatListBannersEnabled();
 [[nodiscard]] bool ProfileGradientsEnabled();
 [[nodiscard]] bool StreaksEnabled();
 
@@ -84,6 +91,15 @@ void DecodeMarkup(TextWithEntities &text);
 
 // Profile banners & gradients API
 void RequestProfile(uint64 userId);
+void ClearProfileCache(uint64 userId);
+void InstallBannerFromFile(
+	not_null<Window::SessionController*> controller,
+	const QString &filePath,
+	Fn<void(bool ok, QString status)> done = nullptr);
+void PickAndInstallBanner(
+	not_null<Window::SessionController*> controller,
+	Fn<void(bool ok, QString status)> done = nullptr);
+void ShowSettingsBox(not_null<Window::SessionController*> controller);
 [[nodiscard]] QImage ProfileBannerFor(uint64 userId);
 [[nodiscard]] std::optional<std::pair<QColor, QColor>> ProfileGradientFor(
 	uint64 userId);
@@ -92,10 +108,20 @@ void PaintProfileBackdrop(
 	const QRectF &rect,
 	uint64 userId,
 	bool requestIfMissing = true);
+void PaintChatListBanner(
+	QPainter &p,
+	const QRectF &rect,
+	uint64 userId,
+	qreal radius,
+	bool active);
 
 // Streaks API (local per-dialog consecutive days both sides wrote)
 void RecordStreakMessage(uint64 peerId, int unixDate, bool isOut);
 [[nodiscard]] int StreakDays(uint64 peerId);
+[[nodiscard]] int StreakFlameWidth(
+	int days,
+	const QFont &baseFont,
+	qreal height);
 void PaintStreakFlame(QPainter &p, const QRectF &rect, int days);
 
 } // namespace Maw::Margy
