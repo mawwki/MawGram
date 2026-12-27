@@ -37,6 +37,7 @@ namespace {
 		|| content.badge == BadgeType::Trusted
 		|| content.badge == BadgeType::Margy
 		|| content.supporterUserId != 0
+		|| content.externalSupporter
 		|| (content.badge == BadgeType::Verified && content.emojiStatusId);
 }
 
@@ -111,7 +112,9 @@ void Badge::setContent(Content content) {
 		case BadgeType::Trusted:
 			return tr::lng_exd_trusted_sources(tr::now);
 		case BadgeType::Margy:
-			return u"MargyGram"_q;
+			return _content.externalSupporter
+				? tr::lng_maw_external_supporter_badges(tr::now)
+				: u"MargyGram"_q;
 		}
 		Unexpected("badge type");
 	}());
@@ -233,7 +236,8 @@ void Badge::setContent(Content content) {
 				const auto inner = margySize * 0.86;
 				const auto mx = curX + secondGap + (margySize - inner) / 2.;
 				const auto my = (check->height() - inner) / 2.;
-				Maw::Margy::PaintBadge(p, QRectF(mx, my, inner, inner), *margyBadge);
+				Maw::Margy::PaintBadge(p, QRectF(mx, my, inner, inner),
+					*margyBadge, style.premiumFg->c);
 				curX += secondGap + margySize;
 			}
 			if (supporterGift && komaruSize > 0) {
@@ -267,7 +271,8 @@ void Badge::setContent(Content content) {
 			if (margyBadge) {
 				const auto inner = size * 0.86;
 				const auto shift = (size - inner) / 2.;
-				Maw::Margy::PaintBadge(p, QRectF(curX + shift, shift, inner, inner), *margyBadge);
+				Maw::Margy::PaintBadge(p, QRectF(curX + shift, shift, inner, inner),
+					*margyBadge, style.premiumFg->c);
 				curX += size + gap;
 			}
 			if (supporterGift) {
@@ -420,7 +425,10 @@ rpl::producer<Badge::Content> VerifiedContentForPeer(
 	) | rpl::map([=](BadgeType badge, auto) {
 		const auto extera = Extera::BadgeEmoji(peer);
 		const auto trusted = Extera::PluginTrust::IsTrustedChannel(peer);
-		const auto margyPid = Maw::Margy::HasBadge(peer) ? peer->id : PeerId(0);
+		const auto clientBadge = Maw::Margy::PrimaryBadgeFor(peer);
+		const auto margyPid = clientBadge ? peer->id : PeerId(0);
+		const auto externalSupporter = clientBadge
+			&& clientBadge->source == Maw::Margy::BadgeSource::AyuExtera;
 		auto supporterUid = uint64(0);
 		if (peer->isUser()) {
 			const auto uid = peerToUser(peer->id).bare;
@@ -438,9 +446,10 @@ rpl::producer<Badge::Content> VerifiedContentForPeer(
 						0,
 						margyPid,
 						supporterUid,
+						externalSupporter,
 					};
 				}
-				return Badge::Content{ BadgeType::Trusted, {}, 0, margyPid, supporterUid };
+				return Badge::Content{ BadgeType::Trusted, {}, 0, margyPid, supporterUid, externalSupporter };
 			} else if (extera) {
 				return Badge::Content{
 					BadgeType::Premium,
@@ -448,13 +457,14 @@ rpl::producer<Badge::Content> VerifiedContentForPeer(
 					Extera::BadgeSecondEmoji(peer),
 					margyPid,
 					supporterUid,
+					externalSupporter,
 				};
 			} else if (margyPid || supporterUid) {
-				return Badge::Content{ BadgeType::Margy, {}, 0, margyPid, supporterUid };
+				return Badge::Content{ BadgeType::Margy, {}, 0, margyPid, supporterUid, externalSupporter };
 			}
 			badge = BadgeType::None;
 		}
-		return Badge::Content{ badge, {}, 0, margyPid, supporterUid };
+		return Badge::Content{ badge, {}, 0, margyPid, supporterUid, externalSupporter };
 	});
 }
 

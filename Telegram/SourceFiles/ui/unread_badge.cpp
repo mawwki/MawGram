@@ -307,7 +307,8 @@ int PeerBadge::drawGetWidth(Painter &p, Descriptor &&descriptor) {
 			+ (copy.rectForName.height() - size) / 2;
 		auto added = 0;
 		if (margyBadge) {
-			Maw::Margy::PaintBadge(p, QRectF(x, y, size, size), *margyBadge);
+			Maw::Margy::PaintBadge(p, QRectF(x, y, size, size), *margyBadge,
+				copy.premiumFg ? (*copy.premiumFg)->c : QColor());
 			x += size;
 			added += size;
 		}
@@ -375,7 +376,8 @@ int PeerBadge::drawGetWidth(Painter &p, Descriptor &&descriptor) {
 		if (margyBadge) {
 			const auto mx = copy.rectForName.x() + copy.nameWidth + first + secondGap;
 			const auto my = copy.rectForName.y() + (st::emojiSize - size) / 2;
-			Maw::Margy::PaintBadge(p, QRectF(mx, my, size, size), *margyBadge);
+			Maw::Margy::PaintBadge(p, QRectF(mx, my, size, size), *margyBadge,
+				copy.premiumFg ? (*copy.premiumFg)->c : QColor());
 			added += secondGap + size;
 		}
 		return result + gap + added;

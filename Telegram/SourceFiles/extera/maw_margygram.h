@@ -24,6 +24,7 @@ namespace Maw::Margy {
 enum class BadgeSource {
 	MargyGram,
 	OtherGram,
+	AyuExtera,
 };
 
 struct Badge {
@@ -73,7 +74,11 @@ void RefreshBadges(bool force = false);
 [[nodiscard]] std::optional<Badge> PrimaryBadgeFor(not_null<PeerData*> peer);
 [[nodiscard]] std::optional<Badge> PrimaryBadgeForPeerId(PeerId peerId);
 [[nodiscard]] bool HasBadge(not_null<PeerData*> peer);
-void PaintBadge(QPainter &p, const QRectF &rect, const Badge &badge);
+void PaintBadge(
+	QPainter &p,
+	const QRectF &rect,
+	const Badge &badge,
+	const QColor &foreground = QColor());
 
 // MargeletMarkup (text formatting via invisible U+2060..U+2064 markers)
 // Decodes markers in-place, strips invisible chars, adjusts existing entities,

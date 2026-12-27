@@ -2719,7 +2719,8 @@ void Message::paintFromName(
 		}
 		if (margyBadge) {
 			const auto my = y + (st::msgNameFont->height - smallBadgeSize) / 2.;
-			Maw::Margy::PaintBadge(p, QRectF(x, my, smallBadgeSize, smallBadgeSize), *margyBadge);
+			Maw::Margy::PaintBadge(p, QRectF(x, my, smallBadgeSize, smallBadgeSize),
+				*margyBadge, nameFg);
 			x += smallBadgeSize + exdSecondGap;
 		}
 		if (supporterGift) {

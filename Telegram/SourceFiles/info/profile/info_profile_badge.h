@@ -56,6 +56,7 @@ public:
 		DocumentId exdSecond = 0;
 		PeerId margyPeerId = 0;
 		uint64 supporterUserId = 0;
+		bool externalSupporter = false;
 
 		friend inline bool operator==(Content, Content) = default;
 	};

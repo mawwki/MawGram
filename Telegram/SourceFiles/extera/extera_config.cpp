@@ -375,6 +375,7 @@ constexpr auto kResolvedCacheLimit = 512;
 
 		{ u"margy_badges"_q, true },
 		{ u"margy_othergram_badges"_q, true },
+		{ u"external_supporter_badges"_q, false },
 		{ u"margy_markup"_q, true },
 		{ u"margy_markup_size"_q, true },
 		{ u"margy_markup_dim"_q, true },
