@@ -2032,6 +2032,7 @@ PRIVATE
     extera/maw_presets_store.h
     extera/maw_margygram.cpp
     extera/maw_margygram.h
+    extera/maw_external_supporters.h
     extera/exd_cats_on_composer.cpp
     extera/exd_cats_on_composer.h
     extera/exd_crash_log.cpp

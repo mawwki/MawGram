@@ -10337,6 +10337,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_extera_badge_extera_developer" = "{name} is a developer of the original mobile client.";
 "lng_extera_badge_extera_resource" = "{name} is an official resource of the original mobile client.";
 "lng_extera_badge_supporter" = "{name} supports the development of MawGram.";
+"lng_maw_external_supporter_badges" = "AyuGram / exteraGram supporter badges";
+"lng_maw_external_supporter_privacy" = "Downloads a public supporter list from AyuGram or exteraGram once an hour. No account or peer IDs are sent.";
+"lng_maw_external_supporter_about" = "Listed as a supporter of AyuGram / exteraGram. This is not Telegram verification or a MawGram donation.";
 "lng_extera_app_icon" = "App Icon";
 "lng_extera_plugins_no_chat" = "The chat for the plugin message is not loaded.";
 "lng_extera_plugins_open_settings" = "Plugin Settings";

@@ -1,4 +1,5 @@
 #include "extera/maw_margygram.h"
+#include "extera/maw_external_supporters.h"
 
 #include "api/api_common.h"
 #include "apiwrap.h"
@@ -10,10 +11,12 @@
 #include "extera/maw_glass.h"
 #include "extera/maw_optimization.h"
 #include "history/history.h"
+#include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "settings.h"
 #include "storage/localimageloader.h"
 #include "storage/storage_media_prepare.h"
+#include "styles/style_basic.h"
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
@@ -61,6 +64,7 @@ constexpr auto kBannerBaseUrl = "https://margy.narez.xyz/api/gram/banner/";
 constexpr auto kOtherGramBaseUrl = "https://othergram-backend.othergram.workers.dev/v1/profiles?ids=";
 
 constexpr auto kBadgesRefreshMs = 30 * 60 * 1000;
+constexpr auto kExternalSupportersRefreshMs = 60 * 60 * 1000;
 constexpr auto kOtherGramBatch = 100;
 constexpr auto kOtherGramFreshMs = 30LL * 60 * 1000;
 constexpr auto kOtherGramFirstBackoffMs = 60LL * 1000;
@@ -118,6 +122,8 @@ struct StreakEntry {
 struct State {
 	bool started = false;
 	bool fetchingBadges = false;
+	ExternalSupporters::Fetcher externalSupporters;
+	rpl::lifetime externalSupportersLifetime;
 	std::vector<RawBadge> margyBadges;
 	base::flat_map<qint64, PeerPrefs> margyPrefs;
 
@@ -754,6 +760,27 @@ void Start() {
 		RefreshBadges(false);
 	});
 	timer->start(kBadgesRefreshMs);
+
+	const auto externalTimer = new QTimer(qApp);
+	const auto externalChanged = [] {
+		Data().badgesChanges.fire({});
+	};
+	QObject::connect(externalTimer, &QTimer::timeout, [=] {
+		Data().externalSupporters.refresh(
+			Extera::SharedNetworkManager(), externalChanged);
+	});
+	Extera::Config::Instance().boolChanges(u"external_supporter_badges"_q)
+		| rpl::on_next([=](bool enabled) {
+			Data().externalSupporters.setEnabled(
+				enabled,
+				Extera::SharedNetworkManager(),
+				externalChanged);
+			if (enabled) {
+				externalTimer->start(kExternalSupportersRefreshMs);
+			} else {
+				externalTimer->stop();
+			}
+		}, state.externalSupportersLifetime);
 }
 
 void RefreshBadges(bool force) {
@@ -857,6 +884,25 @@ std::vector<Badge> BadgesForPeerId(PeerId peerId) {
 		}
 	}
 
+	// External supporters use the existing secondary client-badge slot.
+	// Keep MargyGram/OtherGram priority and do not change MawGram own badges.
+	if (Extera::Bool(u"external_supporter_badges"_q)) {
+		const auto &lists = state.externalSupporters.lists();
+		const auto supporter = peerIsUser(peerId)
+			? lists.users.contains(peerToUser(peerId).bare)
+			: peerIsChannel(peerId)
+			? lists.channels.contains(peerToChannel(peerId).bare)
+			: false;
+		if (supporter) {
+			result.push_back(Badge{
+				.source = BadgeSource::AyuExtera,
+				.id = u"ayu-extera-supporter"_q,
+				.title = tr::lng_maw_external_supporter_badges(tr::now),
+				.about = tr::lng_maw_external_supporter_about(tr::now),
+			});
+		}
+	}
+
 	return result;
 }
 
@@ -880,14 +926,22 @@ bool HasBadge(not_null<PeerData*> peer) {
 	return PrimaryBadgeFor(peer).has_value();
 }
 
-void PaintBadge(QPainter &p, const QRectF &rect, const Badge &badge) {
+void PaintBadge(
+		QPainter &p,
+		const QRectF &rect,
+		const Badge &badge,
+		const QColor &foreground) {
 	if (rect.isEmpty()) {
 		return;
 	}
 	p.save();
 	p.setRenderHint(QPainter::Antialiasing, true);
 
-	if (badge.source == BadgeSource::OtherGram) {
+	if (badge.source == BadgeSource::AyuExtera) {
+		ExternalSupporters::PaintArrow(p, rect, foreground.isValid()
+			? foreground
+			: st::windowActiveTextFg->c);
+	} else if (badge.source == BadgeSource::OtherGram) {
 		// OtherGram look: circle (solid or rainbow) with white check/cross
 		p.setPen(Qt::NoPen);
 		if (badge.isRainbow) {

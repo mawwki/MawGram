@@ -5593,6 +5593,13 @@ void BuildFun(SectionBuilder &builder) {
 		builder.addSkip();
 		const auto controller = builder.controller();
 		builder.card([&] {
+			AddToggle(
+				builder,
+				u"external_supporter_badges"_q,
+				tr::lng_maw_external_supporter_badges(),
+				{ u"ayugram"_q, u"exteragram"_q, u"supporter"_q, u"значки"_q },
+				tr::lng_maw_external_supporter_privacy(),
+				true);
 			builder.addButton({
 				.id = u"margy_settings_tab"_q,
 				.title = rpl::single(u"Настройки MargyGram"_q),
